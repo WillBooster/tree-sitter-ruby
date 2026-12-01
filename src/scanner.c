@@ -492,6 +492,10 @@ static inline bool scan_whitespace(Scanner *scanner, TSLexer *lexer, const bool 
                 if (lexer->result_symbol == HEREDOC_BODY_START) return true;
                 break;
             default:
+                if (heredoc_body_start_is_valid && at_eof(lexer)) {
+                    mark_current_heredoc_position(lexer);
+                    return start_heredoc_body(scanner, lexer, true);
+                }
                 return scan_after_whitespace(scanner, lexer, valid_symbols, crossed_newline, crossed_line, escaped_space);
         }
     }
@@ -1426,11 +1430,10 @@ static inline bool scan(Scanner *scanner, TSLexer *lexer, const bool *valid_symb
     }
 
     if (has_pending_heredoc_body(scanner, valid_symbols) &&
-        (at_eof(lexer) || array_get(&scanner->open_heredocs, 0)->newline_consumed ||
+        (array_get(&scanner->open_heredocs, 0)->newline_consumed ||
          (!lexer->is_at_included_range_start(lexer) && lexer->get_column(lexer) == 0))) {
         mark_current_heredoc_position(lexer);
-        return start_heredoc_body(scanner, lexer, at_eof(lexer) &&
-                                  !array_get(&scanner->open_heredocs, 0)->newline_consumed && lexer->get_column(lexer) != 0);
+        return start_heredoc_body(scanner, lexer, false);
     }
 
     if (!valid_symbols[STRING_START]) {
