@@ -1008,7 +1008,8 @@ module.exports = grammar({
         seq(field('scope', $._chained_primary), token.immediate('::'), field('name', $.constant))
       ),
 
-    _chained_element_reference: ($) => elementReference($, $._chained_primary),
+    _chained_element_reference: ($) =>
+      elementReference($, choice(alias($.command_call_with_block, $.call), $._chained_primary)),
 
     _chained_call: ($) => {
       const receiver = $._chained_command_call;
@@ -1930,18 +1931,18 @@ function binaryExpression($, left, right = $._arg) {
 /**
  * @param {GrammarSymbols<string>} $
  * @param {RuleOrLiteral} object
- * @param {boolean} allowDoBlock
  */
-function elementReference($, object, allowDoBlock = true) {
-  return prec.left(
-    1,
-    seq(
-      field('object', object),
-      alias($._element_reference_bracket, '['),
-      optional($._argument_list_with_trailing_comma),
-      ']',
-      optional(field('block', allowDoBlock ? choice($.block, $.do_block) : $.block))
-    )
+function elementReference($, object) {
+  const indexed = seq(
+    field('object', object),
+    alias($._element_reference_bracket, '['),
+    optional($._argument_list_with_trailing_comma),
+    ']'
+  );
+  return choice(
+    prec.left(1, indexed),
+    prec(PREC.CURLY_BLOCK + 1, seq(indexed, field('block', $.block))),
+    prec(PREC.DO_BLOCK, seq(indexed, field('block', $.do_block)))
   );
 }
 
