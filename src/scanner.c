@@ -1101,8 +1101,13 @@ static HeredocScanResult scan_heredoc_line_prefix(Scanner *scanner, TSLexer *lex
     HeredocPrefixMatch prefix = match_heredoc_line_prefix(heredoc, lexer, matched);
     bool has_label_line = !at_eof(lexer) || lexer->get_column(lexer) > 0;
     if (has_label_line && prefix.matched == heredoc->word.size) {
+        bool empty_label_before_cr = !prefix.matched && lexer->lookahead == '\r';
         if (!*has_content) mark_before_line_ending(lexer, &cr);
         if (finish_heredoc_at_line_end(scanner, lexer, *has_content, current, !cr.range_boundary)) return HEREDOC_SCAN_TOKEN;
+        if (empty_label_before_cr) {
+            *has_content = true;
+            lexer->mark_end(lexer);
+        }
     }
     if (scan_heredoc_prefix_token(heredoc, lexer, prefix.matched)) {
         heredoc->mid_line = true;
