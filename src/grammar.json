@@ -1723,17 +1723,8 @@
             "type": "CHOICE",
             "members": [
               {
-                "type": "CHOICE",
-                "members": [
-                  {
-                    "type": "SYMBOL",
-                    "name": "argument_list"
-                  },
-                  {
-                    "type": "SYMBOL",
-                    "name": "_jump_operand"
-                  }
-                ]
+                "type": "SYMBOL",
+                "name": "_jump_operand"
               },
               {
                 "type": "BLANK"
@@ -1757,17 +1748,8 @@
             "type": "CHOICE",
             "members": [
               {
-                "type": "CHOICE",
-                "members": [
-                  {
-                    "type": "SYMBOL",
-                    "name": "argument_list"
-                  },
-                  {
-                    "type": "SYMBOL",
-                    "name": "_jump_operand"
-                  }
-                ]
+                "type": "SYMBOL",
+                "name": "_jump_operand"
               },
               {
                 "type": "BLANK"

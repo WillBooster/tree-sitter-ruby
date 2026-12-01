@@ -258,3 +258,65 @@ def f; return(a: 1); after; end
 ---
 
 (ERROR)
+
+====================
+parenthesized break rejects comma-separated operands
+:error
+====================
+
+loop { break(1, 2) }
+
+---
+
+(ERROR)
+
+====================
+parenthesized next rejects comma-separated operands
+:error
+====================
+
+loop { next(1, 2) }
+
+---
+
+(ERROR)
+
+====================
+break and next accept grouped and command operands
+====================
+
+loop do
+  break(1; 2)
+  break 1, 2
+  next (consume 1, 2)
+  next 1, 2
+end
+
+---
+
+(program
+  (call
+    (identifier)
+    (do_block
+      (body_statement
+        (break
+          (argument_list
+            (parenthesized_statements
+              (integer)
+              (integer))))
+        (break
+          (argument_list
+            (integer)
+            (integer)))
+        (next
+          (argument_list
+            (parenthesized_statements
+              (call
+                (identifier)
+                (argument_list
+                  (integer)
+                  (integer))))))
+        (next
+          (argument_list
+            (integer)
+            (integer)))))))

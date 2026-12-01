@@ -445,8 +445,8 @@ module.exports = grammar({
     next_command: ($) => prec.left(seq('next', alias($.command_argument_list, $.argument_list))),
     return: ($) => prec.left(seq('return', optional($._jump_operand))),
     yield: ($) => prec.left(seq('yield', optional($.argument_list))),
-    break: ($) => prec.left(seq('break', optional(choice($.argument_list, $._jump_operand)))),
-    next: ($) => prec.left(seq('next', optional(choice($.argument_list, $._jump_operand)))),
+    break: ($) => prec.left(seq('break', optional($._jump_operand))),
+    next: ($) => prec.left(seq('next', optional($._jump_operand))),
     redo: ($) => prec.left(seq('redo', optional($.argument_list))),
     retry: ($) => prec.left(seq('retry', optional($.argument_list))),
 
