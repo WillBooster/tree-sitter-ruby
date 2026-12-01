@@ -405,7 +405,7 @@ static inline bool is_global_symbol_punctuation(int32_t c);
 static inline bool heredoc_word_starts_interpolation(const Heredoc *heredoc);
 static inline bool scan_heredoc_end_word(Heredoc *heredoc, TSLexer *lexer);
 static HeredocPrefixMatch match_heredoc_line_prefix(const Heredoc *heredoc, TSLexer *lexer, size_t matched);
-static bool scan_heredoc_prefix_token(Heredoc *heredoc, TSLexer *lexer, size_t matched);
+static bool scan_heredoc_prefix_token(Heredoc *heredoc, TSLexer *lexer, size_t matched, bool consumed_cr);
 static HeredocScanResult scan_heredoc_line_prefix(Scanner *scanner, TSLexer *lexer, uint32_t current, bool *has_content);
 static HeredocScanResult scan_heredoc_interpolation(Heredoc *heredoc, TSLexer *lexer, bool *has_content);
 static inline bool finish_heredoc_at_line_end(Scanner *scanner, TSLexer *lexer, bool has_content, uint32_t index, bool can_resume);
@@ -1105,16 +1105,17 @@ static HeredocScanResult scan_heredoc_line_prefix(Scanner *scanner, TSLexer *lex
     size_t matched = scan_heredoc_indentation(heredoc, lexer, has_content, &cr);
     HeredocPrefixMatch prefix = match_heredoc_line_prefix(heredoc, lexer, matched);
     bool has_label_line = !at_eof(lexer) || lexer->get_column(lexer) > 0;
+    bool consumed_cr = false;
     if (has_label_line && prefix.matched == heredoc->word.size) {
-        bool empty_label_before_cr = !prefix.matched && lexer->lookahead == '\r';
+        consumed_cr = lexer->lookahead == '\r';
         if (!*has_content) mark_before_line_ending(lexer, &cr);
         if (finish_heredoc_at_line_end(scanner, lexer, *has_content, current, !cr.range_boundary)) return HEREDOC_SCAN_TOKEN;
-        if (empty_label_before_cr) {
+        if (consumed_cr && !prefix.matched) {
             *has_content = true;
             lexer->mark_end(lexer);
         }
     }
-    if (scan_heredoc_prefix_token(heredoc, lexer, prefix.matched)) {
+    if (scan_heredoc_prefix_token(heredoc, lexer, prefix.matched, consumed_cr)) {
         heredoc->mid_line = true;
         if (*has_content) {
             lexer->result_symbol = HEREDOC_CONTENT;
@@ -1157,26 +1158,26 @@ static HeredocPrefixMatch match_heredoc_line_prefix(const Heredoc *heredoc, TSLe
 }
 
 // code-gauge-allow functionCognitiveComplexity -- Escape, braced-interpolation and short-interpolation prefixes share one lookahead cursor.
-static bool scan_heredoc_prefix_token(Heredoc *heredoc, TSLexer *lexer, size_t matched) {
+static bool scan_heredoc_prefix_token(Heredoc *heredoc, TSLexer *lexer, size_t matched, bool consumed_cr) {
     if (!heredoc->allows_interpolation || matched == 0) return false;
     if (heredoc->word.contents[0] == '\\') {
         lexer->result_symbol = NONE;
         return true;
     }
     if (heredoc->word.contents[0] != '#') return false;
-    int32_t prefix = matched > 1 ? (unsigned char)heredoc->word.contents[1] : lexer->lookahead;
+    int32_t prefix = matched > 1 ? (unsigned char)heredoc->word.contents[1] : (consumed_cr ? '\r' : lexer->lookahead);
     if (prefix == '{') {
         lexer->result_symbol = NONE;
         return true;
     }
     if (prefix != '@' && prefix != '$') return false;
     if (matched == 1) advance(lexer);
-    int32_t character = matched > 2 ? (unsigned char)heredoc->word.contents[2] : lexer->lookahead;
+    int32_t character = matched > 2 ? (unsigned char)heredoc->word.contents[2] : (consumed_cr ? '\r' : lexer->lookahead);
     bool extended = (prefix == '@' && character == '@') || (prefix == '$' && character == '-');
     if (extended && matched <= 2) advance(lexer);
     if (extended && prefix == '$') prefix = '-';
     size_t name_position = extended ? 3 : 2;
-    character = matched > name_position ? (unsigned char)heredoc->word.contents[name_position] : lexer->lookahead;
+    character = matched > name_position ? (unsigned char)heredoc->word.contents[name_position] : (consumed_cr ? '\r' : lexer->lookahead);
     if (!is_short_interpolation_name_start(prefix, character)) return false;
     lexer->result_symbol = SHORT_INTERPOLATION;
     return true;
