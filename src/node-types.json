@@ -2219,7 +2219,39 @@
       "required": true,
       "types": [
         {
-          "type": "_expression",
+          "type": "_arg",
+          "named": true
+        },
+        {
+          "type": "break",
+          "named": true
+        },
+        {
+          "type": "call",
+          "named": true
+        },
+        {
+          "type": "element_reference",
+          "named": true
+        },
+        {
+          "type": "next",
+          "named": true
+        },
+        {
+          "type": "return",
+          "named": true
+        },
+        {
+          "type": "scope_resolution",
+          "named": true
+        },
+        {
+          "type": "test_pattern",
+          "named": true
+        },
+        {
+          "type": "yield",
           "named": true
         }
       ]

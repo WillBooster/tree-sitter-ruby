@@ -471,7 +471,28 @@ module.exports = grammar({
     for: ($) =>
       seq('for', field('pattern', choice($._lhs, $.left_assignment_list)), field('value', $.in), field('body', $.do)),
 
-    in: ($) => seq('in', $._expression),
+    in: ($) => seq('in', $._for_collection),
+
+    _for_collection: ($) =>
+      prec(
+        2,
+        choice(
+          $._argument_command_value,
+          alias($.command_operator_assignment, $.operator_assignment),
+          alias($._chained_operator_assignment, $.operator_assignment),
+          alias($.command_unary, $.unary),
+          $._command_unary_arg,
+          alias($._chained_test_pattern, $.test_pattern),
+          $.test_pattern,
+          alias($._for_logical_expression, $.binary)
+        )
+      ),
+
+    _for_logical_expression: ($) =>
+      prec.left(
+        seq(field('left', $._for_collection), field('operator', choice('and', 'or')), field('right', $._for_collection))
+      ),
+
     do: ($) => seq(choice('do', $._terminator), optional($._statements), 'end'),
 
     case: ($) =>
