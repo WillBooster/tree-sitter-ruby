@@ -157,6 +157,8 @@ module.exports = grammar({
     [$._command_not, $._test_pattern_not],
     [$.unary, $._command_not],
     [$._command_value, $._argument_command_value, $._yield_value],
+    [$._jump_left_assignment_list, $._mlhs],
+    [$._jump_assignment, $.assignment],
     [$._argument_command_value, $._chained_match_pattern, $._yield_value],
     [$._argument_command_value, $._yield_value, $.pair],
     [$._argument_command_value, $._yield_value],
@@ -441,8 +443,8 @@ module.exports = grammar({
 
     return_command: ($) => prec.left(seq('return', alias($.command_argument_list, $.argument_list))),
     yield_command: ($) => prec.left(seq('yield', alias($._yield_argument_list, $.argument_list))),
-    break_command: ($) => prec.left(seq('break', alias($.command_argument_list, $.argument_list))),
-    next_command: ($) => prec.left(seq('next', alias($.command_argument_list, $.argument_list))),
+    break_command: ($) => prec.left(seq('break', alias($._jump_argument_list, $.argument_list))),
+    next_command: ($) => prec.left(seq('next', alias($._jump_argument_list, $.argument_list))),
     return: ($) => prec.left(seq('return', optional($._jump_operand))),
     yield: ($) => prec.left(seq('yield', optional($.argument_list))),
     break: ($) => prec.left(seq('break', optional($._jump_operand))),
@@ -885,19 +887,9 @@ module.exports = grammar({
         strongUnaryExpression($._arg, choice(alias($._unary_minus, '-'), '+'))
       ),
 
-    _arg: ($) =>
-      choice(
-        alias($._unary_minus_pow, $.unary),
-        $._primary,
-        alias($._endless_method, $.method),
-        alias($._endless_singleton_method, $.singleton_method),
-        $.assignment,
-        $.operator_assignment,
-        $.conditional,
-        $.range,
-        $.binary,
-        $.unary
-      ),
+    _arg: ($) => ordinaryArgument($, $.assignment),
+
+    _jump_arg: ($) => prec(1, ordinaryArgument($, alias($._jump_assignment, $.assignment))),
 
     _unary_minus_pow: ($) =>
       seq(field('operator', alias($._unary_minus_num, '-')), field('operand', alias($._pow, $.binary))),
@@ -1048,6 +1040,19 @@ module.exports = grammar({
       prec.right(PREC.COMPLEMENT, seq(field('operator', alias($._unary_plus, '+')), field('operand', $._arg))),
 
     command_argument_list: ($) => prec.right(commaSep1($._command_argument)),
+
+    _jump_argument_list: ($) => prec.right(commaSep1($._jump_argument)),
+
+    _jump_argument: ($) => prec.left(1, argument($, $._jump_argument_value)),
+
+    _jump_argument_value: ($) =>
+      prec.right(
+        choice(
+          commandValue($, false, $._jump_arg),
+          alias($._ordinary_chained_assignment, $.assignment),
+          alias($._ordinary_chained_operator_assignment, $.operator_assignment)
+        )
+      ),
 
     _yield_argument_list: ($) => prec.right(commaSep1($._yield_argument)),
 
@@ -1392,20 +1397,11 @@ module.exports = grammar({
         )
       ),
 
-    assignment: ($) =>
-      prec.right(
-        PREC.ASSIGN,
-        choice(
-          seq(
-            field('left', choice($._lhs, $.left_assignment_list)),
-            '=',
-            field(
-              'right',
-              choice(alias($._ordinary_rhs_expression, $._expression), $.splat_argument, $.right_assignment_list)
-            )
-          )
-        )
-      ),
+    assignment: ($) => ordinaryAssignment($, $.left_assignment_list),
+
+    _jump_assignment: ($) => ordinaryAssignment($, alias($._jump_left_assignment_list, $.left_assignment_list)),
+
+    _jump_left_assignment_list: ($) => prec.left(0, seq(commaSep1(choice($._lhs, $.rest_assignment)), optional(','))),
 
     command_assignment: ($) =>
       prec.right(
@@ -2178,9 +2174,47 @@ function callExpression($, primary, member, allowDoBlock = true) {
 
 /**
  * @param {GrammarSymbols<string>} $
- * @param {boolean} allowAssignment
+ * @param {RuleOrLiteral} assignment
  */
-function commandValue($, allowAssignment) {
+function ordinaryArgument($, assignment) {
+  return choice(
+    alias($._unary_minus_pow, $.unary),
+    $._primary,
+    alias($._endless_method, $.method),
+    alias($._endless_singleton_method, $.singleton_method),
+    assignment,
+    $.operator_assignment,
+    $.conditional,
+    $.range,
+    $.binary,
+    $.unary
+  );
+}
+
+/**
+ * @param {GrammarSymbols<string>} $
+ * @param {RuleOrLiteral} targets
+ */
+function ordinaryAssignment($, targets) {
+  return prec.right(
+    PREC.ASSIGN,
+    seq(
+      field('left', choice($._lhs, targets)),
+      '=',
+      field(
+        'right',
+        choice(alias($._ordinary_rhs_expression, $._expression), $.splat_argument, $.right_assignment_list)
+      )
+    )
+  );
+}
+
+/**
+ * @param {GrammarSymbols<string>} $
+ * @param {boolean} allowAssignment
+ * @param {RuleOrLiteral} ordinary
+ */
+function commandValue($, allowAssignment, ordinary = $._arg) {
   return choice(
     prec(0, alias($._command_not, $.unary)),
     prec(0, alias($._test_pattern_not, $.unary)),
@@ -2199,7 +2233,7 @@ function commandValue($, allowAssignment) {
     alias($.yield_command, $.yield),
     alias($.break_command, $.break),
     alias($.next_command, $.next),
-    $._arg
+    ordinary
   );
 }
 

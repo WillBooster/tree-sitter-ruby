@@ -698,6 +698,10 @@
           "named": true
         },
         {
+          "type": "_primary",
+          "named": true
+        },
+        {
           "type": "block_argument",
           "named": true
         },
