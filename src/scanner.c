@@ -1184,9 +1184,11 @@ static HeredocScanResult scan_heredoc_interpolation(Heredoc *heredoc, TSLexer *l
 }
 
 static inline bool finish_heredoc_at_line_end(Scanner *scanner, TSLexer *lexer, bool has_content, uint32_t index) {
+    bool can_resume = !lexer->is_at_included_range_start(lexer);
     if (lexer->lookahead == '\r') {
         advance(lexer);
         if (lexer->lookahead != '\n') return false;
+        can_resume &= !lexer->is_at_included_range_start(lexer);
     } else if (lexer->lookahead != '\n' && !at_eof(lexer)) {
         return false;
     }
@@ -1194,7 +1196,7 @@ static inline bool finish_heredoc_at_line_end(Scanner *scanner, TSLexer *lexer, 
         array_get(&scanner->open_heredocs, index)->mid_line = false;
         lexer->result_symbol = HEREDOC_CONTENT;
     } else {
-        finish_heredoc(scanner, lexer, !lexer->is_at_included_range_start(lexer), index);
+        finish_heredoc(scanner, lexer, can_resume, index);
     }
     return true;
 }
