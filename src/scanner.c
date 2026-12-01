@@ -1429,7 +1429,8 @@ static inline bool scan(Scanner *scanner, TSLexer *lexer, const bool *valid_symb
         (at_eof(lexer) || array_get(&scanner->open_heredocs, 0)->newline_consumed ||
          (!lexer->is_at_included_range_start(lexer) && lexer->get_column(lexer) == 0))) {
         mark_current_heredoc_position(lexer);
-        return start_heredoc_body(scanner, lexer, false);
+        return start_heredoc_body(scanner, lexer, at_eof(lexer) &&
+                                  !array_get(&scanner->open_heredocs, 0)->newline_consumed && lexer->get_column(lexer) != 0);
     }
 
     if (!valid_symbols[STRING_START]) {
