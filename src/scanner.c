@@ -1642,7 +1642,9 @@ static inline bool scan(Scanner *scanner, TSLexer *lexer, const bool *valid_symb
                 heredoc.end_word_indentation_allowed = true;
             }
 
-            if (!scan_heredoc_word(lexer, &heredoc) || (after_operand && !heredoc.word.size)) {
+            // Bare assignable names allow %= but lack the signed-first-argument rule of receiver and super calls.
+            bool may_be_local = after_operand && valid_symbols[MODULO_ASSIGNMENT] && !valid_symbols[UNARY_PLUS];
+            if (!scan_heredoc_word(lexer, &heredoc) || (may_be_local && !heredoc.word.size)) {
                 array_delete(&heredoc.word);
                 return false;
             }
