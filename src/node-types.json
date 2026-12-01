@@ -2219,11 +2219,7 @@
       "required": true,
       "types": [
         {
-          "type": "_arg",
-          "named": true
-        },
-        {
-          "type": "call",
+          "type": "_expression",
           "named": true
         }
       ]
