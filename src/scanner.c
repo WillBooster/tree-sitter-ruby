@@ -1079,9 +1079,19 @@ static inline bool scan_heredoc_content(Scanner *scanner, TSLexer *lexer, const 
             if (result != HEREDOC_SCAN_CONTINUE) return result == HEREDOC_SCAN_TOKEN;
             continue;
         }
-        bool line_end = lexer->lookahead == '\n';
-        if (line_end && current > 0 && valid_symbols[HEREDOC_BODY_START]) {
+        bool nested_body = current > 0 && valid_symbols[HEREDOC_BODY_START];
+        bool carriage_return = nested_body && lexer->lookahead == '\r';
+        if (carriage_return) {
             lexer->mark_end(lexer);
+            advance(lexer);
+            if (lexer->lookahead != '\n' || lexer->is_at_included_range_start(lexer)) {
+                has_content = true;
+                continue;
+            }
+        }
+        bool line_end = lexer->lookahead == '\n';
+        if (line_end && nested_body) {
+            if (!carriage_return) lexer->mark_end(lexer);
             lexer->result_symbol = HEREDOC_CONTENT;
             return has_content || start_heredoc_body(scanner, lexer, true);
         }
