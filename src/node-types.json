@@ -2510,6 +2510,10 @@
             "named": true
           },
           {
+            "type": "break",
+            "named": true
+          },
+          {
             "type": "call",
             "named": true
           },
@@ -2519,6 +2523,14 @@
           },
           {
             "type": "if_modifier",
+            "named": true
+          },
+          {
+            "type": "next",
+            "named": true
+          },
+          {
+            "type": "return",
             "named": true
           },
           {
@@ -3534,6 +3546,10 @@
             "named": true
           },
           {
+            "type": "break",
+            "named": true
+          },
+          {
             "type": "call",
             "named": true
           },
@@ -3546,7 +3562,15 @@
             "named": true
           },
           {
+            "type": "next",
+            "named": true
+          },
+          {
             "type": "rescue_modifier",
+            "named": true
+          },
+          {
+            "type": "return",
             "named": true
           },
           {

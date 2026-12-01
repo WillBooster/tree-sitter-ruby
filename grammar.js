@@ -477,20 +477,40 @@ module.exports = grammar({
       prec(
         2,
         choice(
-          $._argument_command_value,
-          alias($.command_operator_assignment, $.operator_assignment),
-          alias($._chained_operator_assignment, $.operator_assignment),
-          alias($.command_unary, $.unary),
-          $._command_unary_arg,
-          alias($._chained_test_pattern, $.test_pattern),
-          $.test_pattern,
+          $._for_collection_operand,
+          alias($._for_test_pattern, $.test_pattern),
           alias($._for_logical_expression, $.binary)
         )
       ),
 
+    _for_collection_operand: ($) =>
+      choice(
+        $._argument_command_value,
+        alias($.command_operator_assignment, $.operator_assignment),
+        alias($._chained_operator_assignment, $.operator_assignment),
+        alias($.command_unary, $.unary),
+        $._command_unary_arg
+      ),
+
+    _for_test_pattern: ($) =>
+      prec(
+        PREC.PATTERN,
+        seq(field('value', $._for_collection_operand), 'in', field('pattern', $._pattern_top_expr_body))
+      ),
+
+    _for_match_pattern: ($) =>
+      prec(
+        PREC.PATTERN,
+        seq(field('value', $._for_collection_operand), '=>', field('pattern', $._pattern_top_expr_body))
+      ),
+
     _for_logical_expression: ($) =>
       prec.left(
-        seq(field('left', $._for_collection), field('operator', choice('and', 'or')), field('right', $._for_collection))
+        seq(
+          field('left', $._for_collection),
+          field('operator', choice('and', 'or')),
+          field('right', choice($._for_collection, alias($._for_match_pattern, $.match_pattern)))
+        )
       ),
 
     do: ($) => seq(choice('do', $._terminator), optional($._statements), 'end'),
