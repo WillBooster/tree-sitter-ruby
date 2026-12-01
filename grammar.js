@@ -120,6 +120,7 @@ module.exports = grammar({
   reserved: { global: () => [], variables: () => ['in', 'ensure', 'rescue', 'else'], methodNames: () => [] },
 
   conflicts: ($) => [
+    [$._for_collection_operand, $._for_pattern_subject],
     [$._command_not_operand_expression, $._chained_test_pattern, $._negated_chained_test_pattern],
     [
       $._command_not_operand_expression,
@@ -497,6 +498,7 @@ module.exports = grammar({
 
     _for_pattern_subject: ($) =>
       choice(
+        alias($._for_logical_expression, $.binary),
         alias($._pattern_arg, $._arg),
         $._chained_arg,
         alias($.command_operator_assignment, $.operator_assignment),

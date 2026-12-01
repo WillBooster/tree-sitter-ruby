@@ -2263,6 +2263,15 @@
           "type": "ALIAS",
           "content": {
             "type": "SYMBOL",
+            "name": "_for_logical_expression"
+          },
+          "named": true,
+          "value": "binary"
+        },
+        {
+          "type": "ALIAS",
+          "content": {
+            "type": "SYMBOL",
             "name": "_pattern_arg"
           },
           "named": true,
@@ -16720,6 +16729,10 @@
     }
   ],
   "conflicts": [
+    [
+      "_for_collection_operand",
+      "_for_pattern_subject"
+    ],
     [
       "_command_not_operand_expression",
       "_chained_test_pattern",
