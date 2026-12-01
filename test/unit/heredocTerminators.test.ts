@@ -70,20 +70,35 @@ test.each(['\n', '\r\n'])('keeps blank-suffixed delimiter text at EOF in the bod
       const source = `value = <<EOS${newline}body${newline}EOS${suffix}`;
       const tree = parser.parse(source)!;
       try {
-        const body = tree.rootNode.descendantsOfType('heredoc_body')[0]!;
-        expect(body.descendantsOfType('heredoc_end').map(({ text }) => text)).toEqual(['']);
+        expect(tree.rootNode.hasError).toBe(true);
+        expect(tree.rootNode.descendantsOfType('heredoc_end').some((node) => !node.isMissing)).toBe(false);
         expect(
-          body
+          tree.rootNode
             .descendantsOfType('heredoc_content')
             .map(({ text }) => text)
             .join('')
         ).toBe(`${newline}body${newline}EOS${suffix}`);
-        expect(body.endIndex).toBe(source.length);
       } finally {
         tree.delete();
       }
     }
   } finally {
+    parser.delete();
+  }
+});
+
+test.each(['<<""', "<<''", '<<``'])('ends %s at the first empty line', (opening) => {
+  const parser = new Parser().setLanguage(language);
+  const source = `value = ${opening}\nbody\n\nafter = 1`;
+  const tree = parser.parse(source)!;
+  try {
+    expect(tree.rootNode.hasError).toBe(false);
+    expect(tree.rootNode.descendantsOfType('heredoc_end').map((node) => node.startIndex)).toEqual([
+      source.indexOf('\n\n') + 1,
+    ]);
+    expect(tree.rootNode.lastNamedChild?.text).toBe('after = 1');
+  } finally {
+    tree.delete();
     parser.delete();
   }
 });

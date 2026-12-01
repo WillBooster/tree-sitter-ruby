@@ -988,8 +988,8 @@ static inline bool scan_literal_start_or_assignment(Scanner *scanner, TSLexer *l
     }
 }
 
-static inline void scan_heredoc_word(TSLexer *lexer, Heredoc *heredoc) {
-    String word = array_new();
+static inline bool scan_heredoc_word(TSLexer *lexer, Heredoc *heredoc) {
+    String *word = &heredoc->word;
     int32_t quote = 0;
 
     switch (lexer->lookahead) {
@@ -999,22 +999,23 @@ static inline void scan_heredoc_word(TSLexer *lexer, Heredoc *heredoc) {
             quote = lexer->lookahead;
             advance(lexer);
             while (lexer->lookahead != quote && !at_eof(lexer)) {
-                append_heredoc_character(&word, lexer->lookahead);
+                append_heredoc_character(word, lexer->lookahead);
                 advance(lexer);
             }
+            if (at_eof(lexer)) return false;
             advance(lexer);
             break;
 
         default:
             while (is_symbol_word_character(lexer->lookahead)) {
-                append_heredoc_character(&word, lexer->lookahead);
+                append_heredoc_character(word, lexer->lookahead);
                 advance(lexer);
             }
             break;
     }
 
-    heredoc->word = word;
     heredoc->allows_interpolation = quote != '\'';
+    return quote != 0 || word->size != 0;
 }
 
 static inline bool scan_short_interpolation(TSLexer *lexer, const bool has_content, const TSSymbol content_symbol) {
@@ -1059,9 +1060,8 @@ static inline bool scan_heredoc_content(Scanner *scanner, TSLexer *lexer, const 
         }
         if (at_eof(lexer)) {
             lexer->mark_end(lexer);
-            if (has_content) lexer->result_symbol = HEREDOC_CONTENT;
-            else finish_heredoc(scanner, lexer, false, current);
-            return true;
+            lexer->result_symbol = HEREDOC_CONTENT;
+            return has_content;
         }
         if (heredoc->allows_interpolation && (lexer->lookahead == '#' || lexer->lookahead == '\\')) {
             HeredocScanResult result = scan_heredoc_interpolation(heredoc, lexer, &has_content);
@@ -1086,7 +1086,8 @@ static inline bool scan_heredoc_content(Scanner *scanner, TSLexer *lexer, const 
 static HeredocScanResult scan_heredoc_line_prefix(Scanner *scanner, TSLexer *lexer, uint32_t current, bool *has_content) {
     Heredoc *heredoc = array_get(&scanner->open_heredocs, current);
     HeredocPrefixMatch prefix = match_heredoc_line_prefix(heredoc, lexer);
-    if (prefix.matched == heredoc->word.size) {
+    bool has_label_line = !at_eof(lexer) || lexer->get_column(lexer) > 0;
+    if (has_label_line && prefix.matched == heredoc->word.size) {
         if (!*has_content) lexer->mark_end(lexer);
         if (finish_heredoc_at_line_end(scanner, lexer, *has_content, current)) return HEREDOC_SCAN_TOKEN;
     }
@@ -1365,7 +1366,7 @@ static inline bool scan(Scanner *scanner, TSLexer *lexer, const bool *valid_symb
     }
 
     if (has_pending_heredoc_body(scanner, valid_symbols) &&
-        (array_get(&scanner->open_heredocs, 0)->newline_consumed ||
+        (at_eof(lexer) || array_get(&scanner->open_heredocs, 0)->newline_consumed ||
          (!lexer->is_at_included_range_start(lexer) && lexer->get_column(lexer) == 0))) {
         mark_current_heredoc_position(lexer);
         return start_heredoc_body(scanner, lexer);
@@ -1576,8 +1577,7 @@ static inline bool scan(Scanner *scanner, TSLexer *lexer, const bool *valid_symb
                 heredoc.end_word_indentation_allowed = true;
             }
 
-            scan_heredoc_word(lexer, &heredoc);
-            if (heredoc.word.size == 0) {
+            if (!scan_heredoc_word(lexer, &heredoc)) {
                 array_delete(&heredoc.word);
                 return false;
             }
@@ -1904,6 +1904,7 @@ static inline bool start_literal_heredoc_body(Scanner *scanner, TSLexer *lexer) 
 static inline bool start_heredoc_body(Scanner *scanner, TSLexer *lexer) {
     Heredoc *heredoc = array_get(&scanner->open_heredocs, 0);
     heredoc->started = true;
+    heredoc->mid_line = heredoc->word.size == 0 && !heredoc->newline_consumed && lexer->get_column(lexer) != 0;
     heredoc->newline_consumed = false;
     if (heredoc->allows_interpolation && (lexer->lookahead == '#' || lexer->lookahead == '\\')) {
         lexer->mark_end(lexer);
