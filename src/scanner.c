@@ -1068,7 +1068,7 @@ static inline bool scan_heredoc_content(Scanner *scanner, TSLexer *lexer, const 
             if (result != HEREDOC_SCAN_CONTINUE) return result == HEREDOC_SCAN_TOKEN;
             continue;
         }
-        bool line_end = lexer->lookahead == '\r' || lexer->lookahead == '\n';
+        bool line_end = lexer->lookahead == '\n';
         if (line_end && current > 0 && valid_symbols[HEREDOC_BODY_START]) {
             lexer->mark_end(lexer);
             lexer->result_symbol = HEREDOC_CONTENT;
@@ -1183,7 +1183,12 @@ static HeredocScanResult scan_heredoc_interpolation(Heredoc *heredoc, TSLexer *l
 }
 
 static inline bool finish_heredoc_at_line_end(Scanner *scanner, TSLexer *lexer, bool has_content, uint32_t index) {
-    if (lexer->lookahead != '\n' && lexer->lookahead != '\r' && !at_eof(lexer)) return false;
+    if (lexer->lookahead == '\r') {
+        advance(lexer);
+        if (lexer->lookahead != '\n') return false;
+    } else if (lexer->lookahead != '\n' && !at_eof(lexer)) {
+        return false;
+    }
     if (has_content) {
         array_get(&scanner->open_heredocs, index)->mid_line = false;
         lexer->result_symbol = HEREDOC_CONTENT;
@@ -1194,9 +1199,7 @@ static inline bool finish_heredoc_at_line_end(Scanner *scanner, TSLexer *lexer, 
 }
 
 static inline bool advance_heredoc_line(Heredoc *heredoc, TSLexer *lexer) {
-    bool carriage_return = lexer->lookahead == '\r';
     advance(lexer);
-    if (carriage_return && lexer->lookahead == '\n') advance(lexer);
     bool at_line_start = true;
     while (lexer->lookahead == ' ' || lexer->lookahead == '\t') {
         advance(lexer);
