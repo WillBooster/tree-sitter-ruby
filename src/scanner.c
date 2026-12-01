@@ -1065,6 +1065,7 @@ static inline bool scan_heredoc_content(Scanner *scanner, TSLexer *lexer, const 
             look_for_heredoc_end = false;
         }
         if (at_eof(lexer)) {
+            heredoc->mid_line = true;
             lexer->mark_end(lexer);
             lexer->result_symbol = HEREDOC_CONTENT;
             return has_content;
