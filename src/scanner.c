@@ -1620,7 +1620,8 @@ static inline bool scan(Scanner *scanner, TSLexer *lexer, const bool *valid_symb
         if (lexer->lookahead == '<') {
             // A completed operand needs a separating gap for a heredoc command argument (`foo <<EOS`);
             // explicit operand contexts also allow an adjacent heredoc (`return<<EOS`).
-            if (valid_symbols[BINARY_STAR] && !expects_literal_operand(valid_symbols) &&
+            bool after_operand = valid_symbols[BINARY_STAR] && !expects_literal_operand(valid_symbols);
+            if (after_operand &&
                 (!valid_symbols[SPLAT_STAR] || (!scanner->has_leading_whitespace && valid_symbols[MODULO_ASSIGNMENT]))) {
                 return false;
             }
@@ -1637,7 +1638,7 @@ static inline bool scan(Scanner *scanner, TSLexer *lexer, const bool *valid_symb
                 heredoc.end_word_indentation_allowed = true;
             }
 
-            if (!scan_heredoc_word(lexer, &heredoc)) {
+            if (!scan_heredoc_word(lexer, &heredoc) || (after_operand && !heredoc.word.size)) {
                 array_delete(&heredoc.word);
                 return false;
             }
