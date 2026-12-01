@@ -485,24 +485,39 @@ module.exports = grammar({
 
     _for_collection_operand: ($) =>
       choice(
-        $._argument_command_value,
+        commandValue($, false, false),
+        alias($._ordinary_chained_assignment, $.assignment),
+        alias($._ordinary_chained_operator_assignment, $.operator_assignment),
+        alias($._for_not, $.unary),
         alias($.command_operator_assignment, $.operator_assignment),
         alias($._chained_operator_assignment, $.operator_assignment),
         alias($.command_unary, $.unary),
         $._command_unary_arg
       ),
 
-    _for_test_pattern: ($) =>
-      prec(
-        PREC.PATTERN,
-        seq(field('value', $._for_collection_operand), 'in', field('pattern', $._pattern_top_expr_body))
+    _for_pattern_subject: ($) =>
+      choice(
+        alias($._pattern_arg, $._arg),
+        $._chained_arg,
+        alias($.command_operator_assignment, $.operator_assignment),
+        alias($._chained_operator_assignment, $.operator_assignment),
+        alias($._ordinary_chained_assignment, $.assignment)
       ),
 
-    _for_match_pattern: ($) =>
-      prec(
-        PREC.PATTERN,
-        seq(field('value', $._for_collection_operand), '=>', field('pattern', $._pattern_top_expr_body))
+    _for_not: ($) =>
+      prec.right(
+        PREC.NOT,
+        seq(
+          field('operator', 'not'),
+          field('operand', choice($._for_collection_operand, alias($._for_test_pattern, $.test_pattern)))
+        )
       ),
+
+    _for_test_pattern: ($) =>
+      prec(PREC.PATTERN, seq(field('value', $._for_pattern_subject), 'in', field('pattern', $._pattern_top_expr_body))),
+
+    _for_match_pattern: ($) =>
+      prec(PREC.PATTERN, seq(field('value', $._for_pattern_subject), '=>', field('pattern', $._pattern_top_expr_body))),
 
     _for_logical_expression: ($) =>
       prec.left(
@@ -2222,10 +2237,9 @@ function callExpression($, primary, member, allowDoBlock = true) {
  * @param {GrammarSymbols<string>} $
  * @param {boolean} allowAssignment
  */
-function commandValue($, allowAssignment) {
+function commandValue($, allowAssignment, allowNot = true) {
   return choice(
-    prec(0, alias($._command_not, $.unary)),
-    prec(0, alias($._test_pattern_not, $.unary)),
+    ...(allowNot ? [prec(0, alias($._command_not, $.unary)), prec(0, alias($._test_pattern_not, $.unary))] : []),
     alias($._command_method, $.method),
     alias($._command_singleton_method, $.singleton_method),
     ...(allowAssignment
