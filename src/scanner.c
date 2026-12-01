@@ -1774,8 +1774,10 @@ static inline void finish_heredoc(Scanner *scanner, TSLexer *lexer, bool can_res
     if (resume_host) {
         heredoc->finished = true;
     } else {
-        if (heredoc->host_line_continued && has_pending_sibling) {
-            array_get(&scanner->open_heredocs, index + 1)->host_line_continued = true;
+        if (has_pending_sibling) {
+            Heredoc *next = array_get(&scanner->open_heredocs, index + 1);
+            next->host_line_continued |= heredoc->host_line_continued;
+            next->mid_line = true;
         }
         array_delete(&heredoc->word);
         array_erase(&scanner->open_heredocs, index);
@@ -1904,7 +1906,7 @@ static inline bool start_literal_heredoc_body(Scanner *scanner, TSLexer *lexer) 
 static inline bool start_heredoc_body(Scanner *scanner, TSLexer *lexer) {
     Heredoc *heredoc = array_get(&scanner->open_heredocs, 0);
     heredoc->started = true;
-    heredoc->mid_line = heredoc->word.size == 0 && !heredoc->newline_consumed && lexer->get_column(lexer) != 0;
+    heredoc->mid_line |= heredoc->word.size == 0 && !heredoc->newline_consumed && lexer->get_column(lexer) != 0;
     heredoc->newline_consumed = false;
     if (heredoc->allows_interpolation && (lexer->lookahead == '#' || lexer->lookahead == '\\')) {
         lexer->mark_end(lexer);
