@@ -786,3 +786,27 @@ end
       (exceptions
         (scope_resolution
           (constant))))))
+
+===
+command call as a for iterable
+===
+
+for item in fetch page
+  item
+end
+
+for item in fetch page do
+  item
+end
+
+---
+
+(program
+  (for
+    pattern: (identifier)
+    value: (in (call method: (identifier) arguments: (argument_list (identifier))))
+    body: (do (identifier)))
+  (for
+    pattern: (identifier)
+    value: (in (call method: (identifier) arguments: (argument_list (identifier))))
+    body: (do (identifier))))
