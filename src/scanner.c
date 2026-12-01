@@ -398,12 +398,12 @@ static inline bool is_short_interpolation_name_start(int32_t prefix, int32_t cod
 static inline bool is_global_symbol_punctuation(int32_t c);
 static inline bool heredoc_word_starts_interpolation(const Heredoc *heredoc);
 static inline bool scan_heredoc_end_word(Heredoc *heredoc, TSLexer *lexer);
-static HeredocPrefixMatch match_heredoc_line_prefix(const Heredoc *heredoc, TSLexer *lexer);
+static HeredocPrefixMatch match_heredoc_line_prefix(const Heredoc *heredoc, TSLexer *lexer, size_t matched);
 static bool scan_heredoc_prefix_token(Heredoc *heredoc, TSLexer *lexer, size_t matched);
 static HeredocScanResult scan_heredoc_line_prefix(Scanner *scanner, TSLexer *lexer, uint32_t current, bool *has_content);
 static HeredocScanResult scan_heredoc_interpolation(Heredoc *heredoc, TSLexer *lexer, bool *has_content);
 static inline bool finish_heredoc_at_line_end(Scanner *scanner, TSLexer *lexer, bool has_content, uint32_t index);
-static inline bool advance_heredoc_line(Heredoc *heredoc, TSLexer *lexer);
+static size_t scan_heredoc_indentation(const Heredoc *heredoc, TSLexer *lexer, bool *has_content);
 static inline void mark_current_heredoc_position(TSLexer *lexer);
 static inline uint32_t match_heredoc_character(const String *word, size_t position, int32_t codepoint);
 static inline uint32_t encode_utf8(int32_t codepoint, char *bytes);
@@ -1074,10 +1074,10 @@ static inline bool scan_heredoc_content(Scanner *scanner, TSLexer *lexer, const 
             lexer->result_symbol = HEREDOC_CONTENT;
             return has_content || start_heredoc_body(scanner, lexer);
         }
+        advance(lexer);
         if (line_end) {
-            look_for_heredoc_end = advance_heredoc_line(heredoc, lexer);
-        } else {
-            advance(lexer);
+            look_for_heredoc_end = true;
+            lexer->mark_end(lexer);
         }
         has_content = true;
     }
@@ -1085,7 +1085,8 @@ static inline bool scan_heredoc_content(Scanner *scanner, TSLexer *lexer, const 
 
 static HeredocScanResult scan_heredoc_line_prefix(Scanner *scanner, TSLexer *lexer, uint32_t current, bool *has_content) {
     Heredoc *heredoc = array_get(&scanner->open_heredocs, current);
-    HeredocPrefixMatch prefix = match_heredoc_line_prefix(heredoc, lexer);
+    size_t matched = scan_heredoc_indentation(heredoc, lexer, has_content);
+    HeredocPrefixMatch prefix = match_heredoc_line_prefix(heredoc, lexer, matched);
     bool has_label_line = !at_eof(lexer) || lexer->get_column(lexer) > 0;
     if (has_label_line && prefix.matched == heredoc->word.size) {
         if (!*has_content) lexer->mark_end(lexer);
@@ -1114,8 +1115,8 @@ static HeredocScanResult scan_heredoc_line_prefix(Scanner *scanner, TSLexer *lex
     return HEREDOC_SCAN_CONTINUE;
 }
 
-static HeredocPrefixMatch match_heredoc_line_prefix(const Heredoc *heredoc, TSLexer *lexer) {
-    HeredocPrefixMatch match = {0};
+static HeredocPrefixMatch match_heredoc_line_prefix(const Heredoc *heredoc, TSLexer *lexer, size_t matched) {
+    HeredocPrefixMatch match = {.matched = matched};
     while (match.matched < heredoc->word.size && !at_eof(lexer)) {
         if (!match.has_interior_token && match.matched > 0 && heredoc->allows_interpolation &&
             (lexer->lookahead == '#' || lexer->lookahead == '\\')) {
@@ -1198,15 +1199,42 @@ static inline bool finish_heredoc_at_line_end(Scanner *scanner, TSLexer *lexer, 
     return true;
 }
 
-static inline bool advance_heredoc_line(Heredoc *heredoc, TSLexer *lexer) {
-    advance(lexer);
-    bool at_line_start = true;
-    while (lexer->lookahead == ' ' || lexer->lookahead == '\t') {
-        advance(lexer);
-        at_line_start = heredoc->end_word_indentation_allowed;
+static size_t scan_heredoc_indentation(const Heredoc *heredoc, TSLexer *lexer, bool *has_content) {
+    if (!heredoc->end_word_indentation_allowed || !is_horizontal_whitespace(lexer->lookahead)) return 0;
+    if (!heredoc->word.size || !is_horizontal_whitespace((unsigned char)heredoc->word.contents[0])) {
+        do {
+            advance(lexer);
+        } while (is_horizontal_whitespace(lexer->lookahead));
+        lexer->mark_end(lexer);
+        *has_content = true;
+        return 0;
     }
-    lexer->mark_end(lexer);
-    return at_line_start;
+
+    String whitespace = array_new();
+    Array(TSLexerCheckpoint) positions = array_new();
+    while (is_horizontal_whitespace(lexer->lookahead)) {
+        TSLexerCheckpoint position;
+        lexer->get_checkpoint(lexer, &position);
+        array_push(&positions, position);
+        array_push(&whitespace, (char)lexer->lookahead);
+        advance(lexer);
+    }
+    size_t prefix = 0;
+    while (prefix < heredoc->word.size && prefix < whitespace.size &&
+           is_horizontal_whitespace((unsigned char)heredoc->word.contents[prefix])) prefix++;
+    size_t indentation = whitespace.size - prefix;
+    if (memcmp(whitespace.contents + indentation, heredoc->word.contents, prefix) != 0) {
+        prefix = 0;
+        indentation = whitespace.size;
+    }
+    if (indentation != 0) {
+        if (prefix) lexer->mark_end_at(lexer, array_get(&positions, indentation));
+        else lexer->mark_end(lexer);
+        *has_content = true;
+    }
+    array_delete(&positions);
+    array_delete(&whitespace);
+    return prefix;
 }
 
 static inline bool heredoc_word_starts_interpolation(const Heredoc *heredoc) {
