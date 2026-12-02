@@ -115,10 +115,12 @@ module.exports = grammar({
     $.identifier,
     $._parameter_identifier,
     $._local_scope,
+    $._method_scope,
     $._class_body_scope,
     $._block_scope,
     $._leave_scope,
     $._endless_scope_end,
+    $._simple_endless_scope_end,
     $._record_endless_rescue,
     $._binding_identifier,
     $._first_target,
@@ -128,6 +130,7 @@ module.exports = grammar({
     // Context signal only. A regexp immediately following one of these operators is part of the match's left operand.
     $._strong_regexp_operand,
     $._hash_capture,
+    $._unbraced_hash_capture,
     'defined?',
   ],
 
@@ -293,7 +296,7 @@ module.exports = grammar({
         $._expression
       ),
 
-    method: ($) => seq('def', $._local_scope, $._method_rest, $._leave_scope),
+    method: ($) => seq('def', $._method_rest, $._leave_scope),
 
     singleton_method: ($) => singletonMethod($, $._method_rest, $._leave_scope),
 
@@ -308,6 +311,7 @@ module.exports = grammar({
             'name',
             choice($._spaced_definition_name, $._gapless_definition_name, $.setter, alias('[]=', $.operator))
           ),
+          $._method_scope,
           choice(
             seq(field('parameters', alias($.parameters, $.method_parameters)), optional($._terminator)),
             seq(field('parameters', alias($.bare_parameters, $.method_parameters)), $._terminator),
@@ -322,8 +326,16 @@ module.exports = grammar({
         alias($._endless_equals, '=')
       );
       return choice(
-        seq(field('name', $._spaced_definition_name), choice(alias($._spaced_endless_equals, '='), parameters)),
-        seq(field('name', $._gapless_definition_name), choice(alias($._endless_equals, '='), parameters))
+        seq(
+          field('name', $._spaced_definition_name),
+          $._method_scope,
+          choice(alias($._spaced_endless_equals, '='), parameters)
+        ),
+        seq(
+          field('name', $._gapless_definition_name),
+          $._local_scope,
+          choice(alias($._endless_equals, '='), parameters)
+        )
       );
     },
 
@@ -338,10 +350,9 @@ module.exports = grammar({
 
     // As in Ruby's grammar, an endless definition is an argument rather than a primary, so it is never the receiver of a
     // call or element reference.
-    _endless_method: ($) =>
-      prec.right(seq('def', $._local_scope, $._endless_method_rest, optional($._endless_scope_end))),
+    _endless_method: ($) => prec.right(seq('def', $._endless_method_rest, $._simple_endless_scope_end)),
 
-    _endless_singleton_method: ($) => singletonMethod($, $._endless_method_rest),
+    _endless_singleton_method: ($) => singletonMethod($, $._endless_method_rest, $._simple_endless_scope_end),
 
     _endless_method_rest: ($) =>
       seq($._endless_method_header, field('body', endlessBody($, $._arg, $._endless_body_rescue))),
@@ -359,8 +370,7 @@ module.exports = grammar({
 
     _endless_body_rescue: ($) => endlessBodyRescue($, $._arg),
 
-    _command_method: ($) =>
-      prec.right(seq('def', $._local_scope, $._command_method_rest, optional($._endless_scope_end))),
+    _command_method: ($) => prec.right(seq('def', $._command_method_rest, optional($._endless_scope_end))),
 
     _command_singleton_method: ($) => singletonMethod($, $._command_method_rest),
 
@@ -564,7 +574,7 @@ module.exports = grammar({
           $._pattern_expr,
           alias($._array_pattern_n, $.array_pattern),
           alias($._find_pattern_body, $.find_pattern),
-          alias($._hash_pattern_body, $.hash_pattern)
+          alias($._unbraced_hash_pattern_body, $.hash_pattern)
         )
       ),
 
@@ -610,34 +620,11 @@ module.exports = grammar({
         seq(field('class', $._pattern_constant), token.immediate('('), $._find_pattern_body, ')')
       ),
 
-    _hash_pattern_body: ($) =>
-      prec.right(
-        choice(
-          seq(commaSep1($.keyword_pattern), optional(',')),
-          seq(commaSep1($.keyword_pattern), ',', $._hash_pattern_any_rest),
-          $._hash_pattern_any_rest
-        )
-      ),
+    _hash_pattern_body: ($) => hashPatternBody($, $.keyword_pattern),
+    _unbraced_hash_pattern_body: ($) => hashPatternBody($, alias($._unbraced_keyword_pattern, $.keyword_pattern)),
 
-    keyword_pattern: ($) =>
-      prec.right(
-        -1,
-        seq(
-          field(
-            'key',
-            choice(
-              alias($.identifier, $.hash_key_symbol),
-              alias($._hash_capture, $.hash_key_symbol),
-              alias($.constant, $.hash_key_symbol),
-              alias($.identifier_suffix, $.hash_key_symbol),
-              alias($.constant_suffix, $.hash_key_symbol),
-              $.string
-            )
-          ),
-          token.immediate(':'),
-          optional(field('value', $._pattern_expr))
-        )
-      ),
+    keyword_pattern: ($) => keywordPattern($, $._hash_capture),
+    _unbraced_keyword_pattern: ($) => keywordPattern($, $._unbraced_hash_capture),
 
     _hash_pattern_any_rest: ($) => choice($.hash_splat_parameter, $.hash_splat_nil),
 
@@ -1209,7 +1196,7 @@ module.exports = grammar({
         )
       ),
 
-    _yield_method: ($) => prec.right(seq('def', $._local_scope, $._yield_method_rest, optional($._endless_scope_end))),
+    _yield_method: ($) => prec.right(seq('def', $._yield_method_rest, optional($._endless_scope_end))),
 
     _yield_singleton_method: ($) => singletonMethod($, $._yield_method_rest),
 
@@ -2157,7 +2144,7 @@ function argument($, expression, commandPairRule = $._command_pair) {
  * @param {RuleOrLiteral} [close]
  */
 function singletonMethod($, rest, close = optional($._endless_scope_end)) {
-  return prec.right(seq('def', $._local_scope, $._singleton_method_object, rest, close));
+  return prec.right(seq('def', $._singleton_method_object, rest, close));
 }
 
 /**
@@ -2343,6 +2330,44 @@ function chainedTestPattern($, allowModifiers = true) {
       ),
       'in',
       field('pattern', $._pattern_top_expr_body)
+    )
+  );
+}
+/**
+ * @param {GrammarSymbols<string>} $
+ * @param {RuleOrLiteral} key
+ */
+function hashPatternBody($, key) {
+  return prec.right(
+    choice(
+      seq(commaSep1(key), optional(',')),
+      seq(commaSep1(key), ',', $._hash_pattern_any_rest),
+      $._hash_pattern_any_rest
+    )
+  );
+}
+
+/**
+ * @param {GrammarSymbols<string>} $
+ * @param {RuleOrLiteral} capture
+ */
+function keywordPattern($, capture) {
+  return prec.right(
+    -1,
+    seq(
+      field(
+        'key',
+        choice(
+          alias($.identifier, $.hash_key_symbol),
+          alias(capture, $.hash_key_symbol),
+          alias($.constant, $.hash_key_symbol),
+          alias($.identifier_suffix, $.hash_key_symbol),
+          alias($.constant_suffix, $.hash_key_symbol),
+          $.string
+        )
+      ),
+      token.immediate(':'),
+      optional(field('value', $._pattern_expr))
     )
   );
 }

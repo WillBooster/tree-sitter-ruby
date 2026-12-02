@@ -226,10 +226,6 @@
         },
         {
           "type": "SYMBOL",
-          "name": "_local_scope"
-        },
-        {
-          "type": "SYMBOL",
           "name": "_method_rest"
         },
         {
@@ -247,10 +243,6 @@
           {
             "type": "STRING",
             "value": "def"
-          },
-          {
-            "type": "SYMBOL",
-            "name": "_local_scope"
           },
           {
             "type": "SYMBOL",
@@ -333,6 +325,10 @@
             }
           },
           {
+            "type": "SYMBOL",
+            "name": "_method_scope"
+          },
+          {
             "type": "CHOICE",
             "members": [
               {
@@ -411,6 +407,10 @@
               }
             },
             {
+              "type": "SYMBOL",
+              "name": "_method_scope"
+            },
+            {
               "type": "CHOICE",
               "members": [
                 {
@@ -463,6 +463,10 @@
                 "type": "SYMBOL",
                 "name": "_gapless_definition_name"
               }
+            },
+            {
+              "type": "SYMBOL",
+              "name": "_local_scope"
             },
             {
               "type": "CHOICE",
@@ -598,23 +602,11 @@
           },
           {
             "type": "SYMBOL",
-            "name": "_local_scope"
-          },
-          {
-            "type": "SYMBOL",
             "name": "_endless_method_rest"
           },
           {
-            "type": "CHOICE",
-            "members": [
-              {
-                "type": "SYMBOL",
-                "name": "_endless_scope_end"
-              },
-              {
-                "type": "BLANK"
-              }
-            ]
+            "type": "SYMBOL",
+            "name": "_simple_endless_scope_end"
           }
         ]
       }
@@ -631,10 +623,6 @@
           },
           {
             "type": "SYMBOL",
-            "name": "_local_scope"
-          },
-          {
-            "type": "SYMBOL",
             "name": "_singleton_method_object"
           },
           {
@@ -642,16 +630,8 @@
             "name": "_endless_method_rest"
           },
           {
-            "type": "CHOICE",
-            "members": [
-              {
-                "type": "SYMBOL",
-                "name": "_endless_scope_end"
-              },
-              {
-                "type": "BLANK"
-              }
-            ]
+            "type": "SYMBOL",
+            "name": "_simple_endless_scope_end"
           }
         ]
       }
@@ -824,10 +804,6 @@
           },
           {
             "type": "SYMBOL",
-            "name": "_local_scope"
-          },
-          {
-            "type": "SYMBOL",
             "name": "_command_method_rest"
           },
           {
@@ -854,10 +830,6 @@
           {
             "type": "STRING",
             "value": "def"
-          },
-          {
-            "type": "SYMBOL",
-            "name": "_local_scope"
           },
           {
             "type": "SYMBOL",
@@ -2660,7 +2632,7 @@
             "type": "ALIAS",
             "content": {
               "type": "SYMBOL",
-              "name": "_hash_pattern_body"
+              "name": "_unbraced_hash_pattern_body"
             },
             "named": true,
             "value": "hash_pattern"
@@ -3158,6 +3130,119 @@
         ]
       }
     },
+    "_unbraced_hash_pattern_body": {
+      "type": "PREC_RIGHT",
+      "value": 0,
+      "content": {
+        "type": "CHOICE",
+        "members": [
+          {
+            "type": "SEQ",
+            "members": [
+              {
+                "type": "SEQ",
+                "members": [
+                  {
+                    "type": "ALIAS",
+                    "content": {
+                      "type": "SYMBOL",
+                      "name": "_unbraced_keyword_pattern"
+                    },
+                    "named": true,
+                    "value": "keyword_pattern"
+                  },
+                  {
+                    "type": "REPEAT",
+                    "content": {
+                      "type": "SEQ",
+                      "members": [
+                        {
+                          "type": "STRING",
+                          "value": ","
+                        },
+                        {
+                          "type": "ALIAS",
+                          "content": {
+                            "type": "SYMBOL",
+                            "name": "_unbraced_keyword_pattern"
+                          },
+                          "named": true,
+                          "value": "keyword_pattern"
+                        }
+                      ]
+                    }
+                  }
+                ]
+              },
+              {
+                "type": "CHOICE",
+                "members": [
+                  {
+                    "type": "STRING",
+                    "value": ","
+                  },
+                  {
+                    "type": "BLANK"
+                  }
+                ]
+              }
+            ]
+          },
+          {
+            "type": "SEQ",
+            "members": [
+              {
+                "type": "SEQ",
+                "members": [
+                  {
+                    "type": "ALIAS",
+                    "content": {
+                      "type": "SYMBOL",
+                      "name": "_unbraced_keyword_pattern"
+                    },
+                    "named": true,
+                    "value": "keyword_pattern"
+                  },
+                  {
+                    "type": "REPEAT",
+                    "content": {
+                      "type": "SEQ",
+                      "members": [
+                        {
+                          "type": "STRING",
+                          "value": ","
+                        },
+                        {
+                          "type": "ALIAS",
+                          "content": {
+                            "type": "SYMBOL",
+                            "name": "_unbraced_keyword_pattern"
+                          },
+                          "named": true,
+                          "value": "keyword_pattern"
+                        }
+                      ]
+                    }
+                  }
+                ]
+              },
+              {
+                "type": "STRING",
+                "value": ","
+              },
+              {
+                "type": "SYMBOL",
+                "name": "_hash_pattern_any_rest"
+              }
+            ]
+          },
+          {
+            "type": "SYMBOL",
+            "name": "_hash_pattern_any_rest"
+          }
+        ]
+      }
+    },
     "keyword_pattern": {
       "type": "PREC_RIGHT",
       "value": -1,
@@ -3184,6 +3269,96 @@
                   "content": {
                     "type": "SYMBOL",
                     "name": "_hash_capture"
+                  },
+                  "named": true,
+                  "value": "hash_key_symbol"
+                },
+                {
+                  "type": "ALIAS",
+                  "content": {
+                    "type": "SYMBOL",
+                    "name": "constant"
+                  },
+                  "named": true,
+                  "value": "hash_key_symbol"
+                },
+                {
+                  "type": "ALIAS",
+                  "content": {
+                    "type": "SYMBOL",
+                    "name": "identifier_suffix"
+                  },
+                  "named": true,
+                  "value": "hash_key_symbol"
+                },
+                {
+                  "type": "ALIAS",
+                  "content": {
+                    "type": "SYMBOL",
+                    "name": "constant_suffix"
+                  },
+                  "named": true,
+                  "value": "hash_key_symbol"
+                },
+                {
+                  "type": "SYMBOL",
+                  "name": "string"
+                }
+              ]
+            }
+          },
+          {
+            "type": "IMMEDIATE_TOKEN",
+            "content": {
+              "type": "STRING",
+              "value": ":"
+            }
+          },
+          {
+            "type": "CHOICE",
+            "members": [
+              {
+                "type": "FIELD",
+                "name": "value",
+                "content": {
+                  "type": "SYMBOL",
+                  "name": "_pattern_expr"
+                }
+              },
+              {
+                "type": "BLANK"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    "_unbraced_keyword_pattern": {
+      "type": "PREC_RIGHT",
+      "value": -1,
+      "content": {
+        "type": "SEQ",
+        "members": [
+          {
+            "type": "FIELD",
+            "name": "key",
+            "content": {
+              "type": "CHOICE",
+              "members": [
+                {
+                  "type": "ALIAS",
+                  "content": {
+                    "type": "SYMBOL",
+                    "name": "identifier"
+                  },
+                  "named": true,
+                  "value": "hash_key_symbol"
+                },
+                {
+                  "type": "ALIAS",
+                  "content": {
+                    "type": "SYMBOL",
+                    "name": "_unbraced_hash_capture"
                   },
                   "named": true,
                   "value": "hash_key_symbol"
@@ -9207,10 +9382,6 @@
           },
           {
             "type": "SYMBOL",
-            "name": "_local_scope"
-          },
-          {
-            "type": "SYMBOL",
             "name": "_yield_method_rest"
           },
           {
@@ -9237,10 +9408,6 @@
           {
             "type": "STRING",
             "value": "def"
-          },
-          {
-            "type": "SYMBOL",
-            "name": "_local_scope"
           },
           {
             "type": "SYMBOL",
@@ -17537,6 +17704,10 @@
     },
     {
       "type": "SYMBOL",
+      "name": "_method_scope"
+    },
+    {
+      "type": "SYMBOL",
       "name": "_class_body_scope"
     },
     {
@@ -17550,6 +17721,10 @@
     {
       "type": "SYMBOL",
       "name": "_endless_scope_end"
+    },
+    {
+      "type": "SYMBOL",
+      "name": "_simple_endless_scope_end"
     },
     {
       "type": "SYMBOL",
@@ -17582,6 +17757,10 @@
     {
       "type": "SYMBOL",
       "name": "_hash_capture"
+    },
+    {
+      "type": "SYMBOL",
+      "name": "_unbraced_hash_capture"
     },
     {
       "type": "STRING",
