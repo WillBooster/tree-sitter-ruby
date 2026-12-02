@@ -1557,7 +1557,11 @@ static bool in_capture_match(const Scanner *scanner) {
 static bool newline_ends_match(TSLexer *lexer) {
     if (lexer->lookahead != '\n' && lexer->lookahead != '\r') return false;
     lexer->mark_end(lexer);
-    while (lexer->lookahead == '\n' || is_horizontal_whitespace(lexer->lookahead)) advance(lexer);
+    do {
+        while (lexer->lookahead == '\n' || is_horizontal_whitespace(lexer->lookahead)) advance(lexer);
+        if (lexer->lookahead != '#') break;
+        scan_line_comment(lexer);
+    } while (!at_eof(lexer));
     int32_t first = lexer->lookahead;
     if (first != '.' && first != '&') return true;
     advance(lexer);
