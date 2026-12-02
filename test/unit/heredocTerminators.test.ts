@@ -106,6 +106,7 @@ test.each(['<<""', "<<''", '<<``'])('ends %s at the first empty line', (opening)
 test.each<[string, string[], string[]]>([
   ['/(?<out>a)/ =~ value; out <<""', ['/(?<out>a)/ =~ value', 'out <<""'], []],
   ['%r{(?\'out\'a)} =~ value; out <<""', ["%r{(?'out'a)} =~ value", 'out <<""'], []],
+  ['print %r (?<out>a)  =~ value; out <<""', ['%r (?<out>a)  =~ value', 'out <<""'], []],
   ['value =~ /(?<out>a)/; out <<""\nbody\n\n', ['value =~ /(?<out>a)/'], ['<<""']],
   ['(/(?<out>a)/) =~ value; out <<""\nbody\n\n', ['(/(?<out>a)/) =~ value'], ['<<""']],
   ['/(?<out>a)#{other}/ =~ value; out <<""\nbody\n\n', ['/(?<out>a)#{other}/ =~ value'], ['<<""']],

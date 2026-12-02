@@ -1,7 +1,6 @@
 #ifndef TREE_SITTER_RUBY_REGEXP_CAPTURES_H_
 #define TREE_SITTER_RUBY_REGEXP_CAPTURES_H_
 
-typedef Array(int32_t) RegexpPattern;
 
 static bool ruby_local_keyword(const char *word, unsigned length);
 
@@ -130,6 +129,19 @@ static bool read_static_regexp(TSLexer *lexer, const Literal *literal, RegexpPat
     return false;
 }
 
+static void record_regexp_match(Scanner *scanner, TSLexer *lexer, const RegexpPattern *pattern, bool extended) {
+    TSLexerPosition position;
+    lexer->get_position(lexer, &position);
+    advance(lexer);
+    if (lexer->lookahead == '~') {
+        advance(lexer);
+        uint32_t names = collect_regexp_captures(&scanner->locals, pattern, extended);
+        if (names) {
+            scanner->locals.capture = intern_local_node(&scanner->locals, CAPTURE_LOCATION, position.bytes, names);
+        }
+    }
+}
+
 static void scan_regexp_captures(Scanner *scanner, TSLexer *lexer, const Literal *literal) {
     lexer->mark_end(lexer);
     RegexpPattern pattern = array_new();
@@ -140,16 +152,7 @@ static void scan_regexp_captures(Scanner *scanner, TSLexer *lexer, const Literal
             advance(lexer);
         }
         if (skip_operand_gap(lexer) && lexer->lookahead == '=') {
-            TSLexerPosition position;
-            lexer->get_position(lexer, &position);
-            advance(lexer);
-            if (lexer->lookahead == '~') {
-                advance(lexer);
-                uint32_t names = collect_regexp_captures(&scanner->locals, &pattern, extended);
-                if (names) {
-                    scanner->locals.capture = intern_local_node(&scanner->locals, CAPTURE_LOCATION, position.bytes, names);
-                }
-            }
+            record_regexp_match(scanner, lexer, &pattern, extended);
         }
     }
     array_delete(&pattern);

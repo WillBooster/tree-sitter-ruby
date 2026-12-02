@@ -828,7 +828,10 @@ typedef enum {
     SPACED_LITERAL_UNTERMINATED,
 } SpacedLiteralEnd;
 
-static SpacedLiteralEnd skip_spaced_percent_literal(Scanner *scanner, TSLexer *lexer, const Literal *literal);
+typedef Array(int32_t) RegexpPattern;
+static bool regexp_starts_interpolation(TSLexer *lexer, const Literal *literal, RegexpPattern *pattern);
+static void record_regexp_match(Scanner *scanner, TSLexer *lexer, const RegexpPattern *pattern, bool extended);
+static SpacedLiteralEnd skip_spaced_percent_literal(Scanner *scanner, TSLexer *lexer, const Literal *literal, RegexpPattern *pattern, bool *interpolated);
 static bool starts_symbol_operand(TSLexer *lexer);
 static bool scan_command_continuation_keyword(TSLexer *lexer);
 
@@ -861,12 +864,12 @@ static inline int32_t percent_close_delimiter(int32_t delimiter, bool binary_ope
 }
 
 // After a name, `sink %q abc , 1` passes a literal argument, whereas `left %q + 1` divides by `q` when `left` is a
-// local variable. The scanner cannot see local variables, so it keeps the literal unless the text after it starts
-// another operand, which no command argument can be followed by.
-static bool spaced_percent_literal_ends_argument(Scanner *scanner, TSLexer *lexer, const Literal *literal) {
-    if (!is_spaced_percent_delimiter(literal->close_delimiter)) return true;
+// local variable. A following operand cannot continue a command argument and rules out the literal reading.
+static bool spaced_percent_literal_ends_argument(Scanner *scanner, TSLexer *lexer, const Literal *literal, RegexpPattern *pattern) {
+    bool interpolated = false;
+    bool extended = false;
     lexer->mark_end(lexer);
-    switch (skip_spaced_percent_literal(scanner, lexer, literal)) {
+    switch (skip_spaced_percent_literal(scanner, lexer, literal, pattern, &interpolated)) {
         case SPACED_LITERAL_UNREADABLE:
             return true;
         case SPACED_LITERAL_UNTERMINATED:
@@ -878,10 +881,15 @@ static bool spaced_percent_literal_ends_argument(Scanner *scanner, TSLexer *lexe
         // Ruby reads every following letter as a regex option and rejects unknown ones.
         while (is_symbol_word_character(lexer->lookahead)) {
             if ((uint32_t)lexer->lookahead >= 0x80 || !REGEX_OPTION_ASCII[lexer->lookahead]) return false;
+            extended |= lexer->lookahead == 'x';
             advance(lexer);
         }
     }
     while (lexer->lookahead == ' ' || lexer->lookahead == '\t') advance(lexer);
+    if (lexer->lookahead == '=' && pattern && !interpolated) {
+        record_regexp_match(scanner, lexer, pattern, extended);
+        return true;
+    }
     if (is_symbol_word_character(lexer->lookahead)) return scan_command_continuation_keyword(lexer);
     return !starts_symbol_operand(lexer);
 }
@@ -910,20 +918,23 @@ static bool starts_symbol_operand(TSLexer *lexer) {
 // for. Ruby lets the literal continue past other line breaks, but like `foo %q\n` (see percent_close_delimiter), a
 // literal after a name that would swallow the following line is treated as unterminated, keeping the modulo reading.
 // code-gauge-allow functionCognitiveComplexity -- One loop must classify the delimiter, line breaks, escapes, and interpolation in source order.
-static SpacedLiteralEnd skip_spaced_percent_literal(Scanner *scanner, TSLexer *lexer, const Literal *literal) {
+static SpacedLiteralEnd skip_spaced_percent_literal(Scanner *scanner, TSLexer *lexer, const Literal *literal, RegexpPattern *pattern, bool *interpolated) {
     const SpacedLiteralEnd line_break = scanner->open_heredocs.size > 0 ? SPACED_LITERAL_UNREADABLE : SPACED_LITERAL_UNTERMINATED;
     while (lexer->lookahead != literal->close_delimiter) {
         if (at_eof(lexer)) return SPACED_LITERAL_UNTERMINATED;
         if (lexer->lookahead == '\n' || lexer->lookahead == '\r') return line_break;
         int32_t character = lexer->lookahead;
+        if (pattern) array_push(pattern, character);
         advance(lexer);
         // An escaped line break is left for the line-break check above.
         if (character == '\\' && lexer->lookahead != '\n' && lexer->lookahead != '\r') {
             character = lexer->lookahead;
+            if (pattern) array_push(pattern, character);
             advance(lexer);
             if (character == 'u' && literal->allows_interpolation && lexer->lookahead == '{') return SPACED_LITERAL_UNREADABLE;
-        } else if (character == '#' && literal->allows_interpolation && lexer->lookahead == '{') {
-            return SPACED_LITERAL_UNREADABLE;
+        } else if (character == '#' && literal->allows_interpolation) {
+            if (lexer->lookahead == '{') return SPACED_LITERAL_UNREADABLE;
+            if (pattern && regexp_starts_interpolation(lexer, literal, pattern)) *interpolated = true;
         }
     }
     advance(lexer);
@@ -1075,7 +1086,13 @@ static inline bool scan_literal_start_or_assignment(Scanner *scanner, TSLexer *l
                 literal->open_delimiter = literal->close_delimiter = '\n';
                 advance(lexer);
             }
-            if (binary_operator_valid) return spaced_percent_literal_ends_argument(scanner, lexer, literal);
+            if (binary_operator_valid && is_spaced_percent_delimiter(literal->close_delimiter)) {
+                RegexpPattern pattern = array_new();
+                bool collect = literal->type == REGEX_START && !valid_symbols[STRONG_REGEXP_OPERAND];
+                bool accepted = spaced_percent_literal_ends_argument(scanner, lexer, literal, collect ? &pattern : NULL);
+                array_delete(&pattern);
+                return accepted;
+            }
             if (literal->type == REGEX_START && !valid_symbols[STRONG_REGEXP_OPERAND]) scan_regexp_captures(scanner, lexer, literal);
             return true;
         }
