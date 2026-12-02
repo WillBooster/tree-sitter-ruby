@@ -502,7 +502,7 @@ module.exports = grammar({
         seq(
           field('left', $._for_collection),
           field('operator', choice('and', 'or')),
-          field('right', alias($.command_call, $.call))
+          field('right', alias($._bare_command, $.call))
         )
       ),
     _for_logical_expression: ($) =>
@@ -975,15 +975,12 @@ module.exports = grammar({
         )
       ),
 
-    command_call: ($) =>
-      choice(
-        seq(
-          field('method', choice($._variable, $._function_identifier)),
-          field('arguments', alias($.command_argument_list, $.argument_list))
-        ),
-        $._super_command,
-        $._receiver_command,
-        $._chained_command
+    command_call: ($) => choice($._bare_command, $._super_command, $._receiver_command, $._chained_command),
+
+    _bare_command: ($) =>
+      seq(
+        field('method', choice($._variable, $._function_identifier)),
+        field('arguments', alias($.command_argument_list, $.argument_list))
       ),
 
     _super_command: ($) =>

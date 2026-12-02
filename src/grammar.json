@@ -2228,7 +2228,7 @@
               "type": "ALIAS",
               "content": {
                 "type": "SYMBOL",
-                "name": "command_call"
+                "name": "_bare_command"
               },
               "named": true,
               "value": "call"
@@ -6386,39 +6386,8 @@
       "type": "CHOICE",
       "members": [
         {
-          "type": "SEQ",
-          "members": [
-            {
-              "type": "FIELD",
-              "name": "method",
-              "content": {
-                "type": "CHOICE",
-                "members": [
-                  {
-                    "type": "SYMBOL",
-                    "name": "_variable"
-                  },
-                  {
-                    "type": "SYMBOL",
-                    "name": "_function_identifier"
-                  }
-                ]
-              }
-            },
-            {
-              "type": "FIELD",
-              "name": "arguments",
-              "content": {
-                "type": "ALIAS",
-                "content": {
-                  "type": "SYMBOL",
-                  "name": "command_argument_list"
-                },
-                "named": true,
-                "value": "argument_list"
-              }
-            }
-          ]
+          "type": "SYMBOL",
+          "name": "_bare_command"
         },
         {
           "type": "SYMBOL",
@@ -6431,6 +6400,41 @@
         {
           "type": "SYMBOL",
           "name": "_chained_command"
+        }
+      ]
+    },
+    "_bare_command": {
+      "type": "SEQ",
+      "members": [
+        {
+          "type": "FIELD",
+          "name": "method",
+          "content": {
+            "type": "CHOICE",
+            "members": [
+              {
+                "type": "SYMBOL",
+                "name": "_variable"
+              },
+              {
+                "type": "SYMBOL",
+                "name": "_function_identifier"
+              }
+            ]
+          }
+        },
+        {
+          "type": "FIELD",
+          "name": "arguments",
+          "content": {
+            "type": "ALIAS",
+            "content": {
+              "type": "SYMBOL",
+              "name": "command_argument_list"
+            },
+            "named": true,
+            "value": "argument_list"
+          }
         }
       ]
     },
