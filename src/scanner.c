@@ -831,6 +831,7 @@ typedef enum {
 typedef Array(int32_t) RegexpPattern;
 static bool regexp_starts_interpolation(TSLexer *lexer, const Literal *literal, RegexpPattern *pattern);
 static void record_regexp_match(Scanner *scanner, TSLexer *lexer, const RegexpPattern *pattern, bool extended);
+static bool skip_operand_gap(TSLexer *lexer);
 static SpacedLiteralEnd skip_spaced_percent_literal(Scanner *scanner, TSLexer *lexer, const Literal *literal, RegexpPattern *pattern, bool *interpolated);
 static bool starts_symbol_operand(TSLexer *lexer);
 static bool scan_command_continuation_keyword(TSLexer *lexer);
@@ -885,7 +886,11 @@ static bool spaced_percent_literal_ends_argument(Scanner *scanner, TSLexer *lexe
             advance(lexer);
         }
     }
-    while (lexer->lookahead == ' ' || lexer->lookahead == '\t') advance(lexer);
+    if (pattern && !interpolated) {
+        if (!skip_operand_gap(lexer)) return true;
+    } else {
+        while (lexer->lookahead == ' ' || lexer->lookahead == '\t') advance(lexer);
+    }
     if (lexer->lookahead == '=' && pattern && !interpolated) {
         record_regexp_match(scanner, lexer, pattern, extended);
         return true;
@@ -2018,22 +2023,32 @@ static bool scan_local_identifier(Scanner *scanner, TSLexer *lexer, const bool *
     return true;
 }
 
+static bool keyword_ends_scope(const Scanner *scanner, const bool *valid_symbols, const char *keyword) {
+    if (!strcmp(keyword, "rescue")) {
+        return scanner->locals.scope &&
+            array_get(&scanner->locals.nodes, scanner->locals.scope - 1)->kind == RESCUED_SCOPE;
+    }
+    return !strcmp(keyword, "if") || !strcmp(keyword, "unless") || !strcmp(keyword, "while") ||
+        !strcmp(keyword, "until") || !strcmp(keyword, "and") || !strcmp(keyword, "or") ||
+        !strcmp(keyword, "then") || !strcmp(keyword, "else") || !strcmp(keyword, "elsif") ||
+        !strcmp(keyword, "when") || !strcmp(keyword, "ensure") || !strcmp(keyword, "end") ||
+        (valid_symbols[SIMPLE_ENDLESS_SCOPE_END] && !valid_symbols[ENDLESS_SCOPE_END] && !strcmp(keyword, "in"));
+}
+
 static bool scan_scope_keyword(Scanner *scanner, TSLexer *lexer, const bool *valid_symbols, const char *keyword) {
-    if (!strcmp(keyword, "rescue") && scanner->locals.scope) {
-        LocalNode scope = *array_get(&scanner->locals.nodes, scanner->locals.scope - 1);
-        if ((endless_scope_end_token(valid_symbols) != NONE) && scope.kind == RESCUED_SCOPE) {
-            return emit_scope_end(scanner, lexer, endless_scope_end_token(valid_symbols));
+    TokenType end = endless_scope_end_token(valid_symbols);
+    if (end == NONE || !keyword_ends_scope(scanner, valid_symbols, keyword)) return false;
+    if (lexer->lookahead == ':' && valid_symbols[HASH_KEY_SYMBOL]) {
+        TSLexerCheckpoint word_end;
+        lexer->get_checkpoint(lexer, &word_end);
+        advance(lexer);
+        if (lexer->lookahead != ':') {
+            lexer->mark_end_at(lexer, &word_end);
+            lexer->result_symbol = HASH_KEY_SYMBOL;
+            return true;
         }
     }
-    if ((endless_scope_end_token(valid_symbols) != NONE) &&
-        (!strcmp(keyword, "if") || !strcmp(keyword, "unless") || !strcmp(keyword, "while") ||
-         !strcmp(keyword, "until") || !strcmp(keyword, "and") || !strcmp(keyword, "or") ||
-         !strcmp(keyword, "then") || !strcmp(keyword, "else") || !strcmp(keyword, "elsif") ||
-         !strcmp(keyword, "when") || !strcmp(keyword, "ensure") || !strcmp(keyword, "end") ||
-         (valid_symbols[SIMPLE_ENDLESS_SCOPE_END] && !valid_symbols[ENDLESS_SCOPE_END] && !strcmp(keyword, "in")))) {
-        return emit_scope_end(scanner, lexer, endless_scope_end_token(valid_symbols));
-    }
-    return false;
+    return emit_scope_end(scanner, lexer, end);
 }
 
 typedef struct {
@@ -2116,7 +2131,7 @@ static bool scan_word_token(Scanner *scanner, TSLexer *lexer, const bool *valid_
     TokenType suffix = is_upper(lexer->lookahead) ? CONSTANT_SUFFIX : IDENTIFIER_SUFFIX;
     bool track = suffix == IDENTIFIER_SUFFIX && accepts_local_identifier(valid_symbols);
     ScannedWord word = scan_word_spelling(scanner, lexer, track, valid_symbols[END_OF_SOURCE]);
-    if ((lexer->lookahead != ':' || !valid_symbols[HASH_KEY_SYMBOL]) && !valid_symbols[STRING_CONTENT] && ends_keyword(lexer->lookahead) && scan_scope_keyword(scanner, lexer, valid_symbols, word.keyword)) return true;
+    if (!valid_symbols[STRING_CONTENT] && ends_keyword(lexer->lookahead) && scan_scope_keyword(scanner, lexer, valid_symbols, word.keyword)) return true;
     if (word.end_marker && !strcmp(word.keyword, "__END__") &&
         (lexer->lookahead == '\n' || lexer->lookahead == '\r' || at_eof(lexer))) {
         return scan_end_marker_line_end(lexer);
