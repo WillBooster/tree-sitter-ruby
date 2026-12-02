@@ -5386,6 +5386,15 @@
                     "type": "ALIAS",
                     "content": {
                       "type": "SYMBOL",
+                      "name": "_ordinary_chained_assignment"
+                    },
+                    "named": true,
+                    "value": "assignment"
+                  },
+                  {
+                    "type": "ALIAS",
+                    "content": {
+                      "type": "SYMBOL",
                       "name": "_chained_operator_assignment"
                     },
                     "named": true,
@@ -10387,6 +10396,32 @@
       "type": "STRING",
       "value": "..."
     },
+    "_prefixed_argument_operand": {
+      "type": "CHOICE",
+      "members": [
+        {
+          "type": "SYMBOL",
+          "name": "_arg"
+        },
+        {
+          "type": "PREC_DYNAMIC",
+          "value": 2,
+          "content": {
+            "type": "SEQ",
+            "members": [
+              {
+                "type": "SYMBOL",
+                "name": "_continued_argument_line"
+              },
+              {
+                "type": "SYMBOL",
+                "name": "_arg"
+              }
+            ]
+          }
+        }
+      ]
+    },
     "splat_argument": {
       "type": "PREC_RIGHT",
       "value": 0,
@@ -10407,7 +10442,7 @@
             "members": [
               {
                 "type": "SYMBOL",
-                "name": "_arg"
+                "name": "_prefixed_argument_operand"
               },
               {
                 "type": "BLANK"
@@ -10437,7 +10472,7 @@
             "members": [
               {
                 "type": "SYMBOL",
-                "name": "_arg"
+                "name": "_prefixed_argument_operand"
               },
               {
                 "type": "BLANK"
@@ -10467,7 +10502,7 @@
             "members": [
               {
                 "type": "SYMBOL",
-                "name": "_arg"
+                "name": "_prefixed_argument_operand"
               },
               {
                 "type": "BLANK"
@@ -16933,6 +16968,10 @@
     },
     {
       "type": "SYMBOL",
+      "name": "_continued_argument_line"
+    },
+    {
+      "type": "SYMBOL",
       "name": "_no_line_break"
     },
     {
@@ -17125,6 +17164,7 @@
     }
   ],
   "inline": [
+    "_prefixed_argument_operand",
     "_arg_rhs",
     "_call_operator",
     "_body_statement"

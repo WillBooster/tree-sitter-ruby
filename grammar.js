@@ -56,9 +56,10 @@ function characterClass(ranges) {
 // oxlint-disable-next-line unicorn/prefer-module -- This package is CommonJS, so tree-sitter loads grammar.js as CommonJS.
 module.exports = grammar({
   name: 'ruby',
-  inline: ($) => [$._arg_rhs, $._call_operator, $._body_statement],
+  inline: ($) => [$._prefixed_argument_operand, $._arg_rhs, $._call_operator, $._body_statement],
   externals: ($) => [
     $._line_break,
+    $._continued_argument_line,
     $._no_line_break,
     $._jump_operand,
 
@@ -1320,9 +1321,12 @@ module.exports = grammar({
     _argument_expression: ($) => choice($._argument_command_value, $.match_pattern, $.test_pattern),
 
     forward_argument: () => '...',
-    splat_argument: ($) => prec.right(seq(alias($._splat_star, '*'), optional($._arg))),
-    hash_splat_argument: ($) => prec.right(seq(alias($._hash_splat_star_star, '**'), optional($._arg))),
-    block_argument: ($) => prec.right(seq(alias($._block_ampersand, '&'), optional($._arg))),
+    _prefixed_argument_operand: ($) => choice($._arg, prec.dynamic(2, seq($._continued_argument_line, $._arg))),
+
+    splat_argument: ($) => prec.right(seq(alias($._splat_star, '*'), optional($._prefixed_argument_operand))),
+    hash_splat_argument: ($) =>
+      prec.right(seq(alias($._hash_splat_star_star, '**'), optional($._prefixed_argument_operand))),
+    block_argument: ($) => prec.right(seq(alias($._block_ampersand, '&'), optional($._prefixed_argument_operand))),
 
     do_block: ($) =>
       seq(
@@ -2257,7 +2261,7 @@ function chainedTestPattern($, allowModifiers = true) {
           $._chained_arg,
           ...(allowModifiers
             ? [alias($._pattern_command_assignment, $.assignment), alias($._pattern_chained_assignment, $.assignment)]
-            : []),
+            : [alias($._ordinary_chained_assignment, $.assignment)]),
           alias($._chained_operator_assignment, $.operator_assignment),
           alias($.command_operator_assignment, $.operator_assignment),
           alias($.command_call_with_block, $.call),

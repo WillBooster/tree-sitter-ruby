@@ -11,6 +11,7 @@ _Static_assert(TREE_SITTER_SERIALIZATION_BUFFER_SIZE <= (UINT16_MAX >> 4),
 
 typedef enum {
     LINE_BREAK,
+    CONTINUED_ARGUMENT_LINE,
     NO_LINE_BREAK,
     JUMP_OPERAND,
 
@@ -434,6 +435,28 @@ static bool scan_line_break(TSLexer *lexer);
 static bool scan_host_line_escape(Scanner *scanner, TSLexer *lexer, bool heredoc_body_start_is_valid, bool *escaped_space);
 static bool scan_end_marker_line_end(TSLexer *lexer);
 
+static bool argument_follows_newline(TSLexer *lexer) {
+    advance(lexer);
+    lexer->mark_end(lexer);
+    for (;;) {
+        while (is_space(lexer->lookahead) && !at_eof(lexer)) advance(lexer);
+        if (lexer->lookahead != '#') break;
+        scan_line_comment(lexer);
+    }
+    if (at_eof(lexer) || lexer->lookahead == ')' || lexer->lookahead == ']' || lexer->lookahead == '}' ||
+        lexer->lookahead == ',' || lexer->lookahead == ';') return false;
+    char word[7] = {0};
+    for (unsigned i = 0; is_symbol_word_character(lexer->lookahead); i++) {
+        if (i == sizeof(word) - 1 || lexer->lookahead > 127) return true;
+        word[i] = (char)lexer->lookahead;
+        advance(lexer);
+    }
+    if (!ends_keyword(lexer->lookahead)) return true;
+    return strcmp(word, "end") && strcmp(word, "else") && strcmp(word, "elsif") && strcmp(word, "ensure") &&
+        strcmp(word, "rescue") && strcmp(word, "when") && strcmp(word, "in") && strcmp(word, "do") &&
+        strcmp(word, "then") && strcmp(word, "and") && strcmp(word, "or");
+}
+
 // code-gauge-allow functionCognitiveComplexity -- One loop skips every whitespace form so that each case shares the line-break and heredoc state it tracks.
 // code-gauge-allow functionNcss -- One loop skips every whitespace form so that each case shares the line-break and heredoc state it tracks.
 static inline bool scan_whitespace(Scanner *scanner, TSLexer *lexer, const bool *valid_symbols,
@@ -469,6 +492,9 @@ static inline bool scan_whitespace(Scanner *scanner, TSLexer *lexer, const bool 
                 crossed_line = true;
                 if (heredoc_body_start_is_valid) {
                     return start_heredoc_body(scanner, lexer);
+                } else if (valid_symbols[CONTINUED_ARGUMENT_LINE] && !valid_symbols[STRING_CONTENT]) {
+                    lexer->result_symbol = argument_follows_newline(lexer) ? CONTINUED_ARGUMENT_LINE : LINE_BREAK;
+                    return valid_symbols[lexer->result_symbol];
                 } else if (!valid_symbols[NO_LINE_BREAK] && line_break_valid && !crossed_newline) {
                     lexer->mark_end(lexer);
                     // Keep the saved LINE_BREAK endpoint, but exclude this newline from a following external token.
