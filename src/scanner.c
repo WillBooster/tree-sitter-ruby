@@ -257,19 +257,21 @@ static inline unsigned encode_scanner(Scanner *scanner, char *buffer, unsigned c
 }
 
 static inline unsigned serialize(Scanner *scanner, char *buffer) {
-    if (!scanner->locals.scope && !scanner->locals.bindings && !scanner->locals.targets && !scanner->locals.capture && !scanner->locals.before_binary_operator) {
-        return encode_scanner(scanner, buffer, TREE_SITTER_SERIALIZATION_BUFFER_SIZE);
-    }
-    char state[TREE_SITTER_SERIALIZATION_BUFFER_SIZE + sizeof(uint32_t)];
-    unsigned size = encode_scanner(scanner, state, sizeof(state));
-    if (size <= TREE_SITTER_SERIALIZATION_BUFFER_SIZE) {
-        memcpy(buffer, state, size);
-        return size;
+    unsigned size = encode_scanner(scanner, buffer, TREE_SITTER_SERIALIZATION_BUFFER_SIZE);
+    if (size || (!scanner->locals.scope && !scanner->locals.bindings && !scanner->locals.targets &&
+                 !scanner->locals.capture && !scanner->locals.before_binary_operator)) return size;
+    unsigned capacity = TREE_SITTER_SERIALIZATION_BUFFER_SIZE + sizeof(uint32_t);
+    char *state = ts_malloc(capacity);
+    size = encode_scanner(scanner, state, capacity);
+    if (!size) {
+        ts_free(state);
+        return 0;
     }
     uint32_t prefix = 0;
     for (unsigned i = 0; i < size; i++) {
         prefix = intern_local_node(&scanner->locals, SNAPSHOT_BYTE, prefix, (uint8_t)state[i]);
     }
+    ts_free(state);
     buffer[0] = (char)128;
     memcpy(buffer + 1, &prefix, sizeof(prefix));
     memcpy(buffer + 1 + sizeof(prefix), &size, sizeof(size));
@@ -1735,7 +1737,7 @@ static inline bool scan(Scanner *scanner, TSLexer *lexer, const bool *valid_symb
     }
     switch (lexer->lookahead) {
         case ';':
-            if (!valid_symbols[STATEMENT_SEMICOLON] || raw_data) return false;
+            if (!valid_symbols[STATEMENT_SEMICOLON] || !scanner->locals.targets || raw_data) return false;
             advance(lexer);
             scanner->locals.targets = 0;
             lexer->result_symbol = STATEMENT_SEMICOLON;

@@ -119,6 +119,7 @@ test.each<[string, string[], string[]]>([
   ['def f(out) = <<EOS\n#{out <<""}\nEOS', ['out <<""'], ['<<EOS']],
   ['def f(in: 1) = /(?<out>a)/ =~ value()? 1 : (out <<""\nbody\n\n)', ['/(?<out>a)/ =~ value()', 'out <<""'], []],
   ['puts out, 1; (b, c) = [2, 3]; out <<""\nbody\n\n', [], ['<<""']],
+  ['outer = []; foo(def f(out) = puts 1 do end => (outer <<""))', ['outer <<""'], []],
   ['outer = []; def f(out) = yield 1 in result; outer <<""', ['outer <<""'], []],
   ['def self.f(out) = build 1 do end => result; out <<""\nbody\n\n', [], ['<<""']],
   ['[def f(out) = out, (out <<""\nbody\n\n)]', [], ['<<""']],

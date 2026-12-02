@@ -10619,7 +10619,7 @@
                     "type": "ALIAS",
                     "content": {
                       "type": "SYMBOL",
-                      "name": "_command_method"
+                      "name": "_pattern_command_method"
                     },
                     "named": true,
                     "value": "method"
@@ -10628,7 +10628,7 @@
                     "type": "ALIAS",
                     "content": {
                       "type": "SYMBOL",
-                      "name": "_command_singleton_method"
+                      "name": "_pattern_command_singleton_method"
                     },
                     "named": true,
                     "value": "singleton_method"
@@ -10639,6 +10639,10 @@
             {
               "type": "STRING",
               "value": "=>"
+            },
+            {
+              "type": "SYMBOL",
+              "name": "_leave_scope"
             },
             {
               "type": "FIELD",
@@ -17243,17 +17247,30 @@
         }
       ]
     },
+    "_semicolon": {
+      "type": "CHOICE",
+      "members": [
+        {
+          "type": "STRING",
+          "value": ";"
+        },
+        {
+          "type": "ALIAS",
+          "content": {
+            "type": "SYMBOL",
+            "name": "_statement_semicolon"
+          },
+          "named": false,
+          "value": ";"
+        }
+      ]
+    },
     "empty_statement": {
       "type": "PREC",
       "value": -1,
       "content": {
-        "type": "ALIAS",
-        "content": {
-          "type": "SYMBOL",
-          "name": "_statement_semicolon"
-        },
-        "named": false,
-        "value": ";"
+        "type": "SYMBOL",
+        "name": "_semicolon"
       }
     },
     "_body_separator": {
@@ -17268,13 +17285,8 @@
           }
         },
         {
-          "type": "ALIAS",
-          "content": {
-            "type": "SYMBOL",
-            "name": "_statement_semicolon"
-          },
-          "named": false,
-          "value": ";"
+          "type": "SYMBOL",
+          "name": "_semicolon"
         }
       ]
     },
@@ -17290,13 +17302,8 @@
           }
         },
         {
-          "type": "ALIAS",
-          "content": {
-            "type": "SYMBOL",
-            "name": "_statement_semicolon"
-          },
-          "named": false,
-          "value": ";"
+          "type": "SYMBOL",
+          "name": "_semicolon"
         }
       ]
     }

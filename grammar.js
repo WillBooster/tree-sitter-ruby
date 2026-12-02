@@ -1327,9 +1327,13 @@ module.exports = grammar({
           seq(
             field(
               'key',
-              choice(alias($._command_method, $.method), alias($._command_singleton_method, $.singleton_method))
+              choice(
+                alias($._pattern_command_method, $.method),
+                alias($._pattern_command_singleton_method, $.singleton_method)
+              )
             ),
             '=>',
+            $._leave_scope,
             field('value', $._arg)
           )
         )
@@ -1894,14 +1898,16 @@ module.exports = grammar({
         ')'
       ),
 
-    empty_statement: ($) => prec(-1, alias($._statement_semicolon, ';')),
+    _semicolon: ($) => choice(';', alias($._statement_semicolon, ';')),
+
+    empty_statement: ($) => prec(-1, $._semicolon),
 
     // The scanner emits comments after this line break into the body even when only comments precede `end`. It follows
     // only a method name: after an expression, its validity would split the states of every expression from those of
     // other contexts.
-    _body_separator: ($) => choice(prec.dynamic(1, $._body_line_break), alias($._statement_semicolon, ';')),
+    _body_separator: ($) => choice(prec.dynamic(1, $._body_line_break), $._semicolon),
 
-    _terminator: ($) => choice(prec.dynamic(1, $._line_break), alias($._statement_semicolon, ';')),
+    _terminator: ($) => choice(prec.dynamic(1, $._line_break), $._semicolon),
   },
 });
 
