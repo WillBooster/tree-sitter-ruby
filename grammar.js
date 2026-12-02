@@ -124,6 +124,9 @@ module.exports = grammar({
     $._first_target,
     $._next_target,
     $._commit_targets,
+    $._capture_match_operator,
+    // Context signal only. A regexp immediately following one of these operators is part of the match's left operand.
+    $._strong_regexp_operand,
     $._hash_capture,
     'defined?',
   ],
@@ -442,8 +445,10 @@ module.exports = grammar({
       seq(
         'class',
         field('name', choice($.constant, $.scope_resolution)),
-        choice(seq(field('superclass', $.superclass), $._terminator), optional($._terminator)),
-        $._class_body_scope,
+        choice(
+          seq(field('superclass', $.superclass), $._terminator, $._local_scope),
+          seq($._class_body_scope, optional($._terminator))
+        ),
         optional(field('body', $.body_statement)),
         'end',
         $._leave_scope
@@ -457,7 +462,7 @@ module.exports = grammar({
         alias($._singleton_class_left_angle_left_langle, '<<'),
         field('value', $._arg),
         $._terminator,
-        $._class_body_scope,
+        $._local_scope,
         optional(field('body', $.body_statement)),
         'end',
         $._leave_scope
@@ -467,8 +472,8 @@ module.exports = grammar({
       seq(
         'module',
         field('name', choice($.constant, $.scope_resolution)),
-        optional($._terminator),
         $._class_body_scope,
+        optional($._terminator),
         optional(field('body', $.body_statement)),
         'end',
         $._leave_scope
@@ -931,7 +936,7 @@ module.exports = grammar({
     _pattern_unary: ($) =>
       choice(
         prec(PREC.DEFINED, seq(field('operator', 'defined?'), field('operand', choice($._arg, $.begin)))),
-        strongUnaryExpression($._arg, choice(alias($._unary_minus, '-'), '+'))
+        strongUnaryExpression(choice($._arg, $._strong_regexp_operand), choice(alias($._unary_minus, '-'), '+'))
       ),
 
     _arg: ($) =>
@@ -1529,7 +1534,19 @@ module.exports = grammar({
 
     _command_unary_range: ($) => rangeExpression($, $._command_unary_arg, false),
 
-    binary: ($) => binaryExpression($, $._arg),
+    binary: ($) =>
+      choice(
+        binaryExpression($, $._arg),
+        prec.right(
+          PREC.RELATIONAL,
+          seq(
+            field('left', $._arg),
+            field('operator', alias($._capture_match_operator, '=~')),
+            field('right', $._arg),
+            $._leave_scope
+          )
+        )
+      ),
 
     _pattern_command_binary: ($) =>
       prec.left(
@@ -1547,7 +1564,13 @@ module.exports = grammar({
         seq(field('left', $._expression), field('operator', choice('or', 'and')), field('right', $._expression))
       ),
 
-    unary: ($) => unaryExpression($._arg, choice(alias($._unary_minus, '-'), '+'), choice($._arg, $.begin)),
+    unary: ($) =>
+      unaryExpression(
+        $._arg,
+        choice(alias($._unary_minus, '-'), '+'),
+        choice($._arg, $.begin),
+        $._strong_regexp_operand
+      ),
 
     command_unary: ($) =>
       prec.right(
@@ -1952,13 +1975,14 @@ function assignmentOperator($) {
 /**
  * @param {RuleOrLiteral} operand
  * @param {RuleOrLiteral} sign
- * @param {RuleOrLiteral} [definedOperand]
+ * @param {RuleOrLiteral} definedOperand
+ * @param {RuleOrLiteral} strongRegexpOperand
  */
-function unaryExpression(operand, sign, definedOperand = operand) {
+function unaryExpression(operand, sign, definedOperand, strongRegexpOperand) {
   return choice(
     prec(PREC.DEFINED, seq(field('operator', 'defined?'), field('operand', definedOperand))),
     prec.right(PREC.NOT, seq(field('operator', 'not'), field('operand', operand))),
-    strongUnaryExpression(operand, sign)
+    strongUnaryExpression(choice(operand, strongRegexpOperand), sign)
   );
 }
 
@@ -1999,7 +2023,14 @@ function binaryExpression($, left, right = $._arg) {
 
   return choice(
     ...operators.map(([fn, precedence, operator]) =>
-      fn(precedence, seq(field('left', left), field('operator', operator), field('right', right)))
+      fn(
+        precedence,
+        seq(
+          field('left', left),
+          field('operator', operator),
+          field('right', precedence > PREC.RELATIONAL ? choice(right, $._strong_regexp_operand) : right)
+        )
+      )
     )
   );
 }

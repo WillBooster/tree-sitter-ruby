@@ -75,6 +75,8 @@ typedef enum {
     FIRST_TARGET,
     NEXT_TARGET,
     COMMIT_TARGETS,
+    CAPTURE_MATCH_OPERATOR,
+    STRONG_REGEXP_OPERAND,
     HASH_CAPTURE,
     DEFINED,
 
@@ -251,7 +253,7 @@ static inline unsigned encode_scanner(Scanner *scanner, char *buffer, unsigned c
 }
 
 static inline unsigned serialize(Scanner *scanner, char *buffer) {
-    if (!scanner->locals.scope && !scanner->locals.bindings && !scanner->locals.targets && !scanner->locals.blocks_heredoc) {
+    if (!scanner->locals.scope && !scanner->locals.bindings && !scanner->locals.targets && !scanner->locals.capture && !scanner->locals.blocks_heredoc) {
         return encode_scanner(scanner, buffer, TREE_SITTER_SERIALIZATION_BUFFER_SIZE);
     }
     char state[TREE_SITTER_SERIALIZATION_BUFFER_SIZE + sizeof(uint32_t)];
@@ -945,6 +947,8 @@ static bool scan_command_continuation_keyword(TSLexer *lexer) {
     return false;
 }
 
+#include "regexp_captures.h"
+
 static inline bool scan_literal_start_or_assignment(Scanner *scanner, TSLexer *lexer, Literal *literal, const bool *valid_symbols) {
     const bool binary_operator_valid =
         valid_symbols[FORWARD_SLASH] && !expects_literal_operand(valid_symbols);
@@ -994,6 +998,7 @@ static inline bool scan_literal_start_or_assignment(Scanner *scanner, TSLexer *l
                     return false;
                 }
             }
+            if (!valid_symbols[STRONG_REGEXP_OPERAND]) scan_regexp_captures(scanner, lexer, literal);
             return true;
 
         case '%': {
@@ -1052,7 +1057,9 @@ static inline bool scan_literal_start_or_assignment(Scanner *scanner, TSLexer *l
                 literal->open_delimiter = literal->close_delimiter = '\n';
                 advance(lexer);
             }
-            return !binary_operator_valid || spaced_percent_literal_ends_argument(scanner, lexer, literal);
+            if (binary_operator_valid) return spaced_percent_literal_ends_argument(scanner, lexer, literal);
+            if (literal->type == REGEX_START && !valid_symbols[STRONG_REGEXP_OPERAND]) scan_regexp_captures(scanner, lexer, literal);
+            return true;
         }
         default:
             return false;
@@ -1496,6 +1503,7 @@ static bool accepts_local_identifier(const bool *valid_symbols) {
          valid_symbols[FIRST_TARGET] || valid_symbols[NEXT_TARGET] || valid_symbols[LOCAL_IDENTIFIER]);
 }
 
+// code-gauge-allow functionCognitiveComplexity -- Scope entries, exits and assignment commits compete for the same zero-width scanner position.
 static bool scan_scope_marker(Scanner *scanner, TSLexer *lexer, const bool *valid_symbols) {
     if (valid_symbols[STRING_CONTENT] && valid_symbols[STRING_START]) return false;
     if (valid_symbols[RECORD_ENDLESS_RESCUE] && scanner->locals.scope) {
@@ -1509,7 +1517,7 @@ static bool scan_scope_marker(Scanner *scanner, TSLexer *lexer, const bool *vali
         lexer->result_symbol = COMMIT_TARGETS;
         return true;
     }
-    if (valid_symbols[CLASS_BODY_SCOPE] && lexer->lookahead == '\n' && !valid_symbols[LINE_BREAK]) {
+    if (valid_symbols[CLASS_BODY_SCOPE] && (lexer->lookahead == '\n' || lexer->lookahead == ';')) {
         enter_local_scope(&scanner->locals, false);
         lexer->result_symbol = CLASS_BODY_SCOPE;
         return true;
@@ -1519,7 +1527,8 @@ static bool scan_scope_marker(Scanner *scanner, TSLexer *lexer, const bool *vali
         lexer->result_symbol = valid_symbols[BLOCK_SCOPE] ? BLOCK_SCOPE : LOCAL_SCOPE;
         return true;
     }
-    if (valid_symbols[LEAVE_SCOPE] || (valid_symbols[ENDLESS_SCOPE_END] &&
+    bool match = scanner->locals.scope && array_get(&scanner->locals.nodes, scanner->locals.scope - 1)->kind == MATCH_SCOPE;
+    if ((valid_symbols[LEAVE_SCOPE] && !match) || (valid_symbols[ENDLESS_SCOPE_END] &&
         (lexer->lookahead == '\n' || lexer->lookahead == ';' || lexer->lookahead == ')' ||
          lexer->lookahead == ']' || lexer->lookahead == '}' || at_eof(lexer)))) {
         leave_local_scope(&scanner->locals);
@@ -1566,6 +1575,22 @@ static inline bool scan(Scanner *scanner, TSLexer *lexer, const bool *valid_symb
         return true;
     }
 
+    if (valid_symbols[LEAVE_SCOPE] && scanner->locals.scope &&
+        array_get(&scanner->locals.nodes, scanner->locals.scope - 1)->kind == MATCH_SCOPE) {
+        int32_t c = lexer->lookahead;
+        if (at_eof(lexer) || c == ';' || c == ',' || c == ')' || c == ']' || c == '}' ||
+            c == '?' || c == ':' || c == '&' || c == '|' || c == '=' || c == '!' ||
+            is_symbol_word_start(c)) {
+            lexer->mark_end(lexer);
+            if (c == '&' || c == '|') {
+                advance(lexer);
+                if (lexer->lookahead != c) return false;
+            }
+            leave_local_scope(&scanner->locals);
+            lexer->result_symbol = LEAVE_SCOPE;
+            return true;
+        }
+    }
     if (valid_symbols[CLASS_BODY_SCOPE] && !valid_symbols[STRING_CONTENT] && lexer->lookahead != '<' &&
         lexer->lookahead != ':' && lexer->lookahead != ';' && lexer->lookahead != '.') {
         enter_local_scope(&scanner->locals, false);
@@ -1591,6 +1616,7 @@ static inline bool scan(Scanner *scanner, TSLexer *lexer, const bool *valid_symb
             return false;
 
         case '=':
+            if (valid_symbols[CAPTURE_MATCH_OPERATOR] && scan_capture_match_operator(scanner, lexer)) return true;
             // A regex token cannot require whitespace or EOF after `=end`, so it would end an unterminated comment at
             // the `=end` prefix of a line such as `=endx`.
             if (!raw_data && valid_symbols[BLOCK_COMMENT] && lexer->get_column(lexer) == 0 && scan_embdoc(lexer)) {
@@ -2375,6 +2401,12 @@ bool tree_sitter_ruby_external_scanner_scan(void *payload, TSLexer *lexer, const
     }
     bool scanned = scan(scanner, lexer, valid_symbols);
     if (scanned && lexer->result_symbol == LINE_BREAK) {
+        if (valid_symbols[LEAVE_SCOPE] && scanner->locals.scope &&
+            array_get(&scanner->locals.nodes, scanner->locals.scope - 1)->kind == MATCH_SCOPE) {
+            leave_local_scope(&scanner->locals);
+            lexer->result_symbol = LEAVE_SCOPE;
+            return true;
+        }
         scanner->locals.targets = 0;
         if (valid_symbols[BODY_LINE_BREAK]) lexer->result_symbol = BODY_LINE_BREAK;
     }

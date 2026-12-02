@@ -5,7 +5,7 @@
 
 enum LocalNodeKind {
     NAME_PREFIX, BINDING_BRANCH, SCOPE_FRAME, BLOCK_FRAME, RESCUED_SCOPE,
-    SNAPSHOT_BYTE, TARGET_LIST, LOCAL_STATE, TARGET_STATE, OPERATOR_STATE
+    SNAPSHOT_BYTE, TARGET_LIST, LOCAL_STATE, TARGET_STATE, OPERATOR_STATE, CAPTURE_LOCATION, CAPTURE_STATE, MATCH_SCOPE
 };
 
 typedef struct {
@@ -20,6 +20,7 @@ typedef struct {
     uint32_t bindings;
     uint32_t scope;
     uint32_t targets;
+    uint32_t capture;
     uint32_t blocked_heredoc_position;
     bool blocks_heredoc;
 } LocalScopes;
@@ -89,13 +90,22 @@ static void enter_local_scope(LocalScopes *locals, bool inherit) {
 static void leave_local_scope(LocalScopes *locals) {
     if (!locals->scope) return;
     LocalNode scope = *array_get(&locals->nodes, locals->scope - 1);
-    locals->bindings = scope.right;
+    if (scope.kind == MATCH_SCOPE) {
+        for (uint32_t id = scope.right; id;) {
+            LocalNode capture = *array_get(&locals->nodes, id - 1);
+            record_local_binding(locals, capture.right);
+            id = capture.left;
+        }
+    } else {
+        locals->bindings = scope.right;
+    }
     locals->scope = scope.left;
 }
 
 static uint32_t snapshot_local_state(LocalScopes *locals) {
     uint32_t id = 0;
     if (locals->scope || locals->bindings) id = intern_local_node(locals, LOCAL_STATE, locals->scope, locals->bindings);
+    if (locals->capture) id = intern_local_node(locals, CAPTURE_STATE, id, locals->capture);
     if (locals->targets) id = intern_local_node(locals, TARGET_STATE, id, locals->targets);
     if (locals->blocks_heredoc) id = intern_local_node(locals, OPERATOR_STATE, id, locals->blocked_heredoc_position);
     return id;
@@ -105,6 +115,7 @@ static void restore_local_state(LocalScopes *locals, uint32_t id) {
     locals->scope = 0;
     locals->bindings = 0;
     locals->targets = 0;
+    locals->capture = 0;
     locals->blocks_heredoc = false;
     while (id) {
         LocalNode node = *array_get(&locals->nodes, id - 1);
@@ -113,7 +124,9 @@ static void restore_local_state(LocalScopes *locals, uint32_t id) {
             locals->bindings = node.right;
             break;
         }
-        if (node.kind == TARGET_STATE) {
+        if (node.kind == CAPTURE_STATE) {
+            locals->capture = node.right;
+        } else if (node.kind == TARGET_STATE) {
             locals->targets = node.right;
         } else {
             locals->blocks_heredoc = true;
