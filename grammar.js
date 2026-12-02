@@ -1050,8 +1050,13 @@ module.exports = grammar({
       prec.left(
         PREC.CALL + 1,
         seq(
-          field('scope', choice(alias($.command_call_with_block, $.call), $._chained_primary)),
-          token.immediate('::'),
+          choice(
+            seq(field('scope', alias($.command_call_with_block, $.call)), '::'),
+            seq(
+              field('scope', choice(alias($.command_call_with_block, $.call), $._chained_primary)),
+              token.immediate('::')
+            )
+          ),
           field('name', $.constant)
         )
       ),
