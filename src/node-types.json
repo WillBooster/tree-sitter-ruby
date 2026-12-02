@@ -960,6 +960,10 @@
           {
             "type": "_simple_numeric",
             "named": true
+          },
+          {
+            "type": "call_with_block",
+            "named": true
           }
         ]
       },
@@ -1335,6 +1339,10 @@
         "types": [
           {
             "type": "_primary",
+            "named": true
+          },
+          {
+            "type": "call_with_block",
             "named": true
           },
           {
@@ -1754,6 +1762,10 @@
         "types": [
           {
             "type": "_primary",
+            "named": true
+          },
+          {
+            "type": "call_with_block",
             "named": true
           },
           {
@@ -3245,6 +3257,10 @@
           },
           {
             "type": "_primary",
+            "named": true
+          },
+          {
+            "type": "call_with_block",
             "named": true
           },
           {

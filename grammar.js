@@ -1550,13 +1550,40 @@ module.exports = grammar({
           seq(
             field('left', $._arg),
             field('operator', alias($._capture_match_operator, '=~')),
-            field('right', choice($._arg, $.call_with_block)),
+            field('right', choice($._arg, $._capture_block_operand)),
             choice($._leave_scope, $._before_match_do)
           )
         )
       ),
 
     call_with_block: ($) => seq(field('call', $._arg), $._before_match_do, field('block', $.do_block)),
+
+    _capture_block_operand: ($) => choice($._capture_block_receiver, alias($._capture_block_binary, $.binary)),
+    _capture_block_binary: ($) => binaryExpression($, $._capture_block_operand, $._arg, PREC.RELATIONAL),
+    _capture_block_receiver: ($) =>
+      choice(
+        $.call_with_block,
+        alias($._capture_block_member, $.call),
+        alias($._capture_block_index, $.element_reference),
+        alias($._capture_block_path, $.scope_resolution)
+      ),
+    _capture_block_path: ($) =>
+      prec.left(
+        PREC.CALL + 1,
+        seq(field('scope', $._capture_block_receiver), token.immediate('::'), field('name', $.constant))
+      ),
+    _capture_block_index: ($) => elementReference($, $._capture_block_receiver),
+    _capture_block_member: ($) =>
+      prec.left(
+        PREC.CALL,
+        seq(
+          field('receiver', $._capture_block_receiver),
+          field('operator', $._call_operator),
+          field('method', choice($.identifier, $.operator, $.constant, $._function_identifier)),
+          optional(field('arguments', $.argument_list)),
+          optional(field('block', choice($.block, $.do_block)))
+        )
+      ),
 
     _pattern_command_binary: ($) =>
       prec.left(
@@ -2014,7 +2041,7 @@ function strongUnaryExpression(operand, sign) {
  * @param {RuleOrLiteral} left
  * @param {RuleOrLiteral} right
  */
-function binaryExpression($, left, right = $._arg) {
+function binaryExpression($, left, right = $._arg, minimumPrecedence = -Infinity) {
   // oxlint-disable typescript/unbound-method -- The DSL's `prec` functions do not use `this`.
   /** @type {[(precedence: number, rule: RuleOrLiteral) => Rule, number, RuleOrLiteral][]} */
   const operators = [
@@ -2034,16 +2061,18 @@ function binaryExpression($, left, right = $._arg) {
   // oxlint-enable typescript/unbound-method
 
   return choice(
-    ...operators.map(([fn, precedence, operator]) =>
-      fn(
-        precedence,
-        seq(
-          field('left', left),
-          field('operator', operator),
-          field('right', precedence > PREC.RELATIONAL ? choice(right, $._strong_regexp_operand) : right)
+    ...operators
+      .filter(([, precedence]) => precedence > minimumPrecedence)
+      .map(([fn, precedence, operator]) =>
+        fn(
+          precedence,
+          seq(
+            field('left', left),
+            field('operator', operator),
+            field('right', precedence > PREC.RELATIONAL ? choice(right, $._strong_regexp_operand) : right)
+          )
         )
       )
-    )
   );
 }
 

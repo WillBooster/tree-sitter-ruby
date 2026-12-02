@@ -113,6 +113,8 @@ test.each<[string, string[], string[]]>([
   ['def f(out) = 1..\n out <<""', ['out <<""'], []],
   ['def f(out) = 1\r+ (out <<"")', ['1\r+ (out <<"")', 'out <<""'], []],
   ['foo(out) + ((b,c)=[2,3]); out <<EOS\nbody\nEOS', ['foo(out) + ((b,c)=[2,3])'], ['<<EOS']],
+  ['/(?<out>a)/ =~ callback do; end.map[0]; out <<""', ['/(?<out>a)/ =~ callback do; end.map[0]', 'out <<""'], []],
+  ['(def f(out) = 1..\n); out <<""\nbody\n\n', [], ['<<""']],
   ['%r{(?\'out\'a)} =~ value; out <<""', ["%r{(?'out'a)} =~ value", 'out <<""'], []],
   ['print %r (?<out>a)  =~ value; out <<""', ['%r (?<out>a)  =~ value', 'out <<""'], []],
   ['value =~ /(?<out>a)/; out <<""\nbody\n\n', ['value =~ /(?<out>a)/'], ['<<""']],

@@ -79,6 +79,7 @@ static uint32_t bind_local(LocalScopes *locals, uint32_t root, uint32_t name, un
 }
 
 static void record_local_binding(LocalScopes *locals, uint32_t name) {
+    if (local_is_bound(locals, name)) return;
     locals->bindings = bind_local(locals, locals->bindings, name, 0);
 }
 
