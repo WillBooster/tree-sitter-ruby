@@ -869,3 +869,40 @@ end
         begin: (binary left: (line) right: (identifier))
         end: (identifier)))
     body: (do (identifier))))
+
+===
+collection call with a trailing endless definition
+===
+
+for item in obj.handlers extra, def self.load = fetch(page) do
+  transform
+end
+  consume item
+end
+
+---
+
+(program
+  (for
+    pattern: (identifier)
+    value: (in
+      (call
+        receiver: (identifier)
+        method: (identifier)
+        arguments: (argument_list
+          (identifier)
+          (singleton_method
+            object: (self)
+            name: (identifier)
+            body: (call
+              method: (identifier)
+              arguments: (argument_list
+                (identifier)))))
+        block: (do_block
+          body: (body_statement
+            (identifier)))))
+    body: (do
+      (call
+        method: (identifier)
+        arguments: (argument_list
+          (identifier))))))

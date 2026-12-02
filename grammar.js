@@ -122,11 +122,17 @@ module.exports = grammar({
 
   reserved: {
     global: () => [],
-    variables: ($) => ['in', 'ensure', 'rescue', 'else', $.line, $.file, $.encoding],
+    variables: ($) => ['do', 'in', 'ensure', 'rescue', 'else', $.line, $.file, $.encoding],
     methodNames: () => [],
   },
 
   conflicts: ($) => [
+    [$._yield_value, $._value_argument_expression, $.pair],
+    [$._yield_value, $._value_argument_expression],
+    [$._value_argument_expression, $.pair],
+    [$._for_definition_arguments, $.command_argument_list],
+    [$._for_definition_arguments, $._arg],
+    [$._for_definition_block_call, $._super_command, $.command_call_with_block, $.call, $._variable],
     [$._for_pattern_arg, $._pattern_arg],
     [$._for_definition_arguments, $._argument_command_value],
     [$._for_test_pattern, $.test_pattern],
@@ -554,7 +560,14 @@ module.exports = grammar({
         )
       ),
     _for_definition_arguments: ($) =>
-      choice(alias($._command_method, $.method), alias($._command_singleton_method, $.singleton_method)),
+      choice(
+        alias($._command_method, $.method),
+        alias($._command_singleton_method, $.singleton_method),
+        seq(
+          repeat(seq($._command_argument, ',')),
+          choice(alias($._endless_method, $.method), alias($._endless_singleton_method, $.singleton_method))
+        )
+      ),
 
     _for_completed_command: ($) =>
       choice(
@@ -1214,11 +1227,13 @@ module.exports = grammar({
     call: ($) => callExpression($, $._primary, $._call),
 
     _chained_command_argument_list: ($) =>
-      prec.right(choice(commaSep1($._command_argument), $._signed_command_argument_list)),
+      prec.right(
+        choice(seq($._command_argument, repeat(seq(',', $._value_argument))), $._signed_command_argument_list)
+      ),
 
     _signed_command_argument_list: ($) =>
       prec.right(
-        seq(choice($._chained_plus_arg, alias($._chained_plus_pair, $.pair)), repeat(seq(',', $._command_argument)))
+        seq(choice($._chained_plus_arg, alias($._chained_plus_pair, $.pair)), repeat(seq(',', $._value_argument)))
       ),
 
     _chained_plus_arg: ($) =>
@@ -1237,7 +1252,7 @@ module.exports = grammar({
 
     _grouped_command_argument_list: ($) => $.parenthesized_statements,
 
-    command_argument_list: ($) => prec.right(commaSep1($._command_argument)),
+    command_argument_list: ($) => prec.right(seq($._command_argument, repeat(seq(',', $._value_argument)))),
 
     _yield_argument_list: ($) => prec.right(commaSep1($._yield_argument)),
 
@@ -1363,7 +1378,7 @@ module.exports = grammar({
     argument_list: ($) => prec.right(seq(token.immediate('('), optional($._argument_list_with_trailing_comma), ')')),
 
     _argument_list_with_trailing_comma: ($) =>
-      prec.right(seq($._argument, repeat(seq(',', $._value_argument)), optional(','))),
+      prec.right(seq($._argument, repeat(seq(',', choice($._value_argument, $.forward_argument))), optional(','))),
 
     _value_argument_expression: ($) => $._arg,
 
@@ -1375,7 +1390,6 @@ module.exports = grammar({
           alias($._value_argument_expression, $._expression),
           $.splat_argument,
           $.hash_splat_argument,
-          $.forward_argument,
           $.block_argument,
           $.pair
         )
@@ -1922,7 +1936,7 @@ module.exports = grammar({
         )
       ),
 
-    array: ($) => seq('[', optional(seq(commaSep1($._value_argument), optional(','))), ']'),
+    array: ($) => seq('[', optional(seq(commaSep1(choice($._value_argument, $.forward_argument)), optional(','))), ']'),
 
     hash: ($) => seq('{', optional(seq(commaSep1(choice($.pair, $.hash_splat_argument)), optional(','))), '}'),
 

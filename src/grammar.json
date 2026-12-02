@@ -2595,6 +2595,50 @@
           },
           "named": true,
           "value": "singleton_method"
+        },
+        {
+          "type": "SEQ",
+          "members": [
+            {
+              "type": "REPEAT",
+              "content": {
+                "type": "SEQ",
+                "members": [
+                  {
+                    "type": "SYMBOL",
+                    "name": "_command_argument"
+                  },
+                  {
+                    "type": "STRING",
+                    "value": ","
+                  }
+                ]
+              }
+            },
+            {
+              "type": "CHOICE",
+              "members": [
+                {
+                  "type": "ALIAS",
+                  "content": {
+                    "type": "SYMBOL",
+                    "name": "_endless_method"
+                  },
+                  "named": true,
+                  "value": "method"
+                },
+                {
+                  "type": "ALIAS",
+                  "content": {
+                    "type": "SYMBOL",
+                    "name": "_endless_singleton_method"
+                  },
+                  "named": true,
+                  "value": "singleton_method"
+                }
+              ]
+            }
+          ]
         }
       ]
     },
@@ -9385,7 +9429,7 @@
                     },
                     {
                       "type": "SYMBOL",
-                      "name": "_command_argument"
+                      "name": "_value_argument"
                     }
                   ]
                 }
@@ -9434,7 +9478,7 @@
                 },
                 {
                   "type": "SYMBOL",
-                  "name": "_command_argument"
+                  "name": "_value_argument"
                 }
               ]
             }
@@ -10193,7 +10237,7 @@
                 },
                 {
                   "type": "SYMBOL",
-                  "name": "_command_argument"
+                  "name": "_value_argument"
                 }
               ]
             }
@@ -11025,8 +11069,17 @@
                   "value": ","
                 },
                 {
-                  "type": "SYMBOL",
-                  "name": "_value_argument"
+                  "type": "CHOICE",
+                  "members": [
+                    {
+                      "type": "SYMBOL",
+                      "name": "_value_argument"
+                    },
+                    {
+                      "type": "SYMBOL",
+                      "name": "forward_argument"
+                    }
+                  ]
                 }
               ]
             }
@@ -11076,10 +11129,6 @@
           {
             "type": "SYMBOL",
             "name": "hash_splat_argument"
-          },
-          {
-            "type": "SYMBOL",
-            "name": "forward_argument"
           },
           {
             "type": "SYMBOL",
@@ -17563,8 +17612,17 @@
                   "type": "SEQ",
                   "members": [
                     {
-                      "type": "SYMBOL",
-                      "name": "_value_argument"
+                      "type": "CHOICE",
+                      "members": [
+                        {
+                          "type": "SYMBOL",
+                          "name": "_value_argument"
+                        },
+                        {
+                          "type": "SYMBOL",
+                          "name": "forward_argument"
+                        }
+                      ]
                     },
                     {
                       "type": "REPEAT",
@@ -17576,8 +17634,17 @@
                             "value": ","
                           },
                           {
-                            "type": "SYMBOL",
-                            "name": "_value_argument"
+                            "type": "CHOICE",
+                            "members": [
+                              {
+                                "type": "SYMBOL",
+                                "name": "_value_argument"
+                              },
+                              {
+                                "type": "SYMBOL",
+                                "name": "forward_argument"
+                              }
+                            ]
                           }
                         ]
                       }
@@ -18125,6 +18192,34 @@
     }
   ],
   "conflicts": [
+    [
+      "_yield_value",
+      "_value_argument_expression",
+      "pair"
+    ],
+    [
+      "_yield_value",
+      "_value_argument_expression"
+    ],
+    [
+      "_value_argument_expression",
+      "pair"
+    ],
+    [
+      "_for_definition_arguments",
+      "command_argument_list"
+    ],
+    [
+      "_for_definition_arguments",
+      "_arg"
+    ],
+    [
+      "_for_definition_block_call",
+      "_super_command",
+      "command_call_with_block",
+      "call",
+      "_variable"
+    ],
     [
       "_for_pattern_arg",
       "_pattern_arg"
@@ -18807,6 +18902,10 @@
   "reserved": {
     "global": [],
     "variables": [
+      {
+        "type": "STRING",
+        "value": "do"
+      },
       {
         "type": "STRING",
         "value": "in"
