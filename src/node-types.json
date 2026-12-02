@@ -726,6 +726,10 @@
           "named": true
         },
         {
+          "type": "parenthesized_statements",
+          "named": true
+        },
+        {
           "type": "splat_argument",
           "named": true
         }

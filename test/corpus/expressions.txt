@@ -2403,7 +2403,7 @@ end
 call with array and block
 ======================================
 
-fun [0] { |x| x }
+fun([0]) { |x| x }
 
 fun [0] do
   puts 1
@@ -2433,6 +2433,17 @@ end
           (identifier)
           (argument_list
             (integer)))))))
+
+======================================
+brace block after an unparenthesized array argument
+:error
+======================================
+
+fun [0] { |x| x }
+
+---
+
+(ERROR)
 
 ========================================================================
 call with normal and keyword argument with value that looks like a block

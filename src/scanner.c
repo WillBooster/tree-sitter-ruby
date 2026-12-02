@@ -11,6 +11,7 @@ _Static_assert(TREE_SITTER_SERIALIZATION_BUFFER_SIZE <= (UINT16_MAX >> 4),
 
 typedef enum {
     LINE_BREAK,
+    CHAINED_SCOPE_GAP,
     CONTINUED_ARGUMENT_LINE,
     ANONYMOUS_ARGUMENT_END,
     NO_LINE_BREAK,
@@ -538,6 +539,16 @@ static inline bool scan_whitespace(Scanner *scanner, TSLexer *lexer, const bool 
 
 static bool scan_after_whitespace(Scanner *scanner, TSLexer *lexer, const bool *valid_symbols,
                                   bool crossed_newline, bool crossed_line, bool escaped_space) {
+    if (valid_symbols[CHAINED_SCOPE_GAP] && !valid_symbols[STRING_CONTENT] && scanner->has_leading_whitespace && !crossed_line && lexer->lookahead == ':') {
+        lexer->mark_end(lexer);
+        advance(lexer);
+        if (lexer->lookahead != ':') return false;
+        advance(lexer);
+        while (is_space(lexer->lookahead)) advance(lexer);
+        if (!is_upper(lexer->lookahead)) return false;
+        lexer->result_symbol = CHAINED_SCOPE_GAP;
+        return true;
+    }
     if (lexer->lookahead == '#') {
         if (scanner->continuation_comments) return scan_continuation_comment(scanner, lexer);
         if (crossed_newline) {

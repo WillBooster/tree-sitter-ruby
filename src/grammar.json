@@ -6566,7 +6566,7 @@
                           "type": "ALIAS",
                           "content": {
                             "type": "SYMBOL",
-                            "name": "command_argument_list"
+                            "name": "_grouped_command_argument_list"
                           },
                           "named": true,
                           "value": "argument_list"
@@ -6670,7 +6670,7 @@
                           "type": "ALIAS",
                           "content": {
                             "type": "SYMBOL",
-                            "name": "_chained_command_argument_list"
+                            "name": "_grouped_command_argument_list"
                           },
                           "named": true,
                           "value": "argument_list"
@@ -6757,7 +6757,7 @@
                           "type": "ALIAS",
                           "content": {
                             "type": "SYMBOL",
-                            "name": "_chained_command_argument_list"
+                            "name": "_grouped_command_argument_list"
                           },
                           "named": true,
                           "value": "argument_list"
@@ -6850,7 +6850,7 @@
                       "type": "ALIAS",
                       "content": {
                         "type": "SYMBOL",
-                        "name": "command_argument_list"
+                        "name": "_grouped_command_argument_list"
                       },
                       "named": true,
                       "value": "argument_list"
@@ -7066,65 +7066,45 @@
         "type": "SEQ",
         "members": [
           {
+            "type": "FIELD",
+            "name": "scope",
+            "content": {
+              "type": "CHOICE",
+              "members": [
+                {
+                  "type": "ALIAS",
+                  "content": {
+                    "type": "SYMBOL",
+                    "name": "command_call_with_block"
+                  },
+                  "named": true,
+                  "value": "call"
+                },
+                {
+                  "type": "SYMBOL",
+                  "name": "_chained_primary"
+                }
+              ]
+            }
+          },
+          {
             "type": "CHOICE",
             "members": [
               {
-                "type": "SEQ",
-                "members": [
-                  {
-                    "type": "FIELD",
-                    "name": "scope",
-                    "content": {
-                      "type": "ALIAS",
-                      "content": {
-                        "type": "SYMBOL",
-                        "name": "command_call_with_block"
-                      },
-                      "named": true,
-                      "value": "call"
-                    }
-                  },
-                  {
-                    "type": "STRING",
-                    "value": "::"
-                  }
-                ]
+                "type": "SYMBOL",
+                "name": "_chained_scope_gap"
               },
               {
-                "type": "SEQ",
-                "members": [
-                  {
-                    "type": "FIELD",
-                    "name": "scope",
-                    "content": {
-                      "type": "CHOICE",
-                      "members": [
-                        {
-                          "type": "ALIAS",
-                          "content": {
-                            "type": "SYMBOL",
-                            "name": "command_call_with_block"
-                          },
-                          "named": true,
-                          "value": "call"
-                        },
-                        {
-                          "type": "SYMBOL",
-                          "name": "_chained_primary"
-                        }
-                      ]
-                    }
-                  },
-                  {
-                    "type": "IMMEDIATE_TOKEN",
-                    "content": {
-                      "type": "STRING",
-                      "value": "::"
-                    }
-                  }
-                ]
+                "type": "BLANK"
               }
             ]
+          },
+          {
+            "type": "IMMEDIATE_TOKEN",
+            "content": {
+              "type": "STRING",
+              "value": "::"
+            }
           },
           {
             "type": "FIELD",
@@ -8680,6 +8660,10 @@
           }
         ]
       }
+    },
+    "_grouped_command_argument_list": {
+      "type": "SYMBOL",
+      "name": "parenthesized_statements"
     },
     "command_argument_list": {
       "type": "PREC_RIGHT",
@@ -17015,6 +16999,10 @@
     {
       "type": "SYMBOL",
       "name": "_line_break"
+    },
+    {
+      "type": "SYMBOL",
+      "name": "_chained_scope_gap"
     },
     {
       "type": "SYMBOL",

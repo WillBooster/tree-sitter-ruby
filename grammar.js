@@ -59,6 +59,7 @@ module.exports = grammar({
   inline: ($) => [$._prefixed_argument_operand, $._arg_rhs, $._call_operator, $._body_statement],
   externals: ($) => [
     $._line_break,
+    $._chained_scope_gap,
     $._continued_argument_line,
     $._anonymous_argument_end,
     $._no_line_break,
@@ -1050,13 +1051,9 @@ module.exports = grammar({
       prec.left(
         PREC.CALL + 1,
         seq(
-          choice(
-            seq(field('scope', alias($.command_call_with_block, $.call)), '::'),
-            seq(
-              field('scope', choice(alias($.command_call_with_block, $.call), $._chained_primary)),
-              token.immediate('::')
-            )
-          ),
+          field('scope', choice(alias($.command_call_with_block, $.call), $._chained_primary)),
+          optional($._chained_scope_gap),
+          token.immediate('::'),
           field('name', $.constant)
         )
       ),
@@ -1100,6 +1097,8 @@ module.exports = grammar({
     _chained_plus_pair: ($) => prec.right(seq(field('key', $._chained_plus_arg), '=>', field('value', $._arg))),
     _chained_plus_argument: ($) =>
       prec.right(PREC.COMPLEMENT, seq(field('operator', alias($._unary_plus, '+')), field('operand', $._arg))),
+
+    _grouped_command_argument_list: ($) => $.parenthesized_statements,
 
     command_argument_list: ($) => prec.right(commaSep1($._command_argument)),
 
@@ -2037,7 +2036,13 @@ function rangeExpression($, begin, allowBeginless, endValue = $._arg) {
 function commandCallWithBlock($, receiver, argumentsRule) {
   const args = field('arguments', alias(argumentsRule, $.argument_list));
   return choice(
-    seq(receiver, prec(PREC.CURLY_BLOCK, seq(args, field('block', $.block)))),
+    seq(
+      receiver,
+      prec(
+        PREC.CURLY_BLOCK,
+        seq(field('arguments', alias($._grouped_command_argument_list, $.argument_list)), field('block', $.block))
+      )
+    ),
     prec.dynamic(1, seq(receiver, prec(PREC.DO_BLOCK, seq(args, field('block', $.do_block)))))
   );
 }
