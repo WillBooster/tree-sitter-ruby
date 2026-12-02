@@ -485,7 +485,24 @@ module.exports = grammar({
           $._command_unary_arg,
           alias($._chained_test_pattern, $.test_pattern),
           $.test_pattern,
+          alias($._for_logical_test_pattern, $.test_pattern),
           alias($._for_logical_expression, $.binary)
+        )
+      ),
+    _for_logical_test_pattern: ($) =>
+      prec(
+        PREC.PATTERN,
+        prec.dynamic(
+          4,
+          seq(field('value', alias($._for_logical_command, $.binary)), 'in', field('pattern', $._pattern_top_expr_body))
+        )
+      ),
+    _for_logical_command: ($) =>
+      prec.left(
+        seq(
+          field('left', $._for_collection),
+          field('operator', choice('and', 'or')),
+          field('right', alias($.command_call, $.call))
         )
       ),
     _for_logical_expression: ($) =>
