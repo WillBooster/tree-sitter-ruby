@@ -508,11 +508,9 @@ static inline bool scan_whitespace(Scanner *scanner, TSLexer *lexer, const bool 
                     lexer->get_checkpoint(lexer, &newline);
                     if (argument_follows_newline(lexer)) {
                         lexer->result_symbol = CONTINUED_ARGUMENT_LINE;
-                    } else if (valid_symbols[ANONYMOUS_ARGUMENT_END]) {
+                    } else {
                         lexer->mark_end_at(lexer, &newline);
                         lexer->result_symbol = ANONYMOUS_ARGUMENT_END;
-                    } else {
-                        lexer->result_symbol = LINE_BREAK;
                     }
                     return valid_symbols[lexer->result_symbol];
                 } else if (!valid_symbols[NO_LINE_BREAK] && line_break_valid && !crossed_newline) {

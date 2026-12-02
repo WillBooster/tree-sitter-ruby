@@ -127,6 +127,20 @@ module.exports = grammar({
   },
 
   conflicts: ($) => [
+    [$._for_pattern_arg, $._pattern_arg],
+    [$._for_definition_arguments, $._argument_command_value],
+    [$._for_test_pattern, $.test_pattern],
+    [$._for_value, $._pattern_arg],
+    [$._for_value, $._pattern_arg, $._arg],
+    [$._for_value, $._non_pattern_expression],
+    [$._for_logical_expression, $._primary],
+    [$._for_completed_command, $._chained_test_pattern],
+    [$._for_logical_expression, $._command_value],
+    [$._for_value, $._command_value],
+    [$._for_completed_command, $.command_call],
+    [$._for_value, $._for_completed_command],
+    [$._for_value, $._arg],
+    [$._for_value, $._primary],
     [$._for_logical_expression, $._expression],
     [$._command_not_operand_expression, $._chained_test_pattern, $._negated_chained_test_pattern],
     [
@@ -481,21 +495,134 @@ module.exports = grammar({
 
     in: ($) => seq('in', $._for_collection),
 
-    _for_collection: ($) =>
-      prec(
-        2,
-        choice(
-          $._argument_command_value,
-          alias($.command_operator_assignment, $.operator_assignment),
-          alias($._chained_operator_assignment, $.operator_assignment),
-          alias($.command_unary, $.unary),
-          $._command_unary_arg,
-          alias($._chained_test_pattern, $.test_pattern),
-          $.test_pattern,
-          alias($._for_logical_test_pattern, $.test_pattern),
-          alias($._for_logical_expression, $.binary)
+    _for_collection: ($) => prec(2, choice($._for_operand, alias($._for_logical_expression, $.binary))),
+
+    _for_operand: ($) =>
+      choice(
+        $._for_value,
+        alias($._for_not, $.unary),
+        alias($._for_negated_command_predicate, $.unary),
+        alias($._for_negated_boolean, $.binary),
+        alias($._for_yield_predicate, $.yield),
+        alias($._for_test_pattern, $.test_pattern),
+        alias($._for_logical_test_pattern, $.test_pattern)
+      ),
+
+    _for_value: ($) =>
+      choice(
+        primaryExpression($, $._lhs, $.call, $.method, $.singleton_method, false),
+        alias($._unary_minus_pow, $.unary),
+        alias($._endless_method, $.method),
+        alias($._endless_singleton_method, $.singleton_method),
+        alias($._command_method, $.method),
+        alias($._command_singleton_method, $.singleton_method),
+        $.assignment,
+        $.operator_assignment,
+        $.conditional,
+        $.range,
+        alias($._for_value_binary, $.binary),
+        alias($._pattern_unary, $.unary),
+        alias($.command_call, $.call),
+        alias($.command_call_with_block, $.call),
+        alias($._for_definition_block_call, $.call),
+        alias($.yield_command, $.yield),
+        $._chained_arg,
+        alias($._ordinary_chained_assignment, $.assignment),
+        alias($._ordinary_chained_operator_assignment, $.operator_assignment),
+        alias($.command_operator_assignment, $.operator_assignment),
+        alias($._chained_operator_assignment, $.operator_assignment),
+        alias($.command_unary, $.unary),
+        $._command_unary_arg
+      ),
+
+    _for_not: ($) => prec.right(PREC.NOT, seq(field('operator', 'not'), field('operand', $._for_value))),
+
+    _for_definition_block_call: ($) =>
+      prec.dynamic(
+        6,
+        prec(
+          PREC.DO_BLOCK,
+          seq(
+            choice(
+              field('method', choice($._variable, $._function_identifier, $.super)),
+              $._call,
+              $._chained_command_call
+            ),
+            field('arguments', alias($._for_definition_arguments, $.argument_list)),
+            field('block', $.do_block)
+          )
         )
       ),
+    _for_definition_arguments: ($) =>
+      choice(alias($._command_method, $.method), alias($._command_singleton_method, $.singleton_method)),
+
+    _for_completed_command: ($) =>
+      choice(
+        alias($._receiver_command, $.call),
+        alias($._super_command, $.call),
+        alias($._chained_command, $.call),
+        alias($.yield_command, $.yield),
+        alias($.command_call_with_block, $.call)
+      ),
+
+    _for_command_predicate: ($) =>
+      prec(
+        PREC.PATTERN,
+        seq(field('value', $._for_completed_command), 'in', field('pattern', $._pattern_top_expr_body))
+      ),
+
+    _for_negated_command_predicate: ($) =>
+      prec.dynamic(
+        4,
+        prec.right(
+          PREC.NOT,
+          seq(field('operator', 'not'), field('operand', alias($._for_command_predicate, $.test_pattern)))
+        )
+      ),
+
+    _for_yield_predicate: ($) =>
+      prec.dynamic(6, seq('yield', field('arguments', alias($._for_yield_predicate_arguments, $.argument_list)))),
+    _for_yield_predicate_arguments: ($) => alias($._for_negated_command_predicate, $.unary),
+
+    _for_test_pattern: ($) =>
+      prec(
+        PREC.PATTERN,
+        seq(
+          field(
+            'value',
+            choice(
+              $._for_pattern_arg,
+              $._for_completed_command,
+              alias($._for_not, $.unary),
+              alias($._bare_command, $.call),
+              $._chained_arg,
+              alias($._ordinary_chained_assignment, $.assignment),
+              alias($._chained_operator_assignment, $.operator_assignment),
+              alias($.command_operator_assignment, $.operator_assignment),
+              alias($.command_unary, $.unary),
+              $._command_unary_arg
+            )
+          ),
+          'in',
+          field('pattern', $._pattern_top_expr_body)
+        )
+      ),
+
+    _for_negated_boolean: ($) => {
+      const left = field(
+        'left',
+        choice(alias($._for_negated_command_predicate, $.unary), alias($._for_negated_boolean, $.binary))
+      );
+      const right = field('right', $._arg);
+      return choice(
+        prec.left(PREC.BOOLEAN_AND, seq(left, field('operator', '&&'), right)),
+        prec.left(PREC.BOOLEAN_OR, seq(left, field('operator', '||'), right))
+      );
+    },
+
+    _for_pattern_arg: ($) => patternArgument($, alias($._for_value_binary, $.binary)),
+    _for_value_binary: ($) => binaryExpression($, alias($._pattern_arg, $._arg), alias($._pattern_arg, $._arg), false),
+
     _for_logical_test_pattern: ($) =>
       prec(
         PREC.PATTERN,
@@ -504,22 +631,44 @@ module.exports = grammar({
           seq(field('value', alias($._for_logical_command, $.binary)), 'in', field('pattern', $._pattern_top_expr_body))
         )
       ),
+
     _for_logical_command: ($) =>
       prec.left(
         seq(
-          field('left', $._for_collection),
+          field('left', choice($._for_operand, alias($._for_logical_expression, $.binary))),
           field('operator', choice('and', 'or')),
           field('right', alias($._bare_command, $.call))
         )
       ),
+
     _for_logical_expression: ($) =>
-      prec.left(
-        seq(
-          field('left', $._for_collection),
-          field('operator', choice('and', 'or')),
-          field('right', choice($._for_collection, $.match_pattern, alias($._chained_match_pattern, $.match_pattern)))
+      prec.dynamic(
+        2,
+        prec.left(
+          seq(
+            field('left', choice($._for_operand, alias($._for_logical_expression, $.binary))),
+            field('operator', choice('and', 'or')),
+            field(
+              'right',
+              choice(
+                $._for_operand,
+                $.test_pattern,
+                $.match_pattern,
+                alias($._chained_match_pattern, $.match_pattern),
+                $.return,
+                $.break,
+                $.next,
+                $.retry,
+                $.redo,
+                alias($.return_command, $.return),
+                alias($.break_command, $.break),
+                alias($.next_command, $.next)
+              )
+            )
+          )
         )
       ),
+
     do: ($) => seq(choice('do', $._terminator), optional($._statements), 'end'),
 
     case: ($) =>
@@ -913,19 +1062,7 @@ module.exports = grammar({
         )
       ),
 
-    _pattern_arg: ($) =>
-      choice(
-        alias($._unary_minus_pow, $.unary),
-        $._primary,
-        alias($._endless_method, $.method),
-        alias($._endless_singleton_method, $.singleton_method),
-        $.operator_assignment,
-        $.conditional,
-        $.range,
-        $.binary,
-        alias($._pattern_unary, $.unary),
-        alias($._pattern_assignment, $.assignment)
-      ),
+    _pattern_arg: ($) => patternArgument($, $.binary),
 
     _pattern_unary: ($) =>
       choice(
@@ -1958,12 +2095,10 @@ function strongUnaryExpression(operand, sign) {
  * @param {RuleOrLiteral} left
  * @param {RuleOrLiteral} right
  */
-function binaryExpression($, left, right = $._arg) {
+function binaryExpression($, left, right = $._arg, allowKeyword = true) {
   // oxlint-disable typescript/unbound-method -- The DSL's `prec` functions do not use `this`.
   /** @type {[(precedence: number, rule: RuleOrLiteral) => Rule, number, RuleOrLiteral][]} */
   const operators = [
-    [prec.left, PREC.AND, 'and'],
-    [prec.left, PREC.OR, 'or'],
     [prec.left, PREC.BOOLEAN_OR, '||'],
     [prec.left, PREC.BOOLEAN_AND, '&&'],
     [prec.left, PREC.SHIFT, choice('<<', '>>')],
@@ -1975,6 +2110,9 @@ function binaryExpression($, left, right = $._arg) {
     [prec.right, PREC.RELATIONAL, choice('==', '!=', '===', '<=>', '=~', '!~')],
     [prec.right, PREC.EXPONENTIAL, alias($._binary_star_star, '**')],
   ];
+  if (allowKeyword) {
+    operators.unshift([prec.left, PREC.AND, 'and'], [prec.left, PREC.OR, 'or']);
+  }
   // oxlint-enable typescript/unbound-method
 
   return choice(
@@ -2158,8 +2296,9 @@ function yieldPairKeyArguments($, allowCall) {
  * @param {RuleOrLiteral} call
  * @param {RuleOrLiteral} method
  * @param {RuleOrLiteral} singletonMethod
+ * @param {boolean} [allowJump]
  */
-function primaryExpression($, lhs, call, method, singletonMethod) {
+function primaryExpression($, lhs, call, method, singletonMethod, allowJump = true) {
   return choice(
     prec(1, $.super),
     $.parenthesized_statements,
@@ -2190,14 +2329,29 @@ function primaryExpression($, lhs, call, method, singletonMethod) {
     $.for,
     $.case,
     $.case_match,
-    $.return,
+    ...(allowJump ? [$.return, $.break, $.next, $.redo, $.retry] : []),
     $.yield,
-    $.break,
-    $.next,
-    $.redo,
-    $.retry,
     alias($.parenthesized_unary, $.unary),
     $.heredoc_beginning
+  );
+}
+
+/**
+ * @param {GrammarSymbols<string>} $
+ * @param {RuleOrLiteral} binary
+ */
+function patternArgument($, binary) {
+  return choice(
+    alias($._unary_minus_pow, $.unary),
+    $._primary,
+    alias($._endless_method, $.method),
+    alias($._endless_singleton_method, $.singleton_method),
+    $.operator_assignment,
+    $.conditional,
+    $.range,
+    binary,
+    alias($._pattern_unary, $.unary),
+    alias($._pattern_assignment, $.assignment)
   );
 }
 
