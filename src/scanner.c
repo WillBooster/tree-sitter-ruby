@@ -1594,8 +1594,7 @@ static bool scan_scope_marker(Scanner *scanner, TSLexer *lexer, const bool *vali
     }
     if (valid_symbols[CLASS_BODY_SCOPE]) {
         lexer->mark_end(lexer);
-        while (is_horizontal_whitespace(lexer->lookahead)) advance(lexer);
-        if (lexer->lookahead == '\n' || lexer->lookahead == ';') {
+        if (skip_operand_gap(lexer) && (lexer->lookahead == '\n' || lexer->lookahead == ';')) {
             enter_local_scope(&scanner->locals, false);
             lexer->result_symbol = CLASS_BODY_SCOPE;
             return true;
