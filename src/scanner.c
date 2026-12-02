@@ -1550,6 +1550,10 @@ static bool method_name_ends_here(TSLexer *lexer) {
     return lexer->lookahead == '.';
 }
 
+static bool in_capture_match(const Scanner *scanner) {
+    return scanner->locals.scope && array_get(&scanner->locals.nodes, scanner->locals.scope - 1)->kind == MATCH_SCOPE;
+}
+
 static bool newline_ends_match(TSLexer *lexer) {
     if (lexer->lookahead != '\n' && lexer->lookahead != '\r') return false;
     lexer->mark_end(lexer);
@@ -1602,17 +1606,16 @@ static bool scan_scope_marker(Scanner *scanner, TSLexer *lexer, const bool *vali
         lexer->result_symbol = valid_symbols[BLOCK_SCOPE] ? BLOCK_SCOPE : LOCAL_SCOPE;
         return true;
     }
-    if (valid_symbols[LEAVE_SCOPE]) {
-        bool match = scanner->locals.scope &&
-            array_get(&scanner->locals.nodes, scanner->locals.scope - 1)->kind == MATCH_SCOPE;
-        if (!match || newline_ends_match(lexer)) return emit_scope_end(scanner, lexer, LEAVE_SCOPE);
-    }
+    if (valid_symbols[LEAVE_SCOPE] && !in_capture_match(scanner)) return emit_scope_end(scanner, lexer, LEAVE_SCOPE);
     TokenType end = endless_scope_end_token(valid_symbols);
     if (end != NONE && ends_method_body(lexer, end)) return emit_scope_end(scanner, lexer, end);
     return false;
 }
 
 static inline bool scan(Scanner *scanner, TSLexer *lexer, const bool *valid_symbols) {
+    if (valid_symbols[LEAVE_SCOPE] && in_capture_match(scanner) && (lexer->lookahead == '\n' || lexer->lookahead == '\r')) {
+        return newline_ends_match(lexer) && emit_scope_end(scanner, lexer, LEAVE_SCOPE);
+    }
     if (scan_scope_marker(scanner, lexer, valid_symbols)) return true;
     bool raw_data = valid_symbols[UNINTERPRETED] && !valid_symbols[STRING_START];
     if (raw_data && scanner->open_heredocs.size == 0 && scanner->literal_depth == 0) {
@@ -1649,8 +1652,7 @@ static inline bool scan(Scanner *scanner, TSLexer *lexer, const bool *valid_symb
         return true;
     }
 
-    if (valid_symbols[LEAVE_SCOPE] && scanner->locals.scope &&
-        array_get(&scanner->locals.nodes, scanner->locals.scope - 1)->kind == MATCH_SCOPE) {
+    if (valid_symbols[LEAVE_SCOPE] && in_capture_match(scanner)) {
         int32_t c = lexer->lookahead;
         if (at_eof(lexer) || c == ';' || c == ',' || c == ')' || c == ']' || c == '}' ||
             c == '?' || c == ':' || c == '&' || c == '|' || c == '=' || c == '!' ||
@@ -2502,8 +2504,7 @@ bool tree_sitter_ruby_external_scanner_scan(void *payload, TSLexer *lexer, const
     }
     bool scanned = scan(scanner, lexer, valid_symbols);
     if (scanned && lexer->result_symbol == LINE_BREAK) {
-        if (valid_symbols[LEAVE_SCOPE] && scanner->locals.scope &&
-            array_get(&scanner->locals.nodes, scanner->locals.scope - 1)->kind == MATCH_SCOPE) {
+        if (valid_symbols[LEAVE_SCOPE] && in_capture_match(scanner)) {
             leave_local_scope(&scanner->locals);
             lexer->result_symbol = LEAVE_SCOPE;
             return true;
