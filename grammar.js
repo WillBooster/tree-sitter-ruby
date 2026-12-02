@@ -60,6 +60,7 @@ module.exports = grammar({
   externals: ($) => [
     $._line_break,
     $._continued_argument_line,
+    $._anonymous_argument_end,
     $._no_line_break,
     $._jump_operand,
 
@@ -1048,7 +1049,11 @@ module.exports = grammar({
     _chained_scope_resolution: ($) =>
       prec.left(
         PREC.CALL + 1,
-        seq(field('scope', $._chained_primary), token.immediate('::'), field('name', $.constant))
+        seq(
+          field('scope', choice(alias($.command_call_with_block, $.call), $._chained_primary)),
+          token.immediate('::'),
+          field('name', $.constant)
+        )
       ),
 
     _chained_element_reference: ($) =>
@@ -1321,7 +1326,8 @@ module.exports = grammar({
     _argument_expression: ($) => choice($._argument_command_value, $.match_pattern, $.test_pattern),
 
     forward_argument: () => '...',
-    _prefixed_argument_operand: ($) => choice($._arg, prec.dynamic(2, seq($._continued_argument_line, $._arg))),
+    _prefixed_argument_operand: ($) =>
+      choice($._arg, prec.dynamic(2, seq($._continued_argument_line, $._arg)), $._anonymous_argument_end),
 
     splat_argument: ($) => prec.right(seq(alias($._splat_star, '*'), optional($._prefixed_argument_operand))),
     hash_splat_argument: ($) =>

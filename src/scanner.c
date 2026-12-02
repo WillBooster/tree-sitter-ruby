@@ -12,6 +12,7 @@ _Static_assert(TREE_SITTER_SERIALIZATION_BUFFER_SIZE <= (UINT16_MAX >> 4),
 typedef enum {
     LINE_BREAK,
     CONTINUED_ARGUMENT_LINE,
+    ANONYMOUS_ARGUMENT_END,
     NO_LINE_BREAK,
     JUMP_OPERAND,
 
@@ -440,8 +441,17 @@ static bool argument_follows_newline(TSLexer *lexer) {
     lexer->mark_end(lexer);
     for (;;) {
         while (is_space(lexer->lookahead) && !at_eof(lexer)) advance(lexer);
-        if (lexer->lookahead != '#') break;
-        scan_line_comment(lexer);
+        if (lexer->lookahead == '#') {
+            scan_line_comment(lexer);
+        } else if (lexer->lookahead == '=' && lexer->get_column(lexer) == 0) {
+            if (!scan_embdoc(lexer)) return true;
+        } else if (lexer->lookahead == '\\') {
+            advance(lexer);
+            if (lexer->lookahead == '\r') advance(lexer);
+            if (lexer->lookahead != '\n') return true;
+        } else {
+            break;
+        }
     }
     if (at_eof(lexer) || lexer->lookahead == ')' || lexer->lookahead == ']' || lexer->lookahead == '}' ||
         lexer->lookahead == ',' || lexer->lookahead == ';') return false;
@@ -493,7 +503,16 @@ static inline bool scan_whitespace(Scanner *scanner, TSLexer *lexer, const bool 
                 if (heredoc_body_start_is_valid) {
                     return start_heredoc_body(scanner, lexer);
                 } else if (valid_symbols[CONTINUED_ARGUMENT_LINE] && !valid_symbols[STRING_CONTENT]) {
-                    lexer->result_symbol = argument_follows_newline(lexer) ? CONTINUED_ARGUMENT_LINE : LINE_BREAK;
+                    TSLexerCheckpoint newline;
+                    lexer->get_checkpoint(lexer, &newline);
+                    if (argument_follows_newline(lexer)) {
+                        lexer->result_symbol = CONTINUED_ARGUMENT_LINE;
+                    } else if (valid_symbols[ANONYMOUS_ARGUMENT_END]) {
+                        lexer->mark_end_at(lexer, &newline);
+                        lexer->result_symbol = ANONYMOUS_ARGUMENT_END;
+                    } else {
+                        lexer->result_symbol = LINE_BREAK;
+                    }
                     return valid_symbols[lexer->result_symbol];
                 } else if (!valid_symbols[NO_LINE_BREAK] && line_break_valid && !crossed_newline) {
                     lexer->mark_end(lexer);
