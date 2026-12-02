@@ -838,3 +838,22 @@ end
       left: (test_pattern value: (unary operand: (call method: (identifier) arguments: (argument_list (identifier)))) pattern: (array_pattern))
       right: (identifier)))
     body: (do (identifier))))
+
+===
+source line in a for collection range
+===
+
+for line in __LINE__ *stride..last_line do
+  line
+end
+
+---
+
+(program
+  (for
+    pattern: (identifier)
+    value: (in
+      (range
+        begin: (binary left: (line) right: (identifier))
+        end: (identifier)))
+    body: (do (identifier))))

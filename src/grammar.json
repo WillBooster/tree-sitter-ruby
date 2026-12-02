@@ -3633,18 +3633,6 @@
           {
             "type": "SYMBOL",
             "name": "false"
-          },
-          {
-            "type": "SYMBOL",
-            "name": "line"
-          },
-          {
-            "type": "SYMBOL",
-            "name": "file"
-          },
-          {
-            "type": "SYMBOL",
-            "name": "encoding"
           }
         ]
       }
@@ -14233,6 +14221,18 @@
         {
           "type": "SYMBOL",
           "name": "_numeric"
+        },
+        {
+          "type": "SYMBOL",
+          "name": "line"
+        },
+        {
+          "type": "SYMBOL",
+          "name": "file"
+        },
+        {
+          "type": "SYMBOL",
+          "name": "encoding"
         }
       ]
     },
@@ -17176,6 +17176,18 @@
       {
         "type": "STRING",
         "value": "else"
+      },
+      {
+        "type": "SYMBOL",
+        "name": "line"
+      },
+      {
+        "type": "SYMBOL",
+        "name": "file"
+      },
+      {
+        "type": "SYMBOL",
+        "name": "encoding"
       }
     ],
     "methodNames": []

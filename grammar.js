@@ -117,7 +117,11 @@ module.exports = grammar({
 
   word: ($) => $.identifier,
 
-  reserved: { global: () => [], variables: () => ['in', 'ensure', 'rescue', 'else'], methodNames: () => [] },
+  reserved: {
+    global: () => [],
+    variables: ($) => ['in', 'ensure', 'rescue', 'else', $.line, $.file, $.encoding],
+    methodNames: () => [],
+  },
 
   conflicts: ($) => [
     [$._for_logical_expression, $._expression],
@@ -691,7 +695,7 @@ module.exports = grammar({
         )
       ),
 
-    _keyword_variable: ($) => prec.right(-1, choice($.nil, $.self, $.true, $.false, $.line, $.file, $.encoding)),
+    _keyword_variable: ($) => prec.right(-1, choice($.nil, $.self, $.true, $.false)),
 
     line: () => '__LINE__',
     file: () => '__FILE__',
@@ -1595,7 +1599,7 @@ module.exports = grammar({
         seq(field('operator', choice(alias($._unary_minus_num, '-'), '+')), field('operand', $._simple_numeric))
       ),
 
-    _literal: ($) => choice($.simple_symbol, $.delimited_symbol, $._numeric),
+    _literal: ($) => choice($.simple_symbol, $.delimited_symbol, $._numeric, $.line, $.file, $.encoding),
 
     _numeric: ($) => choice($._simple_numeric, alias($.unary_literal, $.unary)),
 
