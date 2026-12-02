@@ -542,7 +542,11 @@ static bool scan_after_whitespace(Scanner *scanner, TSLexer *lexer, const bool *
         advance(lexer);
         if (lexer->lookahead != ':') return false;
         advance(lexer);
-        while (is_space(lexer->lookahead)) advance(lexer);
+        for (;;) {
+            while (is_space(lexer->lookahead)) advance(lexer);
+            if (lexer->lookahead != '\\') break;
+            if (!scan_escaped_newline(lexer)) return false;
+        }
         if (!is_upper(lexer->lookahead)) return false;
         lexer->result_symbol = CHAINED_SCOPE_GAP;
         return true;

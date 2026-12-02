@@ -871,6 +871,25 @@ end
     body: (do (identifier))))
 
 ===
+arithmetic precedence in a for collection
+===
+
+for cell in rows * columns + padding do
+  cell
+end
+
+---
+
+(program
+  (for
+    pattern: (identifier)
+    value: (in
+      (binary
+        left: (binary left: (identifier) right: (identifier))
+        right: (identifier)))
+    body: (do (identifier))))
+
+===
 collection call with a trailing endless definition
 ===
 

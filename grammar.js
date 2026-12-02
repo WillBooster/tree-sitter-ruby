@@ -127,6 +127,7 @@ module.exports = grammar({
   },
 
   conflicts: ($) => [
+    [$._for_pattern_arg, $._arg],
     [$._yield_value, $._value_argument_expression, $.pair],
     [$._yield_value, $._value_argument_expression],
     [$._value_argument_expression, $.pair],
@@ -135,7 +136,6 @@ module.exports = grammar({
     [$._for_definition_block_call, $._super_command, $.command_call_with_block, $.call, $._variable],
     [$._for_pattern_arg, $._pattern_arg],
     [$._for_definition_arguments, $._argument_command_value],
-    [$._for_test_pattern, $.test_pattern],
     [$._for_value, $._pattern_arg],
     [$._for_value, $._pattern_arg, $._arg],
     [$._for_value, $._non_pattern_expression],
@@ -541,7 +541,25 @@ module.exports = grammar({
         $._command_unary_arg
       ),
 
-    _for_not: ($) => prec.right(PREC.NOT, seq(field('operator', 'not'), field('operand', $._for_value))),
+    _for_not: ($) =>
+      prec.right(
+        PREC.NOT,
+        seq(
+          field('operator', 'not'),
+          field(
+            'operand',
+            choice(
+              $._for_value,
+              $.test_pattern,
+              alias($._for_not, $.unary),
+              alias($._for_yield_predicate, $.yield),
+              alias($._for_negated_command_predicate, $.unary)
+            )
+          )
+        )
+      ),
+    _for_negated_bare_command: ($) =>
+      prec.right(PREC.NOT, seq(field('operator', 'not'), field('operand', alias($._bare_command, $.call)))),
 
     _for_definition_block_call: ($) =>
       prec.dynamic(
@@ -595,7 +613,8 @@ module.exports = grammar({
 
     _for_yield_predicate: ($) =>
       prec.dynamic(6, seq('yield', field('arguments', alias($._for_yield_predicate_arguments, $.argument_list)))),
-    _for_yield_predicate_arguments: ($) => alias($._for_negated_command_predicate, $.unary),
+    _for_yield_predicate_arguments: ($) =>
+      choice(alias($._for_negated_command_predicate, $.unary), alias($._for_negated_boolean, $.binary)),
 
     _for_test_pattern: ($) =>
       prec(
@@ -606,7 +625,8 @@ module.exports = grammar({
             choice(
               $._for_pattern_arg,
               $._for_completed_command,
-              alias($._for_not, $.unary),
+              alias($._for_negated_bare_command, $.unary),
+              alias($._for_negated_boolean, $.binary),
               alias($._bare_command, $.call),
               $._chained_arg,
               alias($._ordinary_chained_assignment, $.assignment),
@@ -626,7 +646,7 @@ module.exports = grammar({
         'left',
         choice(alias($._for_negated_command_predicate, $.unary), alias($._for_negated_boolean, $.binary))
       );
-      const right = field('right', $._arg);
+      const right = field('right', $._for_pattern_arg);
       return choice(
         prec.left(PREC.BOOLEAN_AND, seq(left, field('operator', '&&'), right)),
         prec.left(PREC.BOOLEAN_OR, seq(left, field('operator', '||'), right))
@@ -634,7 +654,7 @@ module.exports = grammar({
     },
 
     _for_pattern_arg: ($) => patternArgument($, alias($._for_value_binary, $.binary)),
-    _for_value_binary: ($) => binaryExpression($, alias($._pattern_arg, $._arg), alias($._pattern_arg, $._arg), false),
+    _for_value_binary: ($) => binaryExpression($, $._for_pattern_arg, $._for_pattern_arg, false),
 
     _for_logical_test_pattern: ($) =>
       prec(
@@ -665,6 +685,8 @@ module.exports = grammar({
               'right',
               choice(
                 $._for_operand,
+                alias($._test_pattern_not, $.unary),
+                alias($._command_not, $.unary),
                 $.test_pattern,
                 $.match_pattern,
                 alias($._chained_match_pattern, $.match_pattern),
@@ -1201,8 +1223,21 @@ module.exports = grammar({
       prec.left(
         PREC.CALL + 1,
         seq(
-          field('scope', choice(alias($.command_call_with_block, $.call), $._chained_primary)),
-          optional($._chained_scope_gap),
+          choice(
+            field('scope', choice(alias($.command_call_with_block, $.call), $._chained_primary)),
+            seq(
+              field(
+                'scope',
+                choice(
+                  alias($.command_call_with_block, $.call),
+                  alias($._chained_call, $.call),
+                  alias($._chained_element_reference, $.element_reference),
+                  alias($._chained_scope_resolution, $.scope_resolution)
+                )
+              ),
+              $._chained_scope_gap
+            )
+          ),
           token.immediate('::'),
           field('name', $.constant)
         )
