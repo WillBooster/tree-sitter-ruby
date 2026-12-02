@@ -810,3 +810,31 @@ end
     pattern: (identifier)
     value: (in (call method: (identifier) arguments: (argument_list (identifier))))
     body: (do (identifier))))
+
+===
+predicate binding in for collections
+===
+
+for item in cached or entry in [] or fallback_rows do
+  item
+end
+
+for item in not fetch page in [] and fallback_rows do
+  item
+end
+
+---
+
+(program
+  (for
+    pattern: (identifier)
+    value: (in (binary
+      left: (binary left: (identifier) right: (test_pattern value: (identifier) pattern: (array_pattern)))
+      right: (identifier)))
+    body: (do (identifier)))
+  (for
+    pattern: (identifier)
+    value: (in (binary
+      left: (test_pattern value: (unary operand: (call method: (identifier) arguments: (argument_list (identifier)))) pattern: (array_pattern))
+      right: (identifier)))
+    body: (do (identifier))))

@@ -498,13 +498,27 @@ module.exports = grammar({
 
     _for_pattern_subject: ($) =>
       choice(
-        alias($._for_logical_expression, $.binary),
+        alias($._for_bare_logical_expression, $.binary),
+        alias($._for_negated_bare_command, $.unary),
+        alias($._receiver_command, $.call),
+        alias($._super_command, $.call),
         alias($._pattern_arg, $._arg),
         $._chained_arg,
         alias($.command_operator_assignment, $.operator_assignment),
         alias($._chained_operator_assignment, $.operator_assignment),
         alias($._ordinary_chained_assignment, $.assignment)
       ),
+
+    _for_bare_logical_expression: ($) =>
+      prec.left(
+        seq(
+          field('left', $._for_collection),
+          field('operator', choice('and', 'or')),
+          field('right', alias($._bare_command, $.call))
+        )
+      ),
+    _for_negated_bare_command: ($) =>
+      prec.right(PREC.NOT, seq(field('operator', 'not'), field('operand', alias($._bare_command, $.call)))),
 
     _for_not: ($) =>
       prec.right(
@@ -992,15 +1006,12 @@ module.exports = grammar({
         )
       ),
 
-    command_call: ($) =>
-      choice(
-        seq(
-          field('method', choice($._variable, $._function_identifier)),
-          field('arguments', alias($.command_argument_list, $.argument_list))
-        ),
-        $._super_command,
-        $._receiver_command,
-        $._chained_command
+    command_call: ($) => choice($._bare_command, $._super_command, $._receiver_command, $._chained_command),
+
+    _bare_command: ($) =>
+      seq(
+        field('method', choice($._variable, $._function_identifier)),
+        field('arguments', alias($.command_argument_list, $.argument_list))
       ),
 
     _super_command: ($) =>
@@ -2270,8 +2281,9 @@ function chainedTestPattern($, allowModifiers = true) {
         'value',
         choice(
           $._chained_arg,
-          alias($._pattern_command_assignment, $.assignment),
-          alias($._pattern_chained_assignment, $.assignment),
+          ...(allowModifiers
+            ? [alias($._pattern_command_assignment, $.assignment), alias($._pattern_chained_assignment, $.assignment)]
+            : []),
           alias($._chained_operator_assignment, $.operator_assignment),
           alias($.command_operator_assignment, $.operator_assignment),
           alias($.command_call_with_block, $.call),
