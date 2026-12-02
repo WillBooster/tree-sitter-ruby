@@ -1588,7 +1588,7 @@ static bool in_capture_match(const Scanner *scanner) {
     return scanner->locals.scope && is_match_scope(array_get(&scanner->locals.nodes, scanner->locals.scope - 1)->kind);
 }
 
-static bool newline_ends_expression(TSLexer *lexer) {
+static bool newline_ends_expression(TSLexer *lexer, bool method_body) {
     if (lexer->lookahead != '\n' && lexer->lookahead != '\r') return false;
     lexer->mark_end(lexer);
     do {
@@ -1597,14 +1597,16 @@ static bool newline_ends_expression(TSLexer *lexer) {
         scan_line_comment(lexer);
     } while (!at_eof(lexer));
     int32_t first = lexer->lookahead;
-    if (first != '.' && first != '&') return true;
+    if (first != '.' && first != '&' && first != '|') return true;
     advance(lexer);
-    return first == '.' ? lexer->lookahead == '.' : lexer->lookahead != '.';
+    if (first == '.') return lexer->lookahead == '.';
+    if (lexer->lookahead == first) return !method_body;
+    return first != '&' || lexer->lookahead != '.';
 }
 
 static bool ends_method_body(Scanner *scanner, TSLexer *lexer, const bool *valid_symbols, TokenType token) {
     switch (lexer->lookahead) {
-        case '\n': case '\r': return !has_pending_heredoc_body(scanner, valid_symbols) && newline_ends_expression(lexer);
+        case '\n': case '\r': return !has_pending_heredoc_body(scanner, valid_symbols) && newline_ends_expression(lexer, true);
         case ';': case ')': case ']': case '}': return true;
         case ',': return token == SIMPLE_ENDLESS_SCOPE_END;
         default: return at_eof(lexer);
@@ -1665,7 +1667,7 @@ static bool scan_ampersand_tail(Scanner *scanner, TSLexer *lexer, const bool *va
 static inline bool scan(Scanner *scanner, TSLexer *lexer, const bool *valid_symbols) {
     if ((lexer->lookahead == '\n' || lexer->lookahead == '\r') && !has_pending_heredoc_body(scanner, valid_symbols)) {
         TokenType end = valid_symbols[LEAVE_SCOPE] && in_capture_match(scanner) ? LEAVE_SCOPE : endless_scope_end_token(valid_symbols);
-        if (end != NONE && !valid_symbols[STRING_CONTENT]) return newline_ends_expression(lexer) && emit_scope_end(scanner, lexer, end);
+        if (end != NONE && !valid_symbols[STRING_CONTENT]) return newline_ends_expression(lexer, end != LEAVE_SCOPE) && emit_scope_end(scanner, lexer, end);
     }
     if (scan_scope_marker(scanner, lexer, valid_symbols)) return true;
     bool raw_data = valid_symbols[UNINTERPRETED] && !valid_symbols[STRING_START];
