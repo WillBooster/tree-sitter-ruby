@@ -141,6 +141,10 @@ module.exports = grammar({
   reserved: { global: () => [], variables: () => ['in', 'ensure', 'rescue', 'else'], methodNames: () => [] },
 
   conflicts: ($) => [
+    [$._command_method, $._pattern_command_method],
+    [$._command_singleton_method, $._pattern_command_singleton_method],
+    [$._yield_method, $._pattern_yield_method],
+    [$._yield_singleton_method, $._pattern_yield_singleton_method],
     [$._command_not_operand_expression, $._chained_test_pattern, $._negated_chained_test_pattern],
     [
       $._command_not_operand_expression,
@@ -384,6 +388,12 @@ module.exports = grammar({
     _command_method: ($) => prec.right(seq('def', $._command_method_rest, optional($._endless_scope_end))),
 
     _command_singleton_method: ($) => singletonMethod($, $._command_method_rest),
+
+    _pattern_command_method: ($) => prec.right(seq('def', $._command_method_rest)),
+    _pattern_command_singleton_method: ($) =>
+      prec.right(seq('def', $._singleton_method_object, $._command_method_rest)),
+    _pattern_yield_method: ($) => prec.right(seq('def', $._yield_method_rest)),
+    _pattern_yield_singleton_method: ($) => prec.right(seq('def', $._singleton_method_object, $._yield_method_rest)),
 
     _command_method_rest: ($) => seq($._endless_method_header, field('body', $._endless_command)),
 
@@ -856,8 +866,8 @@ module.exports = grammar({
         prec.dynamic(
           1,
           seq(
-            field(
-              'value',
+            commandPatternSubject(
+              $,
               choice(
                 $._chained_arg,
                 alias($._chained_command, $.call),
@@ -867,15 +877,17 @@ module.exports = grammar({
                 alias($.command_operator_assignment, $.operator_assignment),
                 alias($.command_call_with_block, $.call),
                 alias($._receiver_command, $.call),
-                alias($._command_method, $.method),
-                alias($._command_singleton_method, $.singleton_method),
                 alias($._pattern_command_binary, $.binary),
                 alias($.command_unary, $.unary),
                 $._command_unary_arg,
                 alias($.yield_command, $.yield)
-              )
+              ),
+              choice(
+                alias($._pattern_command_method, $.method),
+                alias($._pattern_command_singleton_method, $.singleton_method)
+              ),
+              '=>'
             ),
-            '=>',
             field('pattern', $._pattern_top_expr_body)
           )
         ),
@@ -1191,17 +1203,15 @@ module.exports = grammar({
         prec.dynamic(
           1,
           seq(
-            field(
-              'value',
+            commandPatternSubject(
+              $,
+              choice(alias($._yield_not, $.unary), alias($._yield_unary, $.unary), alias($.yield_command, $.yield)),
               choice(
-                alias($._yield_not, $.unary),
-                alias($._yield_unary, $.unary),
-                alias($._yield_method, $.method),
-                alias($._yield_singleton_method, $.singleton_method),
-                alias($.yield_command, $.yield)
-              )
+                alias($._pattern_yield_method, $.method),
+                alias($._pattern_yield_singleton_method, $.singleton_method)
+              ),
+              'in'
             ),
-            'in',
             field('pattern', $._pattern_top_expr_body)
           )
         )
@@ -2303,13 +2313,23 @@ function commandValue($, allowAssignment) {
   );
 }
 
+/**
+ * @param {GrammarSymbols<string>} $
+ * @param {RuleOrLiteral} ordinary
+ * @param {RuleOrLiteral} method
+ * @param {string} operator
+ */
+function commandPatternSubject($, ordinary, method, operator) {
+  return choice(seq(field('value', ordinary), operator), seq(field('value', method), operator, $._leave_scope));
+}
+
 /** @param {GrammarSymbols<string>} $ */
 function chainedTestPattern($, allowModifiers = true) {
   return prec.dynamic(
     1,
     seq(
-      field(
-        'value',
+      commandPatternSubject(
+        $,
         choice(
           $._chained_arg,
           alias($._pattern_command_assignment, $.assignment),
@@ -2318,8 +2338,6 @@ function chainedTestPattern($, allowModifiers = true) {
           alias($.command_operator_assignment, $.operator_assignment),
           alias($.command_call_with_block, $.call),
           alias($._chained_command, $.call),
-          alias($._command_method, $.method),
-          alias($._command_singleton_method, $.singleton_method),
           alias($._receiver_command, $.call),
           alias($._pattern_command_binary, $.binary),
           alias($.command_unary, $.unary),
@@ -2330,9 +2348,13 @@ function chainedTestPattern($, allowModifiers = true) {
           ...(allowModifiers
             ? [$.if_modifier, $.unless_modifier, $.while_modifier, $.until_modifier, $.rescue_modifier]
             : [])
-        )
+        ),
+        choice(
+          alias($._pattern_command_method, $.method),
+          alias($._pattern_command_singleton_method, $.singleton_method)
+        ),
+        'in'
       ),
-      'in',
       field('pattern', $._pattern_top_expr_body)
     )
   );

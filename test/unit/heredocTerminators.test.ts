@@ -111,6 +111,8 @@ test.each<[string, string[], string[]]>([
   ['(/(?<out>a)/) =~ value; out <<""\nbody\n\n', ['(/(?<out>a)/) =~ value'], ['<<""']],
   ['/(?<out>a)#{other}/ =~ value; out <<""\nbody\n\n', ['/(?<out>a)#{other}/ =~ value'], ['<<""']],
   ['value => {out: # capture\n}; out <<""', ['out <<""'], []],
+  ['outer = []; def f(out) = yield 1 in result; outer <<""', ['outer <<""'], []],
+  ['def self.f(out) = build 1 do end => result; out <<""\nbody\n\n', [], ['<<""']],
   ['[def f(out) = out, (out <<""\nbody\n\n)]', [], ['<<""']],
   ['def (out = Object.new).f; end; out <<""', ['out <<""'], []],
   ['out ||= []; out <<""', ['out <<""'], []],
