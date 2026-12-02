@@ -2112,7 +2112,7 @@ static bool scan_word_token(Scanner *scanner, TSLexer *lexer, const bool *valid_
     TokenType suffix = is_upper(lexer->lookahead) ? CONSTANT_SUFFIX : IDENTIFIER_SUFFIX;
     bool track = suffix == IDENTIFIER_SUFFIX && accepts_local_identifier(valid_symbols);
     ScannedWord word = scan_word_spelling(scanner, lexer, track, valid_symbols[END_OF_SOURCE]);
-    if (lexer->lookahead != ':' && !valid_symbols[STRING_CONTENT] && ends_keyword(lexer->lookahead) && scan_scope_keyword(scanner, lexer, valid_symbols, word.keyword)) return true;
+    if ((lexer->lookahead != ':' || !valid_symbols[HASH_KEY_SYMBOL]) && !valid_symbols[STRING_CONTENT] && ends_keyword(lexer->lookahead) && scan_scope_keyword(scanner, lexer, valid_symbols, word.keyword)) return true;
     if (word.end_marker && !strcmp(word.keyword, "__END__") &&
         (lexer->lookahead == '\n' || lexer->lookahead == '\r' || at_eof(lexer))) {
         return scan_end_marker_line_end(lexer);
