@@ -341,7 +341,19 @@ module.exports = grammar({
     _singleton_method_object: ($) =>
       seq(
         choice(
-          field('object', choice($._variable, $.self, $.nil, $.true, $.false, $._nonlocal_variable)),
+          field(
+            'object',
+            choice(
+              $.super,
+              reserved('variables', $.identifier),
+              $.constant,
+              $.self,
+              $.nil,
+              $.true,
+              $.false,
+              $._nonlocal_variable
+            )
+          ),
           seq('(', field('object', $._arg), ')')
         ),
         choice('.', '::')

@@ -550,7 +550,19 @@
                 "members": [
                   {
                     "type": "SYMBOL",
-                    "name": "_variable"
+                    "name": "super"
+                  },
+                  {
+                    "type": "RESERVED",
+                    "content": {
+                      "type": "SYMBOL",
+                      "name": "identifier"
+                    },
+                    "context_name": "variables"
+                  },
+                  {
+                    "type": "SYMBOL",
+                    "name": "constant"
                   },
                   {
                     "type": "SYMBOL",

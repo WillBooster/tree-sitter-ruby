@@ -3344,11 +3344,15 @@
             "named": true
           },
           {
-            "type": "_variable",
+            "type": "constant",
             "named": true
           },
           {
             "type": "false",
+            "named": true
+          },
+          {
+            "type": "identifier",
             "named": true
           },
           {
@@ -3357,6 +3361,10 @@
           },
           {
             "type": "self",
+            "named": true
+          },
+          {
+            "type": "super",
             "named": true
           },
           {

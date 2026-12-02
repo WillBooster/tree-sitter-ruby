@@ -40,7 +40,7 @@ static uint32_t regexp_options_end(const RegexpPattern *pattern, uint32_t i, boo
         int32_t flag = pattern->contents[i];
         if (flag == 'x') *extended = enable;
         else if (flag == '-') enable = false;
-        else if (flag != 'm' && flag != 'i') break;
+        else if (flag != 'm' && flag != 'i' && flag != 'a' && flag != 'd' && flag != 'u') break;
         i++;
     }
     return i;

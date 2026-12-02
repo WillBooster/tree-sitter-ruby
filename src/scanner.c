@@ -1615,6 +1615,18 @@ static bool scan_scope_marker(Scanner *scanner, TSLexer *lexer, const bool *vali
     return false;
 }
 
+static bool scan_ampersand_tail(Scanner *scanner, TSLexer *lexer, const bool *valid_symbols) {
+    if (lexer->lookahead == '&' || lexer->lookahead == '.' || lexer->lookahead == '=') return false;
+    if (valid_symbols[BLOCK_AMPERSAND] && (!valid_symbols[BITWISE_AND] ||
+        (scanner->has_leading_whitespace && !is_space(lexer->lookahead)))) {
+        lexer->result_symbol = BLOCK_AMPERSAND;
+        return true;
+    }
+    if (!valid_symbols[BITWISE_AND]) return false;
+    lexer->result_symbol = BITWISE_AND;
+    return true;
+}
+
 static inline bool scan(Scanner *scanner, TSLexer *lexer, const bool *valid_symbols) {
     if (valid_symbols[LEAVE_SCOPE] && in_capture_match(scanner) && (lexer->lookahead == '\n' || lexer->lookahead == '\r')) {
         return newline_ends_match(lexer) && emit_scope_end(scanner, lexer, LEAVE_SCOPE);
@@ -1658,12 +1670,16 @@ static inline bool scan(Scanner *scanner, TSLexer *lexer, const bool *valid_symb
     if (valid_symbols[LEAVE_SCOPE] && in_capture_match(scanner)) {
         int32_t c = lexer->lookahead;
         if (at_eof(lexer) || c == ';' || c == ',' || c == ')' || c == ']' || c == '}' ||
-            c == '?' || c == ':' || c == '&' || c == '|' || c == '=' || c == '!' ||
+            c == '?' || c == ':' || c == '&' || c == '|' || c == '=' || c == '!' || c == '.' ||
             is_symbol_word_start(c)) {
             lexer->mark_end(lexer);
-            if (c == '&' || c == '|') {
+            if (c == '&' || c == '|' || c == '.') {
                 advance(lexer);
-                if (lexer->lookahead != c) return false;
+                if (lexer->lookahead != c) {
+                    if (c != '&') return false;
+                    lexer->mark_end(lexer);
+                    return scan_ampersand_tail(scanner, lexer, valid_symbols);
+                }
             }
             leave_local_scope(&scanner->locals);
             lexer->result_symbol = LEAVE_SCOPE;
@@ -1714,23 +1730,9 @@ static inline bool scan(Scanner *scanner, TSLexer *lexer, const bool *valid_symb
             return false;
 
         case '&':
-            if (valid_symbols[BLOCK_AMPERSAND] || valid_symbols[BITWISE_AND]) {
-                advance(lexer);
-                if (lexer->lookahead != '&' && lexer->lookahead != '.' && lexer->lookahead != '=') {
-                    if (valid_symbols[BLOCK_AMPERSAND] &&
-                        (!valid_symbols[BITWISE_AND] ||
-                         (scanner->has_leading_whitespace && !is_space(lexer->lookahead)))) {
-                        lexer->result_symbol = BLOCK_AMPERSAND;
-                        return true;
-                    }
-                    if (valid_symbols[BITWISE_AND]) {
-                        lexer->result_symbol = BITWISE_AND;
-                        return true;
-                    }
-                }
-                return false;
-            }
-            break;
+            if (!valid_symbols[BLOCK_AMPERSAND] && !valid_symbols[BITWISE_AND]) return false;
+            advance(lexer);
+            return scan_ampersand_tail(scanner, lexer, valid_symbols);
 
         case '<':
             if (valid_symbols[SINGLETON_CLASS_LEFT_ANGLE_LEFT_ANGLE]) {
@@ -2093,7 +2095,7 @@ static bool scan_word_token(Scanner *scanner, TSLexer *lexer, const bool *valid_
     TokenType suffix = is_upper(lexer->lookahead) ? CONSTANT_SUFFIX : IDENTIFIER_SUFFIX;
     bool track = suffix == IDENTIFIER_SUFFIX && accepts_local_identifier(valid_symbols);
     ScannedWord word = scan_word_spelling(scanner, lexer, track, valid_symbols[END_OF_SOURCE]);
-    if (!valid_symbols[STRING_CONTENT] && ends_keyword(lexer->lookahead) && scan_scope_keyword(scanner, lexer, valid_symbols, word.keyword)) return true;
+    if (lexer->lookahead != ':' && !valid_symbols[STRING_CONTENT] && ends_keyword(lexer->lookahead) && scan_scope_keyword(scanner, lexer, valid_symbols, word.keyword)) return true;
     if (word.end_marker && !strcmp(word.keyword, "__END__") &&
         (lexer->lookahead == '\n' || lexer->lookahead == '\r' || at_eof(lexer))) {
         return scan_end_marker_line_end(lexer);
