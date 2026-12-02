@@ -105,6 +105,14 @@ test.each(['<<""', "<<''", '<<``'])('ends %s at the first empty line', (opening)
 
 test.each<[string, string[], string[]]>([
   ['/(?<out>a)/ =~ value; out <<""', ['/(?<out>a)/ =~ value', 'out <<""'], []],
+  [
+    '/(?<out>a)/ =~ callback do; out <<""\nbody\n\nend; out <<""',
+    ['/(?<out>a)/ =~ callback do; out <<""\nbody\n\nend', 'out <<""'],
+    ['<<""'],
+  ],
+  ['def f(out) = 1..\n out <<""', ['out <<""'], []],
+  ['def f(out) = 1\r+ (out <<"")', ['1\r+ (out <<"")', 'out <<""'], []],
+  ['foo(out) + ((b,c)=[2,3]); out <<EOS\nbody\nEOS', ['foo(out) + ((b,c)=[2,3])'], ['<<EOS']],
   ['%r{(?\'out\'a)} =~ value; out <<""', ["%r{(?'out'a)} =~ value", 'out <<""'], []],
   ['print %r (?<out>a)  =~ value; out <<""', ['%r (?<out>a)  =~ value', 'out <<""'], []],
   ['value =~ /(?<out>a)/; out <<""\nbody\n\n', ['value =~ /(?<out>a)/'], ['<<""']],
@@ -146,6 +154,19 @@ test.each<[string, string[], string[]]>([
     expect(tree.rootNode.hasError).toBe(false);
     expect(tree.rootNode.descendantsOfType('binary').map(({ text }) => text)).toEqual(shifts);
     expect(tree.rootNode.descendantsOfType('heredoc_beginning').map(({ text }) => text)).toEqual(heredocs);
+  } finally {
+    tree.delete();
+    parser.delete();
+  }
+});
+
+test('publishes named captures before a loop body that starts with do', () => {
+  const parser = new Parser().setLanguage(language);
+  const tree = parser.parse('while /(?<out>a)/ =~ callback do; out <<""; end')!;
+  try {
+    expect(tree.rootNode.hasError).toBe(false);
+    expect(tree.rootNode.descendantsOfType('do_block')).toHaveLength(0);
+    expect(tree.rootNode.descendantsOfType('binary').at(-1)?.text).toBe('out <<""');
   } finally {
     tree.delete();
     parser.delete();

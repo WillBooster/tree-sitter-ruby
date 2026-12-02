@@ -1076,6 +1076,10 @@
           {
             "type": "_expression",
             "named": true
+          },
+          {
+            "type": "call_with_block",
+            "named": true
           }
         ]
       }
@@ -1339,6 +1343,32 @@
           },
           {
             "type": "scope_resolution",
+            "named": true
+          }
+        ]
+      }
+    }
+  },
+  {
+    "type": "call_with_block",
+    "named": true,
+    "fields": {
+      "block": {
+        "multiple": false,
+        "required": true,
+        "types": [
+          {
+            "type": "do_block",
+            "named": true
+          }
+        ]
+      },
+      "call": {
+        "multiple": false,
+        "required": true,
+        "types": [
+          {
+            "type": "_arg",
             "named": true
           }
         ]

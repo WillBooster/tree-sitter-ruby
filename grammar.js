@@ -128,6 +128,8 @@ module.exports = grammar({
     $._statement_semicolon,
     $._commit_targets,
     $._capture_match_operator,
+    $._before_match_do,
+    $._publish_loop_match,
     // Context signal only. A regexp immediately following one of these operators is part of the match's left operand.
     $._strong_regexp_operand,
     $._hash_capture,
@@ -549,7 +551,7 @@ module.exports = grammar({
       ),
 
     in: ($) => seq('in', $._commit_targets, $._arg),
-    do: ($) => seq(choice('do', $._terminator), optional($._statements), 'end'),
+    do: ($) => seq(choice(seq('do', optional($._publish_loop_match)), $._terminator), optional($._statements), 'end'),
 
     case: ($) =>
       seq(
@@ -1548,11 +1550,13 @@ module.exports = grammar({
           seq(
             field('left', $._arg),
             field('operator', alias($._capture_match_operator, '=~')),
-            field('right', $._arg),
-            $._leave_scope
+            field('right', choice($._arg, $.call_with_block)),
+            choice($._leave_scope, $._before_match_do)
           )
         )
       ),
+
+    call_with_block: ($) => seq(field('call', $._arg), $._before_match_do, field('block', $.do_block)),
 
     _pattern_command_binary: ($) =>
       prec.left(

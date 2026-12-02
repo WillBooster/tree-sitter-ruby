@@ -2361,8 +2361,25 @@
           "type": "CHOICE",
           "members": [
             {
-              "type": "STRING",
-              "value": "do"
+              "type": "SEQ",
+              "members": [
+                {
+                  "type": "STRING",
+                  "value": "do"
+                },
+                {
+                  "type": "CHOICE",
+                  "members": [
+                    {
+                      "type": "SYMBOL",
+                      "name": "_publish_loop_match"
+                    },
+                    {
+                      "type": "BLANK"
+                    }
+                  ]
+                }
+              ]
             },
             {
               "type": "SYMBOL",
@@ -14219,15 +14236,58 @@
                 "type": "FIELD",
                 "name": "right",
                 "content": {
-                  "type": "SYMBOL",
-                  "name": "_arg"
+                  "type": "CHOICE",
+                  "members": [
+                    {
+                      "type": "SYMBOL",
+                      "name": "_arg"
+                    },
+                    {
+                      "type": "SYMBOL",
+                      "name": "call_with_block"
+                    }
+                  ]
                 }
               },
               {
-                "type": "SYMBOL",
-                "name": "_leave_scope"
+                "type": "CHOICE",
+                "members": [
+                  {
+                    "type": "SYMBOL",
+                    "name": "_leave_scope"
+                  },
+                  {
+                    "type": "SYMBOL",
+                    "name": "_before_match_do"
+                  }
+                ]
               }
             ]
+          }
+        }
+      ]
+    },
+    "call_with_block": {
+      "type": "SEQ",
+      "members": [
+        {
+          "type": "FIELD",
+          "name": "call",
+          "content": {
+            "type": "SYMBOL",
+            "name": "_arg"
+          }
+        },
+        {
+          "type": "SYMBOL",
+          "name": "_before_match_do"
+        },
+        {
+          "type": "FIELD",
+          "name": "block",
+          "content": {
+            "type": "SYMBOL",
+            "name": "do_block"
           }
         }
       ]
@@ -17984,6 +18044,14 @@
     {
       "type": "SYMBOL",
       "name": "_capture_match_operator"
+    },
+    {
+      "type": "SYMBOL",
+      "name": "_before_match_do"
+    },
+    {
+      "type": "SYMBOL",
+      "name": "_publish_loop_match"
     },
     {
       "type": "SYMBOL",
