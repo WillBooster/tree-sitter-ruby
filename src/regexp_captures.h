@@ -97,6 +97,21 @@ static uint32_t collect_regexp_captures(LocalScopes *locals, const RegexpPattern
     return names;
 }
 
+static bool regexp_starts_interpolation(TSLexer *lexer, const Literal *literal, RegexpPattern *pattern) {
+    int32_t prefix = lexer->lookahead;
+    if (prefix == '{') return true;
+    if ((prefix != '@' && prefix != '$') || prefix == literal->close_delimiter) return false;
+    array_push(pattern, prefix);
+    advance(lexer);
+    if ((prefix == '@' && lexer->lookahead == '@') || (prefix == '$' && lexer->lookahead == '-')) {
+        if (lexer->lookahead == literal->close_delimiter) return false;
+        prefix = lexer->lookahead;
+        array_push(pattern, prefix);
+        advance(lexer);
+    }
+    return is_short_interpolation_name_start(prefix, lexer->lookahead);
+}
+
 static bool read_static_regexp(TSLexer *lexer, const Literal *literal, RegexpPattern *pattern) {
     unsigned depth = 1;
     while (!at_eof(lexer)) {
@@ -106,7 +121,7 @@ static bool read_static_regexp(TSLexer *lexer, const Literal *literal, RegexpPat
         if (c != literal->close_delimiter && c == literal->open_delimiter) depth++;
         array_push(pattern, c);
         if (c == '#') {
-            if (lexer->lookahead == '{' || lexer->lookahead == '@' || lexer->lookahead == '$') return false;
+            if (regexp_starts_interpolation(lexer, literal, pattern)) return false;
         } else if (c == '\\' && !at_eof(lexer)) {
             array_push(pattern, lexer->lookahead);
             advance(lexer);

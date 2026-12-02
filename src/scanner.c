@@ -1535,8 +1535,17 @@ static bool emit_scope_end(Scanner *scanner, TSLexer *lexer, TokenType token) {
 static bool method_name_ends_here(TSLexer *lexer) {
     if (lexer->lookahead == '=') return false;
     lexer->mark_end(lexer);
-    while (lexer->lookahead == ' ' || lexer->lookahead == '\t') advance(lexer);
-    if (lexer->lookahead != '.') return lexer->lookahead != ':';
+    bool newline = false;
+    for (;;) {
+        if (!skip_operand_gap(lexer)) return true;
+        if (lexer->lookahead == '#') {
+            while (lexer->lookahead != '\n' && !at_eof(lexer)) advance(lexer);
+        }
+        if (lexer->lookahead != '\n') break;
+        newline = true;
+        advance(lexer);
+    }
+    if (lexer->lookahead != '.') return lexer->lookahead != ':' || newline;
     advance(lexer);
     return lexer->lookahead == '.';
 }
@@ -1579,10 +1588,14 @@ static bool scan_scope_marker(Scanner *scanner, TSLexer *lexer, const bool *vali
         lexer->result_symbol = METHOD_SCOPE;
         return true;
     }
-    if (valid_symbols[CLASS_BODY_SCOPE] && (lexer->lookahead == '\n' || lexer->lookahead == ';')) {
-        enter_local_scope(&scanner->locals, false);
-        lexer->result_symbol = CLASS_BODY_SCOPE;
-        return true;
+    if (valid_symbols[CLASS_BODY_SCOPE]) {
+        lexer->mark_end(lexer);
+        while (is_horizontal_whitespace(lexer->lookahead)) advance(lexer);
+        if (lexer->lookahead == '\n' || lexer->lookahead == ';') {
+            enter_local_scope(&scanner->locals, false);
+            lexer->result_symbol = CLASS_BODY_SCOPE;
+            return true;
+        }
     }
     if (valid_symbols[LOCAL_SCOPE] || valid_symbols[BLOCK_SCOPE]) {
         enter_local_scope(&scanner->locals, valid_symbols[BLOCK_SCOPE]);
@@ -1770,6 +1783,12 @@ static inline bool scan(Scanner *scanner, TSLexer *lexer, const bool *valid_symb
             break;
 
         case ':':
+            if (valid_symbols[SIMPLE_ENDLESS_SCOPE_END] && !valid_symbols[STRING_CONTENT] && !valid_symbols[SYMBOL_START]) {
+                lexer->mark_end(lexer);
+                advance(lexer);
+                if (lexer->lookahead == ':') return false;
+                return emit_scope_end(scanner, lexer, SIMPLE_ENDLESS_SCOPE_END);
+            }
             if (valid_symbols[SYMBOL_START]) {
                 Literal literal = {0};
                 literal.type = SYMBOL_START;

@@ -307,11 +307,10 @@ module.exports = grammar({
     _method_header: ($) =>
       prec.right(
         seq(
-          field(
-            'name',
-            choice($._spaced_definition_name, $._gapless_definition_name, $.setter, alias('[]=', $.operator))
+          choice(
+            seq(field('name', choice($._spaced_definition_name, $.setter, alias('[]=', $.operator))), $._method_scope),
+            seq(field('name', $._gapless_definition_name), $._local_scope)
           ),
-          $._method_scope,
           choice(
             seq(field('parameters', alias($.parameters, $.method_parameters)), optional($._terminator)),
             seq(field('parameters', alias($.bare_parameters, $.method_parameters)), $._terminator),

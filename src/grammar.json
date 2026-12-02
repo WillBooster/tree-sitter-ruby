@@ -295,38 +295,61 @@
         "type": "SEQ",
         "members": [
           {
-            "type": "FIELD",
-            "name": "name",
-            "content": {
-              "type": "CHOICE",
-              "members": [
-                {
-                  "type": "SYMBOL",
-                  "name": "_spaced_definition_name"
-                },
-                {
-                  "type": "SYMBOL",
-                  "name": "_gapless_definition_name"
-                },
-                {
-                  "type": "SYMBOL",
-                  "name": "setter"
-                },
-                {
-                  "type": "ALIAS",
-                  "content": {
-                    "type": "STRING",
-                    "value": "[]="
+            "type": "CHOICE",
+            "members": [
+              {
+                "type": "SEQ",
+                "members": [
+                  {
+                    "type": "FIELD",
+                    "name": "name",
+                    "content": {
+                      "type": "CHOICE",
+                      "members": [
+                        {
+                          "type": "SYMBOL",
+                          "name": "_spaced_definition_name"
+                        },
+                        {
+                          "type": "SYMBOL",
+                          "name": "setter"
+                        },
+                        {
+                          "type": "ALIAS",
+                          "content": {
+                            "type": "STRING",
+                            "value": "[]="
+                          },
+                          "named": true,
+                          "value": "operator"
+                        }
+                      ]
+                    }
                   },
-                  "named": true,
-                  "value": "operator"
-                }
-              ]
-            }
-          },
-          {
-            "type": "SYMBOL",
-            "name": "_method_scope"
+                  {
+                    "type": "SYMBOL",
+                    "name": "_method_scope"
+                  }
+                ]
+              },
+              {
+                "type": "SEQ",
+                "members": [
+                  {
+                    "type": "FIELD",
+                    "name": "name",
+                    "content": {
+                      "type": "SYMBOL",
+                      "name": "_gapless_definition_name"
+                    }
+                  },
+                  {
+                    "type": "SYMBOL",
+                    "name": "_local_scope"
+                  }
+                ]
+              }
+            ]
           },
           {
             "type": "CHOICE",
