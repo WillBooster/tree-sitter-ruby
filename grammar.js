@@ -1376,14 +1376,7 @@ module.exports = grammar({
       ),
 
     _chained_left_assignment_list: ($) =>
-      prec.left(
-        -1,
-        seq(
-          $._chained_lhs,
-          ',',
-          optional(seq(commaSep1(choice($._lhs, $.rest_assignment, $.destructured_left_assignment)), optional(',')))
-        )
-      ),
+      prec.left(-1, choice(seq($._chained_lhs, $._remaining_targets, optional(',')), seq($._chained_lhs, ','))),
 
     _chained_assignment: ($) =>
       prec.right(

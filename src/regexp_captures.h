@@ -167,7 +167,8 @@ static bool scan_capture_match_operator(Scanner *scanner, TSLexer *lexer) {
     advance(lexer);
     if (lexer->lookahead != '~') return false;
     advance(lexer);
-    scanner->locals.scope = intern_local_node(&scanner->locals, MATCH_SCOPE, scanner->locals.scope, capture.right);
+    enum LocalNodeKind kind = scope_has_numbered_parameters(&scanner->locals) ? BLOCK_MATCH_SCOPE : MATCH_SCOPE;
+    scanner->locals.scope = intern_local_node(&scanner->locals, kind, scanner->locals.scope, capture.right);
     scanner->locals.capture = 0;
     lexer->result_symbol = CAPTURE_MATCH_OPERATOR;
     return true;

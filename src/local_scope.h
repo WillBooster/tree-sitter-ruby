@@ -5,7 +5,7 @@
 
 enum LocalNodeKind {
     NAME_PREFIX, BINDING_BRANCH, SCOPE_FRAME, BLOCK_FRAME, RESCUED_SCOPE,
-    SNAPSHOT_BYTE, TARGET_LIST, LOCAL_STATE, TARGET_STATE, OPERATOR_STATE, CAPTURE_LOCATION, CAPTURE_STATE, MATCH_SCOPE
+    SNAPSHOT_BYTE, TARGET_LIST, LOCAL_STATE, TARGET_STATE, OPERATOR_STATE, CAPTURE_LOCATION, CAPTURE_STATE, MATCH_SCOPE, BLOCK_MATCH_SCOPE
 };
 
 typedef struct {
@@ -21,8 +21,8 @@ typedef struct {
     uint32_t scope;
     uint32_t targets;
     uint32_t capture;
-    uint32_t blocked_heredoc_position;
-    bool blocks_heredoc;
+    uint32_t binary_operator_position;
+    bool before_binary_operator;
 } LocalScopes;
 
 static inline uint32_t local_node_hash(LocalNode node) {
@@ -82,6 +82,16 @@ static void record_local_binding(LocalScopes *locals, uint32_t name) {
     locals->bindings = bind_local(locals, locals->bindings, name, 0);
 }
 
+static bool is_match_scope(enum LocalNodeKind kind) {
+    return kind == MATCH_SCOPE || kind == BLOCK_MATCH_SCOPE;
+}
+
+static bool scope_has_numbered_parameters(const LocalScopes *locals) {
+    if (!locals->scope) return false;
+    enum LocalNodeKind kind = array_get(&locals->nodes, locals->scope - 1)->kind;
+    return kind == BLOCK_FRAME || kind == BLOCK_MATCH_SCOPE;
+}
+
 static void enter_local_scope(LocalScopes *locals, bool inherit) {
     locals->scope = intern_local_node(locals, inherit ? BLOCK_FRAME : SCOPE_FRAME, locals->scope, locals->bindings);
     if (!inherit) locals->bindings = 0;
@@ -90,7 +100,7 @@ static void enter_local_scope(LocalScopes *locals, bool inherit) {
 static void leave_local_scope(LocalScopes *locals) {
     if (!locals->scope) return;
     LocalNode scope = *array_get(&locals->nodes, locals->scope - 1);
-    if (scope.kind == MATCH_SCOPE) {
+    if (is_match_scope(scope.kind)) {
         for (uint32_t id = scope.right; id;) {
             LocalNode capture = *array_get(&locals->nodes, id - 1);
             record_local_binding(locals, capture.right);
@@ -107,7 +117,7 @@ static uint32_t snapshot_local_state(LocalScopes *locals) {
     if (locals->scope || locals->bindings) id = intern_local_node(locals, LOCAL_STATE, locals->scope, locals->bindings);
     if (locals->capture) id = intern_local_node(locals, CAPTURE_STATE, id, locals->capture);
     if (locals->targets) id = intern_local_node(locals, TARGET_STATE, id, locals->targets);
-    if (locals->blocks_heredoc) id = intern_local_node(locals, OPERATOR_STATE, id, locals->blocked_heredoc_position);
+    if (locals->before_binary_operator) id = intern_local_node(locals, OPERATOR_STATE, id, locals->binary_operator_position);
     return id;
 }
 
@@ -116,7 +126,7 @@ static void restore_local_state(LocalScopes *locals, uint32_t id) {
     locals->bindings = 0;
     locals->targets = 0;
     locals->capture = 0;
-    locals->blocks_heredoc = false;
+    locals->before_binary_operator = false;
     while (id) {
         LocalNode node = *array_get(&locals->nodes, id - 1);
         if (node.kind == LOCAL_STATE) {
@@ -129,8 +139,8 @@ static void restore_local_state(LocalScopes *locals, uint32_t id) {
         } else if (node.kind == TARGET_STATE) {
             locals->targets = node.right;
         } else {
-            locals->blocks_heredoc = true;
-            locals->blocked_heredoc_position = node.right;
+            locals->before_binary_operator = true;
+            locals->binary_operator_position = node.right;
         }
         id = node.left;
     }

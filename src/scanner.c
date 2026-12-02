@@ -256,7 +256,7 @@ static inline unsigned encode_scanner(Scanner *scanner, char *buffer, unsigned c
 }
 
 static inline unsigned serialize(Scanner *scanner, char *buffer) {
-    if (!scanner->locals.scope && !scanner->locals.bindings && !scanner->locals.targets && !scanner->locals.capture && !scanner->locals.blocks_heredoc) {
+    if (!scanner->locals.scope && !scanner->locals.bindings && !scanner->locals.targets && !scanner->locals.capture && !scanner->locals.before_binary_operator) {
         return encode_scanner(scanner, buffer, TREE_SITTER_SERIALIZATION_BUFFER_SIZE);
     }
     char state[TREE_SITTER_SERIALIZATION_BUFFER_SIZE + sizeof(uint32_t)];
@@ -983,6 +983,13 @@ static bool skip_operand_gap(TSLexer *lexer) {
 
 #include "regexp_captures.h"
 
+static bool known_binary_operator(const Scanner *scanner, TSLexer *lexer) {
+    if (!scanner->locals.before_binary_operator) return false;
+    TSLexerPosition position;
+    lexer->get_position(lexer, &position);
+    return position.bytes == scanner->locals.binary_operator_position;
+}
+
 static inline bool scan_literal_start_or_assignment(Scanner *scanner, TSLexer *lexer, Literal *literal, const bool *valid_symbols) {
     const bool binary_operator_valid =
         valid_symbols[FORWARD_SLASH] && !expects_literal_operand(valid_symbols);
@@ -1036,6 +1043,7 @@ static inline bool scan_literal_start_or_assignment(Scanner *scanner, TSLexer *l
             return true;
 
         case '%': {
+            bool modulo = known_binary_operator(scanner, lexer);
             if (!valid_symbols[STRING_START] && valid_symbols[CHAINED_STRING_START]) return false;
             advance(lexer);
             if (valid_symbols[MODULO_ASSIGNMENT] && lexer->lookahead == '=') {
@@ -1043,6 +1051,7 @@ static inline bool scan_literal_start_or_assignment(Scanner *scanner, TSLexer *l
                 literal->type = MODULO_ASSIGNMENT;
                 return true;
             }
+            if (modulo) return false;
 
             static const struct {
                 int32_t prefix;
@@ -1573,7 +1582,7 @@ static bool method_name_ends_here(TSLexer *lexer) {
 }
 
 static bool in_capture_match(const Scanner *scanner) {
-    return scanner->locals.scope && array_get(&scanner->locals.nodes, scanner->locals.scope - 1)->kind == MATCH_SCOPE;
+    return scanner->locals.scope && is_match_scope(array_get(&scanner->locals.nodes, scanner->locals.scope - 1)->kind);
 }
 
 static bool newline_ends_match(TSLexer *lexer) {
@@ -1651,7 +1660,8 @@ static bool scan_ampersand_tail(Scanner *scanner, TSLexer *lexer, const bool *va
 
 static inline bool scan(Scanner *scanner, TSLexer *lexer, const bool *valid_symbols) {
     if (valid_symbols[LEAVE_SCOPE] && in_capture_match(scanner) && (lexer->lookahead == '\n' || lexer->lookahead == '\r')) {
-        return newline_ends_match(lexer) && emit_scope_end(scanner, lexer, LEAVE_SCOPE);
+        return (has_pending_heredoc_body(scanner, valid_symbols) || newline_ends_match(lexer)) &&
+            emit_scope_end(scanner, lexer, LEAVE_SCOPE);
     }
     if (scan_scope_marker(scanner, lexer, valid_symbols)) return true;
     bool raw_data = valid_symbols[UNINTERPRETED] && !valid_symbols[STRING_START];
@@ -1699,7 +1709,10 @@ static inline bool scan(Scanner *scanner, TSLexer *lexer, const bool *valid_symb
             c == '?' || c == ':' || c == '&' || c == '|' || c == '=' || c == '!' || c == '.' ||
             is_symbol_word_start(c)) {
             lexer->mark_end(lexer);
-            if (c == '&' || c == '|' || c == '.') {
+            if (c == ':') {
+                advance(lexer);
+                if (lexer->lookahead == ':') return false;
+            } else if (c == '&' || c == '|' || c == '.') {
                 advance(lexer);
                 if (lexer->lookahead != c) {
                     if (c != '&') return false;
@@ -1894,9 +1907,7 @@ static inline bool scan(Scanner *scanner, TSLexer *lexer, const bool *valid_symb
             if (after_operand && (!valid_symbols[SPLAT_STAR] || !scanner->has_leading_whitespace)) {
                 return false;
             }
-            TSLexerPosition opener;
-            lexer->get_position(lexer, &opener);
-            if (scanner->locals.blocks_heredoc && scanner->locals.blocked_heredoc_position == opener.bytes) return false;
+            if (known_binary_operator(scanner, lexer)) return false;
             advance(lexer);
             if (lexer->lookahead != '<') {
                 return false;
@@ -2009,9 +2020,9 @@ static bool scan_local_identifier(Scanner *scanner, TSLexer *lexer, const bool *
     TSLexerPosition position;
     lexer->get_position(lexer, &position);
     if (scan_assignment_target(scanner, lexer, valid_symbols, name)) return true;
-    if (lexer->lookahead == '<' && (local_is_bound(&scanner->locals, name) || numbered_parameter)) {
-        scanner->locals.blocks_heredoc = true;
-        scanner->locals.blocked_heredoc_position = position.bytes;
+    if ((lexer->lookahead == '<' || lexer->lookahead == '%') && (local_is_bound(&scanner->locals, name) || numbered_parameter)) {
+        scanner->locals.before_binary_operator = true;
+        scanner->locals.binary_operator_position = position.bytes;
         lexer->result_symbol = WORD_IDENTIFIER;
         return true;
     }
@@ -2145,8 +2156,8 @@ static bool scan_word_token(Scanner *scanner, TSLexer *lexer, const bool *valid_
         lexer->mark_end(lexer);
         TSLexerPosition position;
         lexer->get_position(lexer, &position);
-        scanner->locals.blocks_heredoc = true;
-        scanner->locals.blocked_heredoc_position = position.bytes;
+        scanner->locals.before_binary_operator = true;
+        scanner->locals.binary_operator_position = position.bytes;
         lexer->result_symbol = DEFINED;
         return true;
     }
@@ -2171,7 +2182,7 @@ static bool scan_word_token(Scanner *scanner, TSLexer *lexer, const bool *valid_
     }
     if (track && !ruby_local_keyword(word.keyword, word.length) && lexer->lookahead != '?' && lexer->lookahead != '!') {
         bool numbered_parameter = word.length == 2 && word.keyword[0] == '_' && word.keyword[1] >= '1' && word.keyword[1] <= '9' &&
-            scanner->locals.scope && array_get(&scanner->locals.nodes, scanner->locals.scope - 1)->kind == BLOCK_FRAME;
+            scope_has_numbered_parameters(&scanner->locals);
         return scan_local_identifier(scanner, lexer, valid_symbols, word.name, numbered_parameter);
     }
     if (!valid_symbols[NOT_PARENTHESIZED] || strcmp(word.keyword, "not")) return false;
@@ -2538,10 +2549,10 @@ void *tree_sitter_ruby_external_scanner_create() {
 
 bool tree_sitter_ruby_external_scanner_scan(void *payload, TSLexer *lexer, const bool *valid_symbols) {
     Scanner *scanner = (Scanner *)payload;
-    if (scanner->locals.blocks_heredoc) {
+    if (scanner->locals.before_binary_operator) {
         TSLexerPosition position;
         lexer->get_position(lexer, &position);
-        if (position.bytes > scanner->locals.blocked_heredoc_position) scanner->locals.blocks_heredoc = false;
+        if (position.bytes > scanner->locals.binary_operator_position) scanner->locals.before_binary_operator = false;
     }
     bool scanned = scan(scanner, lexer, valid_symbols);
     if (scanned && lexer->result_symbol == LINE_BREAK) {
