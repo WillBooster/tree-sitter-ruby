@@ -1683,6 +1683,10 @@ static inline bool scan(Scanner *scanner, TSLexer *lexer, const bool *valid_symb
     if (lexer->result_symbol != NONE) {
         return true;
     }
+    TokenType endless_end = endless_scope_end_token(valid_symbols);
+    if (scanner->has_leading_whitespace && endless_end != NONE && ends_method_body(lexer, endless_end)) {
+        return emit_scope_end(scanner, lexer, endless_end);
+    }
 
     if (valid_symbols[LEAVE_SCOPE] && in_capture_match(scanner)) {
         int32_t c = lexer->lookahead;
