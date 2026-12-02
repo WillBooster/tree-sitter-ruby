@@ -2403,7 +2403,7 @@ end
 call with array and block
 ======================================
 
-fun [0] { |x| x }
+fun([0]) { |x| x }
 
 fun [0] do
   puts 1
@@ -2433,6 +2433,17 @@ end
           (identifier)
           (argument_list
             (integer)))))))
+
+======================================
+brace block after an unparenthesized array argument
+:error
+======================================
+
+fun [0] { |x| x }
+
+---
+
+(ERROR)
 
 ========================================================================
 call with normal and keyword argument with value that looks like a block
@@ -3288,3 +3299,36 @@ or::D
   (binary
     (identifier)
     (scope_resolution (constant))))
+
+===
+spaced scope operator after a command block
+===
+
+x = build 1 do end ::Rows
+consume(build 1 do end::Rows ::Nested)
+
+---
+
+(program
+  (assignment
+    left: (identifier)
+    right: (scope_resolution
+      scope: (call
+        method: (identifier)
+        arguments: (argument_list
+          (integer))
+        block: (do_block))
+      name: (constant)))
+  (call
+    method: (identifier)
+    arguments: (argument_list
+      (call
+        receiver: (call
+          method: (identifier)
+          arguments: (argument_list
+            (integer))
+          block: (do_block))
+        method: (constant)
+        arguments: (argument_list
+          (scope_resolution
+            name: (constant)))))))

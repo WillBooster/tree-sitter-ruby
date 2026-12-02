@@ -444,6 +444,14 @@
         "named": true
       },
       {
+        "type": "encoding",
+        "named": true
+      },
+      {
+        "type": "file",
+        "named": true
+      },
+      {
         "type": "for",
         "named": true
       },
@@ -461,6 +469,10 @@
       },
       {
         "type": "lambda",
+        "named": true
+      },
+      {
+        "type": "line",
         "named": true
       },
       {
@@ -714,6 +726,10 @@
           "named": true
         },
         {
+          "type": "parenthesized_statements",
+          "named": true
+        },
+        {
           "type": "splat_argument",
           "named": true
         }
@@ -955,10 +971,6 @@
         "types": [
           {
             "type": "_expression",
-            "named": true
-          },
-          {
-            "type": "_simple_numeric",
             "named": true
           }
         ]
@@ -2219,7 +2231,167 @@
       "required": true,
       "types": [
         {
-          "type": "_arg",
+          "type": "_lhs",
+          "named": true
+        },
+        {
+          "type": "_simple_numeric",
+          "named": true
+        },
+        {
+          "type": "array",
+          "named": true
+        },
+        {
+          "type": "assignment",
+          "named": true
+        },
+        {
+          "type": "begin",
+          "named": true
+        },
+        {
+          "type": "binary",
+          "named": true
+        },
+        {
+          "type": "case",
+          "named": true
+        },
+        {
+          "type": "case_match",
+          "named": true
+        },
+        {
+          "type": "chained_string",
+          "named": true
+        },
+        {
+          "type": "character",
+          "named": true
+        },
+        {
+          "type": "class",
+          "named": true
+        },
+        {
+          "type": "conditional",
+          "named": true
+        },
+        {
+          "type": "delimited_symbol",
+          "named": true
+        },
+        {
+          "type": "encoding",
+          "named": true
+        },
+        {
+          "type": "file",
+          "named": true
+        },
+        {
+          "type": "for",
+          "named": true
+        },
+        {
+          "type": "hash",
+          "named": true
+        },
+        {
+          "type": "heredoc_beginning",
+          "named": true
+        },
+        {
+          "type": "if",
+          "named": true
+        },
+        {
+          "type": "lambda",
+          "named": true
+        },
+        {
+          "type": "line",
+          "named": true
+        },
+        {
+          "type": "method",
+          "named": true
+        },
+        {
+          "type": "module",
+          "named": true
+        },
+        {
+          "type": "operator_assignment",
+          "named": true
+        },
+        {
+          "type": "parenthesized_statements",
+          "named": true
+        },
+        {
+          "type": "range",
+          "named": true
+        },
+        {
+          "type": "regex",
+          "named": true
+        },
+        {
+          "type": "simple_symbol",
+          "named": true
+        },
+        {
+          "type": "singleton_class",
+          "named": true
+        },
+        {
+          "type": "singleton_method",
+          "named": true
+        },
+        {
+          "type": "string",
+          "named": true
+        },
+        {
+          "type": "string_array",
+          "named": true
+        },
+        {
+          "type": "subshell",
+          "named": true
+        },
+        {
+          "type": "super",
+          "named": true
+        },
+        {
+          "type": "symbol_array",
+          "named": true
+        },
+        {
+          "type": "test_pattern",
+          "named": true
+        },
+        {
+          "type": "unary",
+          "named": true
+        },
+        {
+          "type": "unless",
+          "named": true
+        },
+        {
+          "type": "until",
+          "named": true
+        },
+        {
+          "type": "while",
+          "named": true
+        },
+        {
+          "type": "yield",
           "named": true
         }
       ]
@@ -3502,10 +3674,6 @@
             "named": true
           },
           {
-            "type": "call",
-            "named": true
-          },
-          {
             "type": "element_reference",
             "named": true
           },
@@ -3531,10 +3699,6 @@
           },
           {
             "type": "while_modifier",
-            "named": true
-          },
-          {
-            "type": "yield",
             "named": true
           }
         ]
@@ -3573,7 +3737,15 @@
             "named": true
           },
           {
+            "type": "_lhs",
+            "named": true
+          },
+          {
             "type": "_simple_numeric",
+            "named": true
+          },
+          {
+            "type": "array",
             "named": true
           },
           {
@@ -3581,7 +3753,111 @@
             "named": true
           },
           {
+            "type": "case",
+            "named": true
+          },
+          {
+            "type": "case_match",
+            "named": true
+          },
+          {
+            "type": "chained_string",
+            "named": true
+          },
+          {
+            "type": "character",
+            "named": true
+          },
+          {
+            "type": "class",
+            "named": true
+          },
+          {
+            "type": "delimited_symbol",
+            "named": true
+          },
+          {
+            "type": "encoding",
+            "named": true
+          },
+          {
+            "type": "file",
+            "named": true
+          },
+          {
+            "type": "for",
+            "named": true
+          },
+          {
+            "type": "hash",
+            "named": true
+          },
+          {
+            "type": "heredoc_beginning",
+            "named": true
+          },
+          {
+            "type": "if",
+            "named": true
+          },
+          {
+            "type": "lambda",
+            "named": true
+          },
+          {
+            "type": "line",
+            "named": true
+          },
+          {
+            "type": "module",
+            "named": true
+          },
+          {
             "type": "parenthesized_statements",
+            "named": true
+          },
+          {
+            "type": "regex",
+            "named": true
+          },
+          {
+            "type": "simple_symbol",
+            "named": true
+          },
+          {
+            "type": "singleton_class",
+            "named": true
+          },
+          {
+            "type": "string",
+            "named": true
+          },
+          {
+            "type": "string_array",
+            "named": true
+          },
+          {
+            "type": "subshell",
+            "named": true
+          },
+          {
+            "type": "super",
+            "named": true
+          },
+          {
+            "type": "symbol_array",
+            "named": true
+          },
+          {
+            "type": "unless",
+            "named": true
+          },
+          {
+            "type": "until",
+            "named": true
+          },
+          {
+            "type": "while",
             "named": true
           }
         ]
@@ -3873,7 +4149,18 @@
   {
     "type": "yield",
     "named": true,
-    "fields": {},
+    "fields": {
+      "arguments": {
+        "multiple": false,
+        "required": false,
+        "types": [
+          {
+            "type": "argument_list",
+            "named": true
+          }
+        ]
+      }
+    },
     "children": {
       "multiple": false,
       "required": false,
