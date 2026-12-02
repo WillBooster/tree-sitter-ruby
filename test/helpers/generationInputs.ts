@@ -9,6 +9,7 @@ export function currentWasmPath(root: string): string {
     'grammar.js',
     'src/parser.c',
     'src/scanner.c',
+    'src/local_scope.h',
     'src/tree_sitter/parser.h',
     'src/unicode_character_classes.h',
     'src/unicodeCharacterClasses.json',

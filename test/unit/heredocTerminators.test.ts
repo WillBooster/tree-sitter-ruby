@@ -103,6 +103,47 @@ test.each(['<<""', "<<''", '<<``'])('ends %s at the first empty line', (opening)
   }
 });
 
+test.each<[string, string[], string[]]>([
+  ['out ||= []; out <<""', ['out <<""'], []],
+  ['(a, (b, c)) = values; a <<""; b <<""; c <<""', ['a <<""', 'b <<""', 'c <<""'], []],
+  ['for a, b in values; end; a <<""; b <<""', ['a <<""', 'b <<""'], []],
+  ['value => {out:}; out <<""', ['out <<""'], []],
+  ['puts a, b = 1; a <<""\nbody\n\n', [], ['<<""']],
+  ['each { |out| out <<"" }; out <<""\nbody\n\n', ['out <<""'], ['<<""']],
+  ['out = 1; def f; out <<""\nbody\n\nend; out <<""', ['out <<""'], ['<<""']],
+  ['def f(out) = out <<""; out <<""\nbody\n\n', ['out <<""'], ['<<""']],
+  ['[a, b]; obj.x = 1; a <<""\nbody\n\n', [], ['<<""']],
+  ['out = []; class C < (out <<""); end', ['out <<""'], []],
+  ['def f(out) = 1 rescue 2 rescue out <<""\nbody\n\n', [], ['<<""']],
+  ['foo!<<""; foo! <<""\nbody\n\n', ['foo!<<""'], ['<<""']],
+  ['Foo<<""; Foo <<""\nbody\n\n', ['Foo<<""'], ['<<""']],
+])('resolves heredoc and shift operands in %s', (source, shifts, heredocs) => {
+  const parser = new Parser().setLanguage(language);
+  const tree = parser.parse(source)!;
+  try {
+    expect(tree.rootNode.hasError).toBe(false);
+    expect(tree.rootNode.descendantsOfType('binary').map(({ text }) => text)).toEqual(shifts);
+    expect(tree.rootNode.descendantsOfType('heredoc_beginning').map(({ text }) => text)).toEqual(heredocs);
+  } finally {
+    tree.delete();
+    parser.delete();
+  }
+});
+
+test('requires a separator between defined? and a heredoc operand', () => {
+  const parser = new Parser().setLanguage(language);
+  for (const gap of ['', ' ']) {
+    const tree = parser.parse(`defined?${gap}<<""\nbody\n\n`)!;
+    try {
+      expect(tree.rootNode.hasError).toBe(gap === '');
+      expect(tree.rootNode.descendantsOfType('heredoc_beginning')).toHaveLength(gap.length);
+    } finally {
+      tree.delete();
+    }
+  }
+  parser.delete();
+});
+
 test.each([
   '#{name}',
   '#@name',

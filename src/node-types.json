@@ -1588,6 +1588,10 @@
           "named": true
         },
         {
+          "type": "identifier",
+          "named": true
+        },
+        {
           "type": "rest_assignment",
           "named": true
         }
@@ -1877,6 +1881,10 @@
         {
           "type": "_lhs",
           "named": true
+        },
+        {
+          "type": "identifier",
+          "named": true
         }
       ]
     }
@@ -1966,6 +1974,10 @@
         "types": [
           {
             "type": "_lhs",
+            "named": true
+          },
+          {
+            "type": "identifier",
             "named": true
           },
           {
@@ -2446,6 +2458,10 @@
         },
         {
           "type": "destructured_left_assignment",
+          "named": true
+        },
+        {
+          "type": "identifier",
           "named": true
         },
         {
@@ -3117,6 +3133,10 @@
       "types": [
         {
           "type": "_lhs",
+          "named": true
+        },
+        {
+          "type": "identifier",
           "named": true
         }
       ]
