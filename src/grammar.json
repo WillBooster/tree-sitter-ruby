@@ -17247,7 +17247,12 @@
       "type": "PREC",
       "value": -1,
       "content": {
-        "type": "STRING",
+        "type": "ALIAS",
+        "content": {
+          "type": "SYMBOL",
+          "name": "_statement_semicolon"
+        },
+        "named": false,
         "value": ";"
       }
     },
@@ -17263,7 +17268,12 @@
           }
         },
         {
-          "type": "STRING",
+          "type": "ALIAS",
+          "content": {
+            "type": "SYMBOL",
+            "name": "_statement_semicolon"
+          },
+          "named": false,
           "value": ";"
         }
       ]
@@ -17280,7 +17290,12 @@
           }
         },
         {
-          "type": "STRING",
+          "type": "ALIAS",
+          "content": {
+            "type": "SYMBOL",
+            "name": "_statement_semicolon"
+          },
+          "named": false,
           "value": ";"
         }
       ]
@@ -17950,6 +17965,10 @@
     {
       "type": "SYMBOL",
       "name": "_next_target"
+    },
+    {
+      "type": "SYMBOL",
+      "name": "_statement_semicolon"
     },
     {
       "type": "SYMBOL",

@@ -76,6 +76,7 @@ typedef enum {
     BINDING_IDENTIFIER,
     FIRST_TARGET,
     NEXT_TARGET,
+    STATEMENT_SEMICOLON,
     COMMIT_TARGETS,
     CAPTURE_MATCH_OPERATOR,
     STRONG_REGEXP_OPERAND,
@@ -1585,7 +1586,7 @@ static bool in_capture_match(const Scanner *scanner) {
     return scanner->locals.scope && is_match_scope(array_get(&scanner->locals.nodes, scanner->locals.scope - 1)->kind);
 }
 
-static bool newline_ends_match(TSLexer *lexer) {
+static bool newline_ends_expression(TSLexer *lexer) {
     if (lexer->lookahead != '\n' && lexer->lookahead != '\r') return false;
     lexer->mark_end(lexer);
     do {
@@ -1599,9 +1600,10 @@ static bool newline_ends_match(TSLexer *lexer) {
     return first == '.' ? lexer->lookahead == '.' : lexer->lookahead != '.';
 }
 
-static bool ends_method_body(TSLexer *lexer, TokenType token) {
+static bool ends_method_body(Scanner *scanner, TSLexer *lexer, const bool *valid_symbols, TokenType token) {
     switch (lexer->lookahead) {
-        case '\n': case '\r': case ';': case ')': case ']': case '}': return true;
+        case '\n': case '\r': return !has_pending_heredoc_body(scanner, valid_symbols) && newline_ends_expression(lexer);
+        case ';': case ')': case ']': case '}': return true;
         case ',': return token == SIMPLE_ENDLESS_SCOPE_END;
         default: return at_eof(lexer);
     }
@@ -1642,7 +1644,7 @@ static bool scan_scope_marker(Scanner *scanner, TSLexer *lexer, const bool *vali
     }
     if (valid_symbols[LEAVE_SCOPE] && !in_capture_match(scanner)) return emit_scope_end(scanner, lexer, LEAVE_SCOPE);
     TokenType end = endless_scope_end_token(valid_symbols);
-    if (end != NONE && ends_method_body(lexer, end)) return emit_scope_end(scanner, lexer, end);
+    if (end != NONE && ends_method_body(scanner, lexer, valid_symbols, end)) return emit_scope_end(scanner, lexer, end);
     return false;
 }
 
@@ -1659,9 +1661,9 @@ static bool scan_ampersand_tail(Scanner *scanner, TSLexer *lexer, const bool *va
 }
 
 static inline bool scan(Scanner *scanner, TSLexer *lexer, const bool *valid_symbols) {
-    if (valid_symbols[LEAVE_SCOPE] && in_capture_match(scanner) && (lexer->lookahead == '\n' || lexer->lookahead == '\r')) {
-        return (has_pending_heredoc_body(scanner, valid_symbols) || newline_ends_match(lexer)) &&
-            emit_scope_end(scanner, lexer, LEAVE_SCOPE);
+    if ((lexer->lookahead == '\n' || lexer->lookahead == '\r') && !has_pending_heredoc_body(scanner, valid_symbols)) {
+        TokenType end = valid_symbols[LEAVE_SCOPE] && in_capture_match(scanner) ? LEAVE_SCOPE : endless_scope_end_token(valid_symbols);
+        if (end != NONE && !valid_symbols[STRING_CONTENT]) return newline_ends_expression(lexer) && emit_scope_end(scanner, lexer, end);
     }
     if (scan_scope_marker(scanner, lexer, valid_symbols)) return true;
     bool raw_data = valid_symbols[UNINTERPRETED] && !valid_symbols[STRING_START];
@@ -1699,7 +1701,7 @@ static inline bool scan(Scanner *scanner, TSLexer *lexer, const bool *valid_symb
         return true;
     }
     TokenType endless_end = endless_scope_end_token(valid_symbols);
-    if (scanner->has_leading_whitespace && endless_end != NONE && ends_method_body(lexer, endless_end)) {
+    if (scanner->has_leading_whitespace && endless_end != NONE && ends_method_body(scanner, lexer, valid_symbols, endless_end)) {
         return emit_scope_end(scanner, lexer, endless_end);
     }
 
@@ -1732,6 +1734,13 @@ static inline bool scan(Scanner *scanner, TSLexer *lexer, const bool *valid_symb
         return true;
     }
     switch (lexer->lookahead) {
+        case ';':
+            if (!valid_symbols[STATEMENT_SEMICOLON] || raw_data) return false;
+            advance(lexer);
+            scanner->locals.targets = 0;
+            lexer->result_symbol = STATEMENT_SEMICOLON;
+            return true;
+
         case '#':
             if (!raw_data && valid_symbols[LINE_COMMENT] && scan_line_comment(lexer)) {
                 lexer->mark_end(lexer);
@@ -1750,6 +1759,7 @@ static inline bool scan(Scanner *scanner, TSLexer *lexer, const bool *valid_symb
             return false;
 
         case '=':
+            if (valid_symbols[CAPTURE_MATCH_OPERATOR] && scan_capture_match_operator(scanner, lexer)) return true;
             if (valid_symbols[SIMPLE_ENDLESS_SCOPE_END] && !valid_symbols[STRING_CONTENT]) {
                 lexer->mark_end(lexer);
                 advance(lexer);
@@ -1758,7 +1768,6 @@ static inline bool scan(Scanner *scanner, TSLexer *lexer, const bool *valid_symb
                 }
                 return false;
             }
-            if (valid_symbols[CAPTURE_MATCH_OPERATOR] && scan_capture_match_operator(scanner, lexer)) return true;
             // A regex token cannot require whitespace or EOF after `=end`, so it would end an unterminated comment at
             // the `=end` prefix of a line such as `=endx`.
             if (!raw_data && valid_symbols[BLOCK_COMMENT] && lexer->get_column(lexer) == 0 && scan_embdoc(lexer)) {
@@ -2142,6 +2151,13 @@ static bool scan_word_token(Scanner *scanner, TSLexer *lexer, const bool *valid_
     TokenType suffix = is_upper(lexer->lookahead) ? CONSTANT_SUFFIX : IDENTIFIER_SUFFIX;
     bool track = suffix == IDENTIFIER_SUFFIX && accepts_local_identifier(valid_symbols);
     ScannedWord word = scan_word_spelling(scanner, lexer, track, valid_symbols[END_OF_SOURCE]);
+    if (track && valid_symbols[PARAMETER_IDENTIFIER] && lexer->lookahead == ':' && ruby_local_keyword(word.keyword, word.length)) {
+        lexer->mark_end(lexer);
+        advance(lexer);
+        if (lexer->lookahead == ':') return false;
+        lexer->result_symbol = PARAMETER_IDENTIFIER;
+        return true;
+    }
     if (!valid_symbols[STRING_CONTENT] && ends_keyword(lexer->lookahead) && scan_scope_keyword(scanner, lexer, valid_symbols, word.keyword)) return true;
     if (word.end_marker && !strcmp(word.keyword, "__END__") &&
         (lexer->lookahead == '\n' || lexer->lookahead == '\r' || at_eof(lexer))) {

@@ -125,6 +125,7 @@ module.exports = grammar({
     $._binding_identifier,
     $._first_target,
     $._next_target,
+    $._statement_semicolon,
     $._commit_targets,
     $._capture_match_operator,
     // Context signal only. A regexp immediately following one of these operators is part of the match's left operand.
@@ -1893,14 +1894,14 @@ module.exports = grammar({
         ')'
       ),
 
-    empty_statement: () => prec(-1, ';'),
+    empty_statement: ($) => prec(-1, alias($._statement_semicolon, ';')),
 
     // The scanner emits comments after this line break into the body even when only comments precede `end`. It follows
     // only a method name: after an expression, its validity would split the states of every expression from those of
     // other contexts.
-    _body_separator: ($) => choice(prec.dynamic(1, $._body_line_break), ';'),
+    _body_separator: ($) => choice(prec.dynamic(1, $._body_line_break), alias($._statement_semicolon, ';')),
 
-    _terminator: ($) => choice(prec.dynamic(1, $._line_break), ';'),
+    _terminator: ($) => choice(prec.dynamic(1, $._line_break), alias($._statement_semicolon, ';')),
   },
 });
 
