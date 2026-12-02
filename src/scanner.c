@@ -2030,6 +2030,15 @@ static bool scan_local_identifier(Scanner *scanner, TSLexer *lexer, const bool *
         return true;
     }
     if (!skip_operand_gap(lexer)) return false;
+    if (valid_symbols[NEXT_TARGET] && (lexer->lookahead == '\n' || lexer->lookahead == '#')) {
+        do {
+            if (lexer->lookahead == '#') scan_line_comment(lexer);
+            if (lexer->lookahead != '\n') return false;
+            advance(lexer);
+            if (!skip_operand_gap(lexer)) return false;
+        } while (lexer->lookahead == '\n' || lexer->lookahead == '#');
+        if (lexer->lookahead != '=' && lexer->lookahead != ')') return false;
+    }
     TSLexerPosition position;
     lexer->get_position(lexer, &position);
     if (scan_assignment_target(scanner, lexer, valid_symbols, name)) return true;
