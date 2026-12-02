@@ -426,6 +426,11 @@ static inline bool is_upper(int32_t c);
 static bool scan_after_whitespace(Scanner *scanner, TSLexer *lexer, const bool *valid_symbols, bool crossed_newline, bool crossed_line, bool escaped_space);
 static bool scan_continuation_comment(Scanner *scanner, TSLexer *lexer);
 static bool scan_endless_equals(Scanner *scanner, TSLexer *lexer, const bool *valid_symbols);
+static bool scan_chained_scope_gap(TSLexer *lexer);
+static bool scan_argument_line_end(TSLexer *lexer, const bool *valid_symbols);
+static bool argument_follows_newline(TSLexer *lexer);
+static bool skip_blank_argument_lines(TSLexer *lexer);
+static bool scan_clause_keyword(TSLexer *lexer);
 static bool scan_splat(Scanner *scanner, TSLexer *lexer, const bool *valid_symbols);
 static bool next_word_is_do(TSLexer *lexer);
 static bool scan_word_token(TSLexer *lexer, const bool *valid_symbols, bool rescue_may_end_line);
@@ -437,37 +442,6 @@ static bool scan_leading_logical_operator(TSLexer *lexer);
 static bool scan_line_break(TSLexer *lexer);
 static bool scan_host_line_escape(Scanner *scanner, TSLexer *lexer, bool heredoc_body_start_is_valid, bool *escaped_space);
 static bool scan_end_marker_line_end(TSLexer *lexer);
-
-static bool argument_follows_newline(TSLexer *lexer) {
-    advance(lexer);
-    lexer->mark_end(lexer);
-    for (;;) {
-        while (is_space(lexer->lookahead) && !at_eof(lexer)) advance(lexer);
-        if (lexer->lookahead == '#') {
-            scan_line_comment(lexer);
-        } else if (lexer->lookahead == '=' && lexer->get_column(lexer) == 0) {
-            if (!scan_embdoc(lexer)) return true;
-        } else if (lexer->lookahead == '\\') {
-            advance(lexer);
-            if (lexer->lookahead == '\r') advance(lexer);
-            if (lexer->lookahead != '\n') return true;
-        } else {
-            break;
-        }
-    }
-    if (at_eof(lexer) || lexer->lookahead == ')' || lexer->lookahead == ']' || lexer->lookahead == '}' ||
-        lexer->lookahead == ',' || lexer->lookahead == ';') return false;
-    char word[7] = {0};
-    for (unsigned i = 0; is_symbol_word_character(lexer->lookahead); i++) {
-        if (i == sizeof(word) - 1 || lexer->lookahead > 127) return true;
-        word[i] = (char)lexer->lookahead;
-        advance(lexer);
-    }
-    if (!ends_keyword(lexer->lookahead)) return true;
-    return strcmp(word, "end") && strcmp(word, "else") && strcmp(word, "elsif") && strcmp(word, "ensure") &&
-        strcmp(word, "rescue") && strcmp(word, "when") && strcmp(word, "in") && strcmp(word, "do") &&
-        strcmp(word, "then") && strcmp(word, "and") && strcmp(word, "or");
-}
 
 // code-gauge-allow functionCognitiveComplexity -- One loop skips every whitespace form so that each case shares the line-break and heredoc state it tracks.
 // code-gauge-allow functionNcss -- One loop skips every whitespace form so that each case shares the line-break and heredoc state it tracks.
@@ -505,15 +479,7 @@ static inline bool scan_whitespace(Scanner *scanner, TSLexer *lexer, const bool 
                 if (heredoc_body_start_is_valid) {
                     return start_heredoc_body(scanner, lexer);
                 } else if (valid_symbols[CONTINUED_ARGUMENT_LINE] && !valid_symbols[STRING_CONTENT]) {
-                    TSLexerCheckpoint newline;
-                    lexer->get_checkpoint(lexer, &newline);
-                    if (argument_follows_newline(lexer)) {
-                        lexer->result_symbol = CONTINUED_ARGUMENT_LINE;
-                    } else {
-                        lexer->mark_end_at(lexer, &newline);
-                        lexer->result_symbol = ANONYMOUS_ARGUMENT_END;
-                    }
-                    return valid_symbols[lexer->result_symbol];
+                    return scan_argument_line_end(lexer, valid_symbols);
                 } else if (!valid_symbols[NO_LINE_BREAK] && line_break_valid && !crossed_newline) {
                     lexer->mark_end(lexer);
                     // Keep the saved LINE_BREAK endpoint, but exclude this newline from a following external token.
@@ -536,21 +502,64 @@ static inline bool scan_whitespace(Scanner *scanner, TSLexer *lexer, const bool 
     }
 }
 
+static bool scan_argument_line_end(TSLexer *lexer, const bool *valid_symbols) {
+    TSLexerCheckpoint newline;
+    lexer->get_checkpoint(lexer, &newline);
+    if (argument_follows_newline(lexer)) {
+        lexer->result_symbol = CONTINUED_ARGUMENT_LINE;
+    } else {
+        lexer->mark_end_at(lexer, &newline);
+        lexer->result_symbol = ANONYMOUS_ARGUMENT_END;
+    }
+    return valid_symbols[lexer->result_symbol];
+}
+
+static bool argument_follows_newline(TSLexer *lexer) {
+    advance(lexer);
+    lexer->mark_end(lexer);
+    if (!skip_blank_argument_lines(lexer)) return true;
+    if (at_eof(lexer) || lexer->lookahead == ')' || lexer->lookahead == ']' || lexer->lookahead == '}' ||
+        lexer->lookahead == ',' || lexer->lookahead == ';') return false;
+    return !scan_clause_keyword(lexer);
+}
+
+/// Skips whitespace, comments and escaped newlines; returns false at any other input that cannot be skipped.
+// code-gauge-allow functionCognitiveComplexity -- Each skippable form must be retried after the others, so they share one loop.
+static bool skip_blank_argument_lines(TSLexer *lexer) {
+    for (;;) {
+        while (is_space(lexer->lookahead) && !at_eof(lexer)) advance(lexer);
+        if (lexer->lookahead == '#') {
+            scan_line_comment(lexer);
+        } else if (lexer->lookahead == '=' && lexer->get_column(lexer) == 0) {
+            if (!scan_embdoc(lexer)) return false;
+        } else if (lexer->lookahead == '\\') {
+            advance(lexer);
+            if (lexer->lookahead == '\r') advance(lexer);
+            if (lexer->lookahead != '\n') return false;
+        } else {
+            return true;
+        }
+    }
+}
+
+static bool scan_clause_keyword(TSLexer *lexer) {
+    char word[7] = {0};
+    for (unsigned i = 0; is_symbol_word_character(lexer->lookahead); i++) {
+        if (i == sizeof(word) - 1 || lexer->lookahead > 127) return false;
+        word[i] = (char)lexer->lookahead;
+        advance(lexer);
+    }
+    if (!ends_keyword(lexer->lookahead)) return false;
+    return !strcmp(word, "end") || !strcmp(word, "else") || !strcmp(word, "elsif") || !strcmp(word, "ensure") ||
+           !strcmp(word, "rescue") || !strcmp(word, "when") || !strcmp(word, "in") || !strcmp(word, "do") ||
+           !strcmp(word, "then") || !strcmp(word, "and") || !strcmp(word, "or");
+}
+
+// code-gauge-allow functionCognitiveComplexity -- Each token that may follow whitespace is decided from the same crossed-line state.
 static bool scan_after_whitespace(Scanner *scanner, TSLexer *lexer, const bool *valid_symbols,
                                   bool crossed_newline, bool crossed_line, bool escaped_space) {
     if (valid_symbols[CHAINED_SCOPE_GAP] && !valid_symbols[STRING_CONTENT] && scanner->has_leading_whitespace && !crossed_line && lexer->lookahead == ':') {
-        lexer->mark_end(lexer);
-        advance(lexer);
-        if (lexer->lookahead != ':') return false;
-        advance(lexer);
-        for (;;) {
-            while (is_space(lexer->lookahead)) advance(lexer);
-            if (lexer->lookahead != '\\') break;
-            if (!scan_escaped_newline(lexer)) return false;
-        }
-        if (!is_upper(lexer->lookahead)) return false;
-        lexer->result_symbol = CHAINED_SCOPE_GAP;
-        return true;
+        return scan_chained_scope_gap(lexer);
     }
     if (lexer->lookahead == '#') {
         if (scanner->continuation_comments) return scan_continuation_comment(scanner, lexer);
@@ -573,6 +582,21 @@ static bool scan_after_whitespace(Scanner *scanner, TSLexer *lexer, const bool *
         return true;
     }
     return !crossed_newline || scan_line_break(lexer);
+}
+
+static bool scan_chained_scope_gap(TSLexer *lexer) {
+    lexer->mark_end(lexer);
+    advance(lexer);
+    if (lexer->lookahead != ':') return false;
+    advance(lexer);
+    for (;;) {
+        while (is_space(lexer->lookahead)) advance(lexer);
+        if (lexer->lookahead != '\\') break;
+        if (!scan_escaped_newline(lexer)) return false;
+    }
+    if (!is_upper(lexer->lookahead)) return false;
+    lexer->result_symbol = CHAINED_SCOPE_GAP;
+    return true;
 }
 
 static bool scan_endless_equals(Scanner *scanner, TSLexer *lexer, const bool *valid_symbols) {
