@@ -427,6 +427,7 @@ static bool scan_after_whitespace(Scanner *scanner, TSLexer *lexer, const bool *
 static bool scan_continuation_comment(Scanner *scanner, TSLexer *lexer);
 static bool scan_endless_equals(Scanner *scanner, TSLexer *lexer, const bool *valid_symbols);
 static bool scan_splat(Scanner *scanner, TSLexer *lexer, const bool *valid_symbols);
+static bool next_word_is_do(TSLexer *lexer);
 static bool scan_word_token(TSLexer *lexer, const bool *valid_symbols, bool rescue_may_end_line);
 static bool scan_not_parentheses_gap(TSLexer *lexer);
 static inline bool scan_escaped_newline(TSLexer *lexer);
@@ -1676,8 +1677,21 @@ static bool scan_splat(Scanner *scanner, TSLexer *lexer, const bool *valid_symbo
     bool prefer_binary = !scanner->has_leading_whitespace || is_space(lexer->lookahead) || !valid_symbols[splat];
     TokenType result = valid_symbols[binary] && prefer_binary ? binary : splat;
     if (!valid_symbols[result]) return false;
+    if (result == SPLAT_STAR) {
+        lexer->mark_end(lexer);
+        // Ruby rejects `do` as the operand of a prefix splat, so `do` must stay available to close a loop header.
+        if (next_word_is_do(lexer)) return false;
+    }
     lexer->result_symbol = result;
     return true;
+}
+
+static bool next_word_is_do(TSLexer *lexer) {
+    for (;;) {
+        while (is_horizontal_whitespace(lexer->lookahead)) advance(lexer);
+        if (lexer->lookahead != '\\' || !scan_escaped_newline(lexer)) break;
+    }
+    return scan_word_text(lexer, "do") && ends_keyword(lexer->lookahead);
 }
 
 // code-gauge-allow functionCognitiveComplexity -- Suffixes and whole-word tokens share the scan so lookahead cannot consume another token's input.

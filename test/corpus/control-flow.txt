@@ -925,3 +925,18 @@ end
         method: (identifier)
         arguments: (argument_list
           (identifier))))))
+
+===
+anonymous splat before a for loop do
+:error
+===
+
+def each_page(*)
+  for item in fetch page, * do
+    item
+  end
+end
+
+---
+
+(ERROR)
