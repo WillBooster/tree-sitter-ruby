@@ -8683,15 +8683,6 @@
                           },
                           "named": true,
                           "value": "element_reference"
-                        },
-                        {
-                          "type": "ALIAS",
-                          "content": {
-                            "type": "SYMBOL",
-                            "name": "_chained_scope_resolution"
-                          },
-                          "named": true,
-                          "value": "scope_resolution"
                         }
                       ]
                     }

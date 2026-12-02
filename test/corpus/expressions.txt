@@ -3299,3 +3299,36 @@ or::D
   (binary
     (identifier)
     (scope_resolution (constant))))
+
+===
+spaced scope operator after a command block
+===
+
+x = build 1 do end ::Rows
+consume(build 1 do end::Rows ::Nested)
+
+---
+
+(program
+  (assignment
+    left: (identifier)
+    right: (scope_resolution
+      scope: (call
+        method: (identifier)
+        arguments: (argument_list
+          (integer))
+        block: (do_block))
+      name: (constant)))
+  (call
+    method: (identifier)
+    arguments: (argument_list
+      (call
+        receiver: (call
+          method: (identifier)
+          arguments: (argument_list
+            (integer))
+          block: (do_block))
+        method: (constant)
+        arguments: (argument_list
+          (scope_resolution
+            name: (constant)))))))

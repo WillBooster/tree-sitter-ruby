@@ -1231,8 +1231,7 @@ module.exports = grammar({
                 choice(
                   alias($.command_call_with_block, $.call),
                   alias($._chained_call, $.call),
-                  alias($._chained_element_reference, $.element_reference),
-                  alias($._chained_scope_resolution, $.scope_resolution)
+                  alias($._chained_element_reference, $.element_reference)
                 )
               ),
               $._chained_scope_gap
