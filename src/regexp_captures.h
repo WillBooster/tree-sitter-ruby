@@ -124,8 +124,7 @@ static void scan_regexp_captures(Scanner *scanner, TSLexer *lexer, const Literal
             extended |= lexer->lookahead == 'x';
             advance(lexer);
         }
-        while (is_horizontal_whitespace(lexer->lookahead)) advance(lexer);
-        if (lexer->lookahead == '=') {
+        if (skip_operand_gap(lexer) && lexer->lookahead == '=') {
             TSLexerPosition position;
             lexer->get_position(lexer, &position);
             advance(lexer);

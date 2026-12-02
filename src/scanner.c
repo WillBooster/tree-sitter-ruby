@@ -950,6 +950,21 @@ static bool scan_command_continuation_keyword(TSLexer *lexer) {
     return false;
 }
 
+static bool skip_operand_gap(TSLexer *lexer) {
+    for (;;) {
+        if (is_horizontal_whitespace(lexer->lookahead)) {
+            advance(lexer);
+        } else if (lexer->lookahead == '\\') {
+            advance(lexer);
+            if (lexer->lookahead == '\r') advance(lexer);
+            if (lexer->lookahead != '\n') return false;
+            advance(lexer);
+        } else {
+            return true;
+        }
+    }
+}
+
 #include "regexp_captures.h"
 
 static inline bool scan_literal_start_or_assignment(Scanner *scanner, TSLexer *lexer, Literal *literal, const bool *valid_symbols) {
@@ -1912,21 +1927,6 @@ static bool scan_local_assignment_operator(TSLexer *lexer) {
     return lexer->lookahead != '=' && lexer->lookahead != '~' && lexer->lookahead != '>';
 }
 
-static bool skip_local_operand_gap(TSLexer *lexer) {
-    for (;;) {
-        if (is_horizontal_whitespace(lexer->lookahead)) {
-            advance(lexer);
-        } else if (lexer->lookahead == '\\') {
-            advance(lexer);
-            if (lexer->lookahead == '\r') advance(lexer);
-            if (lexer->lookahead != '\n') return false;
-            advance(lexer);
-        } else {
-            return true;
-        }
-    }
-}
-
 static bool scan_assignment_target(Scanner *scanner, TSLexer *lexer, const bool *valid_symbols, uint32_t name) {
     bool first_target = valid_symbols[FIRST_TARGET];
     bool next_target = valid_symbols[NEXT_TARGET];
@@ -1953,7 +1953,7 @@ static bool scan_local_identifier(Scanner *scanner, TSLexer *lexer, const bool *
         lexer->result_symbol = PARAMETER_IDENTIFIER;
         return true;
     }
-    if (!skip_local_operand_gap(lexer)) return false;
+    if (!skip_operand_gap(lexer)) return false;
     TSLexerPosition position;
     lexer->get_position(lexer, &position);
     if (scan_assignment_target(scanner, lexer, valid_symbols, name)) return true;
