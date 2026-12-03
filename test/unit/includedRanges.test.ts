@@ -43,6 +43,19 @@ test.each([
 });
 
 test.each([
+  ['<%x=1%><%item%>', '(integer)'],
+  ['<%x=1r%><%i%>', '(rational (integer))'],
+  ['<%x=1ri%><%remaining%>', '(complex (rational (integer)))'],
+] as const)('keeps numeric suffixes within each Ruby fragment: %s', (source, right) => {
+  const tree = parser.parse(source, { includedRanges: includedRanges(source) })!;
+  try {
+    expect(tree.rootNode.toString()).toBe(`(program (assignment left: (identifier) right: ${right}) (identifier))`);
+  } finally {
+    tree.delete();
+  }
+});
+
+test.each([
   ['\n# ordinary\nvalue', '(program (comment) (identifier))', ['# ordinary']],
   ['value # trailing', '(program (identifier) (comment))', ['# trailing']],
   ['value\n__END__\n# data', '(program (identifier) (uninterpreted))', []],

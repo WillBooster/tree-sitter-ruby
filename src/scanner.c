@@ -1250,6 +1250,20 @@ static inline bool scan_literal_content(Scanner *scanner, TSLexer *lexer, const 
     }
 }
 
+static inline bool scan_numeric_suffix(TSLexer *lexer, const bool *valid_symbols) {
+    TokenType suffix = lexer->lookahead == 'i' ? IMAGINARY_SUFFIX : RATIONAL_SUFFIX;
+    advance(lexer);
+    if (suffix == RATIONAL_SUFFIX && !lexer->is_at_included_range_start(lexer) && lexer->lookahead == 'i') {
+        suffix = RATIONAL_IMAGINARY_SUFFIX;
+        advance(lexer);
+    }
+    if (!valid_symbols[suffix] || (!lexer->is_at_included_range_start(lexer) && is_iden_char(lexer->lookahead))) {
+        return false;
+    }
+    lexer->result_symbol = suffix;
+    return true;
+}
+
 static inline bool scan(Scanner *scanner, TSLexer *lexer, const bool *valid_symbols) {
     bool raw_data = valid_symbols[UNINTERPRETED] && !valid_symbols[STRING_START];
     if (raw_data && scanner->open_heredocs.size == 0 && scanner->literal_stack.size == 0) {
@@ -1272,20 +1286,10 @@ static inline bool scan(Scanner *scanner, TSLexer *lexer, const bool *valid_symb
         }
     }
 
-    if (!error_recovery &&
+    if (!error_recovery && !lexer->is_at_included_range_start(lexer) &&
         ((lexer->lookahead == 'i' && valid_symbols[IMAGINARY_SUFFIX]) ||
-         (lexer->lookahead == 'r' && valid_symbols[RATIONAL_SUFFIX]))) {
-        TokenType suffix = lexer->lookahead == 'i' ? IMAGINARY_SUFFIX : RATIONAL_SUFFIX;
-        advance(lexer);
-        if (suffix == RATIONAL_SUFFIX && lexer->lookahead == 'i' && valid_symbols[RATIONAL_IMAGINARY_SUFFIX]) {
-            advance(lexer);
-            suffix = RATIONAL_IMAGINARY_SUFFIX;
-        }
-        if (is_iden_char(lexer->lookahead)) {
-            return false;
-        }
-        lexer->result_symbol = suffix;
-        return true;
+         (lexer->lookahead == 'r' && (valid_symbols[RATIONAL_SUFFIX] || valid_symbols[RATIONAL_IMAGINARY_SUFFIX])))) {
+        return scan_numeric_suffix(lexer, valid_symbols);
     }
 
     // Whitespace
