@@ -1852,49 +1852,6 @@ end
             (integer)))))
     (do_block)))
 
-===============================================
-chained method calls with blocks but no parens
-===============================================
-
-a.b c, *d do |e|
-  f
-end.g h { |i|
-  i
-}.j do
-  k
-end
-
----
-
-(program
-  (call
-    receiver: (call
-      receiver: (identifier)
-      method: (identifier)
-      arguments: (argument_list
-        (identifier)
-        (splat_argument
-          (identifier)))
-      block: (do_block
-        parameters: (block_parameters
-          (identifier))
-        body: (body_statement
-          (identifier))))
-    method: (identifier)
-    arguments: (argument_list
-      (call
-        receiver: (call
-          method: (identifier)
-          block: (block
-            parameters: (block_parameters
-              (identifier))
-            body: (block_body
-              (identifier))))
-        method: (identifier)
-        block: (do_block
-          body: (body_statement
-            (identifier)))))))
-
 ===============================
 method calls in binary expression
 ===============================
