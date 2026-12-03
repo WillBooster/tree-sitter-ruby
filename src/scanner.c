@@ -772,8 +772,8 @@ static inline void push_heredoc_word_char(String *word, int32_t c) {
     }
 }
 
-// Returns whether the label is quoted, which lets it be empty. Where `<<` can also be a shift (`buf <<"<p>"`), a quoted
-// label must be a plain word, as real labels are, or it is no label.
+// Returns whether the label is quoted, which lets it be empty. Where `<<` can also be a shift (`buf <<"<p> a"`), a quoted
+// label holding whitespace or angle brackets, which real labels (`EOS`, `end;`) do not, is text instead.
 static inline bool scan_heredoc_word(TSLexer *lexer, Heredoc *heredoc, bool word_only) {
     String word = array_new();
     int32_t quote = 0;
@@ -786,7 +786,7 @@ static inline bool scan_heredoc_word(TSLexer *lexer, Heredoc *heredoc, bool word
             quote = lexer->lookahead;
             advance(lexer);
             while (lexer->lookahead != quote && !lexer->eof(lexer)) {
-                plain = plain && is_heredoc_word_char(lexer->lookahead);
+                plain = plain && !is_ascii_space(lexer->lookahead) && lexer->lookahead != '<' && lexer->lookahead != '>';
                 push_heredoc_word_char(&word, lexer->lookahead);
                 advance(lexer);
             }

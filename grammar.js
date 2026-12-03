@@ -711,9 +711,18 @@ module.exports = grammar({
         field('method', choice($.identifier, $._function_identifier, $.operator, $.constant))
       ),
 
-    // A parenthesized call on a block-bearing command (`expect(x).to receive(:y) do ... end.and_return(1, 2)`) ends its
-    // statement: making it a primary for further chaining costs about a tenth of the parse states.
-    _chained_command_call_arguments: ($) => seq($._chained_command_call, field('arguments', $.argument_list)),
+    // A call chained on a block-bearing command (`expect(x).to receive(:y) do ... end.and_return(1, 2)`) takes arguments,
+    // a block, and further calls here rather than as a primary, which would cost about a tenth of the parse states.
+    _chained_command_call_arguments: ($) => {
+      const withArguments = seq($._chained_command_call, field('arguments', $.argument_list));
+      return choice(
+        withArguments,
+        ...[withArguments, $._chained_command_call].flatMap((head) => [
+          prec(PREC.CURLY_BLOCK, seq(head, field('block', $.block))),
+          prec(PREC.DO_BLOCK, seq(head, field('block', $.do_block))),
+        ])
+      );
+    },
 
     call: ($) => {
       const receiver = choice($._call, field('method', choice($._variable, $._function_identifier)));
