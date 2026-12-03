@@ -16528,25 +16528,7 @@
                 },
                 {
                   "type": "SYMBOL",
-                  "name": "_capture_block_operand"
-                },
-                {
-                  "type": "ALIAS",
-                  "content": {
-                    "type": "SYMBOL",
-                    "name": "_capture_block_rescue"
-                  },
-                  "named": true,
-                  "value": "rescue_modifier"
-                },
-                {
-                  "type": "ALIAS",
-                  "content": {
-                    "type": "SYMBOL",
-                    "name": "_capture_assignment"
-                  },
-                  "named": true,
-                  "value": "assignment"
+                  "name": "_capture_block_value"
                 }
               ]
             }
@@ -16651,22 +16633,35 @@
                 },
                 {
                   "type": "SYMBOL",
-                  "name": "_capture_block_operand"
-                },
-                {
-                  "type": "ALIAS",
-                  "content": {
-                    "type": "SYMBOL",
-                    "name": "_capture_block_rescue"
-                  },
-                  "named": true,
-                  "value": "rescue_modifier"
+                  "name": "_capture_block_value"
                 }
               ]
             }
           }
         ]
       }
+    },
+    "_capture_block_value": {
+      "type": "CHOICE",
+      "members": [
+        {
+          "type": "SYMBOL",
+          "name": "_capture_block_operand"
+        },
+        {
+          "type": "ALIAS",
+          "content": {
+            "type": "SYMBOL",
+            "name": "_capture_block_rescue"
+          },
+          "named": true,
+          "value": "rescue_modifier"
+        },
+        {
+          "type": "SYMBOL",
+          "name": "_open_capture_operand"
+        }
+      ]
     },
     "_capture_defined": {
       "type": "PREC",
@@ -21760,6 +21755,14 @@
     [
       "assignment",
       "_capture_assignment"
+    ],
+    [
+      "operator_assignment",
+      "_capture_operator_assignment"
+    ],
+    [
+      "unary",
+      "_capture_defined"
     ],
     [
       "_for_pattern_arg",

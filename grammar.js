@@ -163,6 +163,8 @@ module.exports = grammar({
     [$._arg, $.call_with_block],
     [$._capture_operand, $.call_with_block],
     [$.assignment, $._capture_assignment],
+    [$.operator_assignment, $._capture_operator_assignment],
+    [$.unary, $._capture_defined],
     [$._for_pattern_arg, $._arg],
     [$._yield_value, $._value_argument_expression, $.pair],
     [$._yield_value, $._value_argument_expression],
@@ -1832,9 +1834,7 @@ module.exports = grammar({
               alias($._ordinary_rhs_expression, $._expression),
               $.splat_argument,
               $.right_assignment_list,
-              $._capture_block_operand,
-              alias($._capture_block_rescue, $.rescue_modifier),
-              alias($._capture_assignment, $.assignment)
+              $._capture_block_value
             )
           )
         )
@@ -1845,16 +1845,12 @@ module.exports = grammar({
         seq(
           field('left', $._lhs),
           field('operator', assignmentOperator($)),
-          field(
-            'right',
-            choice(
-              alias($._ordinary_rhs_expression, $._expression),
-              $._capture_block_operand,
-              alias($._capture_block_rescue, $.rescue_modifier)
-            )
-          )
+          field('right', choice(alias($._ordinary_rhs_expression, $._expression), $._capture_block_value))
         )
       ),
+    // An assigned value whose last call may take a `do` block.
+    _capture_block_value: ($) =>
+      choice($._capture_block_operand, alias($._capture_block_rescue, $.rescue_modifier), $._open_capture_operand),
     _capture_defined: ($) =>
       prec(
         PREC.DEFINED,

@@ -159,8 +159,16 @@ static void scan_regexp_captures(Scanner *scanner, TSLexer *lexer, const Literal
 }
 
 static bool right_operand_is_defined(TSLexer *lexer) {
-    while (is_horizontal_whitespace(lexer->lookahead)) advance(lexer);
-    return scan_word_text(lexer, "defined?");
+    while (skip_operand_gap(lexer)) {
+        if (lexer->lookahead == '#') {
+            scan_line_comment(lexer);
+        } else if (lexer->lookahead == '\r' || lexer->lookahead == '\n') {
+            advance(lexer);
+        } else {
+            return scan_word_text(lexer, "defined?");
+        }
+    }
+    return false;
 }
 
 static bool scan_capture_match_operator(Scanner *scanner, TSLexer *lexer) {
