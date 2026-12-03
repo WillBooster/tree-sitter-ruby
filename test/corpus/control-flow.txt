@@ -894,3 +894,36 @@ end
         (identifier))
       (then
         (identifier)))))
+================================================================================
+shorthand pair before a rescue clause
+================================================================================
+
+def fetch(user)
+  log user:
+rescue IOError => error
+  puts error
+end
+
+--------------------------------------------------------------------------------
+
+(program
+  (method
+    (identifier)
+    (method_parameters
+      (identifier))
+    (body_statement
+      (call
+        (identifier)
+        (argument_list
+          (pair
+            (hash_key_symbol))))
+      (rescue
+        (exceptions
+          (constant))
+        (exception_variable
+          (identifier))
+        (then
+          (call
+            (identifier)
+            (argument_list
+              (identifier))))))))

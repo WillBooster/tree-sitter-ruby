@@ -183,9 +183,6 @@ static inline bool scan_clause_keyword(TSLexer *lexer) {
     static const char *const KEYWORDS[] = {"rescue", "ensure", "else", "elsif", "end", "when", "in"};
     char word[7] = {0};
     size_t length = 0;
-    while (lexer->lookahead == ' ' || lexer->lookahead == '\t') {
-        advance(lexer);
-    }
     while (length < sizeof(word) - 1 && lexer->lookahead >= 'a' && lexer->lookahead <= 'z') {
         word[length++] = (char)lexer->lookahead;
         advance(lexer);
@@ -205,6 +202,7 @@ static inline bool scan_whitespace(Scanner *scanner, TSLexer *lexer, const bool 
     bool heredoc_body_start_is_valid = scanner->open_heredocs.size > 0 && !scanner->open_heredocs.contents[0].started &&
                                        valid_symbols[HEREDOC_BODY_START];
     bool crossed_newline = false;
+    bool after_shorthand_line = false;
 
     for (;;) {
         if (!valid_symbols[NO_LINE_BREAK] && valid_symbols[LINE_BREAK] && lexer->is_at_included_range_start(lexer)) {
@@ -240,13 +238,8 @@ static inline bool scan_whitespace(Scanner *scanner, TSLexer *lexer, const bool 
                 } else if (valid_symbols[NO_LINE_BREAK] && valid_symbols[LINE_BREAK] && !crossed_newline) {
                     // A shorthand pair at the end of a line (`log user:`) takes its value from the next line,
                     // unless that line starts a clause of the enclosing statement.
-                    lexer->mark_end(lexer);
-                    lexer->advance(lexer, true);
-                    if (scan_clause_keyword(lexer)) {
-                        lexer->result_symbol = LINE_BREAK;
-                        return true;
-                    }
-                    return false;
+                    skip(scanner, lexer);
+                    after_shorthand_line = true;
                 } else {
                     skip(scanner, lexer);
                 }
@@ -263,6 +256,15 @@ static inline bool scan_whitespace(Scanner *scanner, TSLexer *lexer, const bool 
                 }
                 break;
             default:
+                if (after_shorthand_line && lexer->lookahead >= 'a' && lexer->lookahead <= 'z' &&
+                    strchr("eirw", lexer->lookahead) != NULL) {
+                    lexer->mark_end(lexer);
+                    if (scan_clause_keyword(lexer)) {
+                        lexer->result_symbol = LINE_BREAK;
+                        return true;
+                    }
+                    return false;
+                }
                 if (crossed_newline) {
                     if (lexer->lookahead == '|' || lexer->lookahead == 'a' || lexer->lookahead == 'o') {
                         // Ruby 4.0 continues a line before one starting with `||`, `and`, or `or`.
