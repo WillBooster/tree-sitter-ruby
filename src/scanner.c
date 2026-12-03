@@ -619,6 +619,8 @@ static inline bool scan_open_delimiter(Scanner *scanner, TSLexer *lexer, Literal
     }
 }
 
+static inline bool is_heredoc_word_char(int32_t c) { return c > 0x7f || iswalnum(c) || c == '_'; }
+
 static inline void scan_heredoc_word(TSLexer *lexer, Heredoc *heredoc) {
     String word = array_new();
     int32_t quote = 0;
@@ -637,10 +639,10 @@ static inline void scan_heredoc_word(TSLexer *lexer, Heredoc *heredoc) {
             break;
 
         default:
-            if (iswalnum(lexer->lookahead) || lexer->lookahead == '_') {
+            if (is_heredoc_word_char(lexer->lookahead)) {
                 array_push(&word, lexer->lookahead);
                 advance(lexer);
-                while (iswalnum(lexer->lookahead) || lexer->lookahead == '_') {
+                while (is_heredoc_word_char(lexer->lookahead)) {
                     array_push(&word, lexer->lookahead);
                     advance(lexer);
                 }
@@ -700,10 +702,7 @@ static inline bool scan_heredoc_content(Scanner *scanner, TSLexer *lexer) {
             if (!has_content) {
                 lexer->mark_end(lexer);
             }
-            while (lexer->lookahead == ' ' || lexer->lookahead == '\t') {
-                advance(lexer);
-            }
-            if (lexer->lookahead == '\n' || lexer->lookahead == '\r') {
+            if (lexer->lookahead == '\n' || lexer->lookahead == '\r' || lexer->eof(lexer)) {
                 if (has_content) {
                     lexer->result_symbol = HEREDOC_CONTENT;
                 } else {
@@ -718,18 +717,14 @@ static inline bool scan_heredoc_content(Scanner *scanner, TSLexer *lexer) {
         }
 
         if (lexer->eof(lexer)) {
+            // Without a terminator line, the body is left unfinished for the parser to report.
             lexer->mark_end(lexer);
-            if (has_content) {
-                lexer->result_symbol = HEREDOC_CONTENT;
-            } else {
-                array_delete(&heredoc->word);
-                array_erase(&scanner->open_heredocs, 0);
-                lexer->result_symbol = HEREDOC_BODY_END;
-            }
-            return true;
+            lexer->result_symbol = HEREDOC_CONTENT;
+            return has_content;
         }
 
-        if (lexer->lookahead == *array_get(&heredoc->word, position_in_word) && look_for_heredoc_end) {
+        // The word keeps the low byte of each character, as scan_heredoc_word stores it.
+        if ((char)lexer->lookahead == *array_get(&heredoc->word, position_in_word) && look_for_heredoc_end) {
             advance(lexer);
             position_in_word++;
         } else {
@@ -897,17 +892,9 @@ static inline bool scan(Scanner *scanner, TSLexer *lexer, const bool *valid_symb
         case '&':
             if (valid_symbols[BLOCK_AMPERSAND]) {
                 advance(lexer);
+                // Whitespace after `&` makes it a binary operator only where one can follow an operand.
                 if (lexer->lookahead != '&' && lexer->lookahead != '.' && lexer->lookahead != '=' &&
-                    !iswspace(lexer->lookahead)) {
-                    lexer->result_symbol = BLOCK_AMPERSAND;
-                    return true;
-                }
-                // An anonymous block argument may end its line: `foo(a,\n  &\n)`.
-                lexer->mark_end(lexer);
-                while (iswspace(lexer->lookahead)) {
-                    advance(lexer);
-                }
-                if (lexer->lookahead == ')' || lexer->lookahead == ',') {
+                    (!iswspace(lexer->lookahead) || !valid_symbols[BINARY_STAR])) {
                     lexer->result_symbol = BLOCK_AMPERSAND;
                     return true;
                 }
@@ -1006,7 +993,7 @@ static inline bool scan(Scanner *scanner, TSLexer *lexer, const bool *valid_symb
         case '+':
             if (valid_symbols[UNARY_PLUS] || valid_symbols[BINARY_PLUS]) {
                 advance(lexer);
-                if (lexer->lookahead == '=' || lexer->lookahead == '@') {
+                if (lexer->lookahead == '=') {
                     return false;
                 }
                 if (valid_symbols[UNARY_PLUS] && scanner->has_leading_whitespace && !iswspace(lexer->lookahead)) {

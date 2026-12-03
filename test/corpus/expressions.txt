@@ -2937,6 +2937,7 @@ puts +x
 return +""
 a + b
 foo(+a, b + c)
+@x+@y
 
 --------------------------------------------------------------------------------
 
@@ -2960,7 +2961,10 @@ foo(+a, b + c)
         (identifier))
       (binary
         (identifier)
-        (identifier)))))
+        (identifier))))
+  (binary
+    (instance_variable)
+    (instance_variable)))
 
 ================================================================================
 leading logical operators

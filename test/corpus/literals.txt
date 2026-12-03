@@ -1442,20 +1442,6 @@ heredoc content that starts with a dot
           (heredoc_content)
           (heredoc_end))))))
 
-========================================
-un-terminated heredocs
-========================================
-
-<<-ONE
-
----
-
-(program
-  (heredoc_beginning)
-  (heredoc_body
-    (heredoc_content)
-    (heredoc_end)))
-
 =================================
 no interpolation or escape sequences in single quoted heredoc
 =================================
