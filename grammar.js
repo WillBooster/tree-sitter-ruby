@@ -977,6 +977,7 @@ module.exports = grammar({
       token(
         choice(
           /\$(-[a-zA-Z0-9_]|[!@&`'+~=/\\,;.<>*$?:"]|[0-9]+)/,
+          // oxlint-disable-next-line no-control-regex -- The class names every non-ASCII character.
           seq('$-', /[^\u0000-\u007F]/),
           seq('$', ALPHA_CHAR, IDENTIFIER_CHARS)
         )

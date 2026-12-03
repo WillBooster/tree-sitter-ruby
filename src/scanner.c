@@ -431,6 +431,11 @@ static inline bool is_iden_char(int32_t c) {
     return c > 0x7f || memchr(&NON_IDENTIFIER_CHARS, c, sizeof(NON_IDENTIFIER_CHARS)) == NULL;
 }
 
+typedef enum { NOT_SPECIAL, SPECIAL_GLOBAL, INVALID_GLOBAL } SpecialGlobal;
+
+static inline SpecialGlobal scan_special_global_name(TSLexer *lexer);
+static inline void scan_symbol_name_suffix(TSLexer *lexer);
+
 static inline bool scan_symbol_identifier(TSLexer *lexer) {
     if (lexer->lookahead == '@') {
         advance(lexer);
@@ -439,25 +444,9 @@ static inline bool scan_symbol_identifier(TSLexer *lexer) {
         }
     } else if (lexer->lookahead == '$') {
         advance(lexer);
-        // Punctuation globals (`:$:`, `:$'`) and option globals (`:$-w`) are complete after one more character.
-        if (lexer->lookahead == '-') {
-            advance(lexer);
-            if (!is_iden_char(lexer->lookahead)) {
-                return false;
-            }
-            advance(lexer);
-            return true;
-        }
-        if (lexer->lookahead > 0 && lexer->lookahead < 0x80 &&
-            strchr("!@&`'+~=/\\,;.<>*$?:\"", lexer->lookahead) != NULL) {
-            advance(lexer);
-            return true;
-        }
-        if (iswdigit(lexer->lookahead)) {
-            while (iswdigit(lexer->lookahead)) {
-                advance(lexer);
-            }
-            return true;
+        SpecialGlobal special = scan_special_global_name(lexer);
+        if (special != NOT_SPECIAL) {
+            return special == SPECIAL_GLOBAL;
         }
     }
 
@@ -471,9 +460,37 @@ static inline bool scan_symbol_identifier(TSLexer *lexer) {
         advance(lexer);
     }
     lexer->mark_end(lexer);
+    scan_symbol_name_suffix(lexer);
+    return true;
+}
 
-    // A suffix is part of the name unless it starts an operator (`:a!=b`, `:a=~b`, `:a=>b`). `:a==b` keeps the setter
-    // name, as `{:a==>1}` (`:a=` then `=>`) needs a lookahead of two characters past the end the scanner can mark.
+// Reads the name of a punctuation (`$:`), option (`$-w`), or numbered (`$1`) global after its `$`.
+static inline SpecialGlobal scan_special_global_name(TSLexer *lexer) {
+    if (lexer->lookahead == '-') {
+        advance(lexer);
+        if (!is_iden_char(lexer->lookahead)) {
+            return INVALID_GLOBAL;
+        }
+        advance(lexer);
+        return SPECIAL_GLOBAL;
+    }
+    if (lexer->lookahead > 0 && lexer->lookahead < 0x80 &&
+        strchr("!@&`'+~=/\\,;.<>*$?:\"", lexer->lookahead) != NULL) {
+        advance(lexer);
+        return SPECIAL_GLOBAL;
+    }
+    if (!iswdigit(lexer->lookahead)) {
+        return NOT_SPECIAL;
+    }
+    while (iswdigit(lexer->lookahead)) {
+        advance(lexer);
+    }
+    return SPECIAL_GLOBAL;
+}
+
+// A suffix is part of the name unless it starts an operator (`:a!=b`, `:a=~b`, `:a=>b`). `:a==b` keeps the setter name,
+// as `{:a==>1}` (`:a=` then `=>`) needs a lookahead of two characters past the end the scanner can mark.
+static inline void scan_symbol_name_suffix(TSLexer *lexer) {
     if (lexer->lookahead == '?' || lexer->lookahead == '!') {
         advance(lexer);
         if (lexer->lookahead != '=' && lexer->lookahead != '~') {
@@ -485,8 +502,6 @@ static inline bool scan_symbol_identifier(TSLexer *lexer) {
             lexer->mark_end(lexer);
         }
     }
-
-    return true;
 }
 
 static inline bool scan_open_delimiter(Scanner *scanner, TSLexer *lexer, Literal *literal, const bool *valid_symbols) {
