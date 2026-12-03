@@ -72,6 +72,10 @@ test.each([
   checkValidGrowth(`${prefix}${line.repeat(500)}${suffix}`, `${prefix}${line.repeat(5000)}${suffix}`);
 });
 
+test('recovers from an ampersand at the start of a line after percent literals', { timeout: 10_000 }, () => {
+  expect(parseCpuTime('b-c\u0003\u00DD%%%%%%%\u00C0%%a\n& <"%l')).toBeLessThan(1_000_000);
+});
+
 test('bounds CPU growth for nested interpolated strings', { timeout: 60_000 }, () => {
   checkValidGrowth(nestedString(64), nestedString(512));
 });
