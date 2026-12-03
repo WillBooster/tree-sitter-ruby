@@ -5544,8 +5544,13 @@
                       "name": "_arg_rhs"
                     },
                     {
-                      "type": "SYMBOL",
-                      "name": "splat_argument"
+                      "type": "ALIAS",
+                      "content": {
+                        "type": "SYMBOL",
+                        "name": "_splat_value"
+                      },
+                      "named": true,
+                      "value": "splat_argument"
                     },
                     {
                       "type": "SYMBOL",
@@ -6921,8 +6926,13 @@
                 "name": "_arg"
               },
               {
-                "type": "SYMBOL",
-                "name": "splat_argument"
+                "type": "ALIAS",
+                "content": {
+                  "type": "SYMBOL",
+                  "name": "_splat_value"
+                },
+                "named": true,
+                "value": "splat_argument"
               }
             ]
           },
@@ -6943,8 +6953,13 @@
                       "name": "_arg"
                     },
                     {
-                      "type": "SYMBOL",
-                      "name": "splat_argument"
+                      "type": "ALIAS",
+                      "content": {
+                        "type": "SYMBOL",
+                        "name": "_splat_value"
+                      },
+                      "named": true,
+                      "value": "splat_argument"
                     }
                   ]
                 }
@@ -6953,6 +6968,24 @@
           }
         ]
       }
+    },
+    "_splat_value": {
+      "type": "SEQ",
+      "members": [
+        {
+          "type": "ALIAS",
+          "content": {
+            "type": "SYMBOL",
+            "name": "_splat_star"
+          },
+          "named": false,
+          "value": "*"
+        },
+        {
+          "type": "SYMBOL",
+          "name": "_arg"
+        }
+      ]
     },
     "left_assignment_list": {
       "type": "SYMBOL",
