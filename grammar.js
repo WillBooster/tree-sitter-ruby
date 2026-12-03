@@ -946,12 +946,18 @@ module.exports = grammar({
         $.simple_symbol,
         $.delimited_symbol,
         $.operator,
-        $._nonlocal_variable
+        $._nonlocal_variable,
+        alias($.self, $.identifier),
+        alias($.super, $.identifier)
       ),
 
     _nonlocal_variable: ($) => choice($.instance_variable, $.class_variable, $.global_variable),
 
-    setter: ($) => seq(field('name', $.identifier), token.immediate('=')),
+    setter: ($) =>
+      seq(
+        field('name', choice($.identifier, alias($.self, $.identifier), alias($.super, $.identifier))),
+        token.immediate('=')
+      ),
 
     undef: ($) => seq('undef', commaSep1($._method_name)),
     alias: ($) => seq('alias', field('name', $._method_name), field('alias', $._method_name)),
