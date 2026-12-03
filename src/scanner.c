@@ -1430,8 +1430,9 @@ static inline bool scan(Scanner *scanner, TSLexer *lexer, const bool *valid_symb
         uint32_t hash = scan_local_name(lexer, word);
         lexer->mark_end(lexer);
         if (valid_symbols[PARAMETER_BINDING]) {
-            // Keywords that can follow where a parameter may start: `-> do`, `**nil`.
-            if (strcmp(word, "do") == 0 || strcmp(word, "nil") == 0) {
+            // Keywords that can follow where a parameter may start (`-> do`, `**nil`), unless they label a keyword
+            // parameter (`do: nil`).
+            if (lexer->lookahead != ':' && (strcmp(word, "do") == 0 || strcmp(word, "nil") == 0)) {
                 return false;
             }
             bind_local(scanner, hash);
