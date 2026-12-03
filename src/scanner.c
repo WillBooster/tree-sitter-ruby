@@ -1174,7 +1174,8 @@ static inline bool scan(Scanner *scanner, TSLexer *lexer, const bool *valid_symb
                 if (lexer->lookahead == '=') {
                     return false;
                 }
-                if (valid_symbols[UNARY_PLUS] && scanner->has_leading_whitespace && !is_ascii_space(lexer->lookahead)) {
+                if (valid_symbols[UNARY_PLUS] && (!valid_symbols[BINARY_STAR] || (scanner->has_leading_whitespace &&
+                                                                    !is_ascii_space(lexer->lookahead)))) {
                     lexer->result_symbol = UNARY_PLUS;
                 } else if (valid_symbols[BINARY_PLUS]) {
                     lexer->result_symbol = BINARY_PLUS;
