@@ -1388,7 +1388,7 @@
         "required": true,
         "types": [
           {
-            "type": "_arg",
+            "type": "_primary",
             "named": true
           },
           {
@@ -3828,6 +3828,10 @@
           },
           {
             "type": "begin",
+            "named": true
+          },
+          {
+            "type": "call_with_block",
             "named": true
           },
           {

@@ -160,6 +160,8 @@ module.exports = grammar({
 
   conflicts: ($) => [
     [$.call_with_block, $._capture_block_receiver],
+    [$.binary, $._capture_block_binary],
+    [$._arg, $.call_with_block],
     [$._for_pattern_arg, $._arg],
     [$._yield_value, $._value_argument_expression, $.pair],
     [$._yield_value, $._value_argument_expression],
@@ -1815,19 +1817,27 @@ module.exports = grammar({
       seq(
         field(
           'call',
-          choice($._arg, alias($._capture_block_member, $.call), alias($._capture_block_index, $.element_reference))
+          choice($._primary, alias($._capture_block_member, $.call), alias($._capture_block_index, $.element_reference))
         ),
         $._before_match_do,
         field('block', $.do_block)
       ),
 
-    _capture_block_operand: ($) => choice($._capture_block_receiver, alias($._capture_block_binary, $.binary)),
+    _capture_block_operand: ($) =>
+      choice(
+        $._capture_block_receiver,
+        alias($._capture_block_binary, $.binary),
+        alias($._capture_block_unary, $.unary)
+      ),
+    _capture_block_unary: ($) =>
+      strongUnaryExpression($._capture_block_operand, choice(alias($._unary_minus, '-'), '+')),
     _capture_block_binary: ($) =>
-      binaryExpression($, $._capture_block_operand, choice($._arg, alias($._capture_block_call, $.call_with_block)), {
-        minimumPrecedence: PREC.RELATIONAL,
-      }),
-    _capture_block_call: ($) =>
-      prec(PREC.CALL, seq(field('call', $._primary), $._before_match_do, field('block', $.do_block))),
+      choice(
+        binaryExpression($, $._capture_block_operand, choice($._arg, $._capture_block_operand), {
+          minimumPrecedence: PREC.RELATIONAL,
+        }),
+        binaryExpression($, $._arg, $._capture_block_operand, { minimumPrecedence: PREC.RELATIONAL })
+      ),
     _capture_block_receiver: ($) =>
       choice(
         $.call_with_block,
