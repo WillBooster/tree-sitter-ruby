@@ -68,7 +68,7 @@ typedef struct {
     bool mid_line;
 } Heredoc;
 
-enum { MAX_LOCALS = 8 };
+enum { MAX_LOCALS = 8, PARAMETER_LOOKAHEAD = 512 };
 
 typedef struct {
     bool has_leading_whitespace;
@@ -223,6 +223,7 @@ static inline bool is_local(const Scanner *scanner, uint32_t hash);
 static inline void mark_operand_before_gap(Scanner *scanner, TSLexer *lexer);
 static inline void bind_local(Scanner *scanner, uint32_t hash, uint32_t column);
 static inline void drop_locals_right_of(Scanner *scanner, uint32_t column);
+static inline bool advance_within(TSLexer *lexer, unsigned *budget);
 
 // Ruby separates tokens and percent-array words with ASCII whitespace only, whatever the C locale says.
 static inline bool is_ascii_space(int32_t c) { return c == ' ' || (c >= '\t' && c <= '\r'); }
@@ -329,24 +330,27 @@ static inline uint32_t scan_local_name(TSLexer *lexer, char *word, size_t capaci
     return hash;
 }
 
-// `def`, `class` and `module` start a scope without the enclosing names; a `def` binds its parameters for its body,
-// which lies right of its column.
+// `def`, `class` and `module` start a scope without the enclosing names; a `def` binds its parenthesized parameters,
+// read within a bounded lookahead so that each definition costs constant time, for its body right of its column.
 static inline void scan_scope_keyword(Scanner *scanner, TSLexer *lexer, const char *word, uint32_t column) {
     scanner->local_count = 0;
     if (strcmp(word, "def") != 0) {
         return;
     }
-    while (lexer->lookahead != '(' && lexer->lookahead != '\n' && lexer->lookahead != ';' && lexer->lookahead != '=' &&
-           !lexer->eof(lexer)) {
-        advance(lexer);
+    unsigned budget = PARAMETER_LOOKAHEAD;
+    while (lexer->lookahead != '(' && lexer->lookahead != '\n' && lexer->lookahead != ';' && lexer->lookahead != '=') {
+        if (!advance_within(lexer, &budget)) {
+            return;
+        }
     }
-    if (lexer->lookahead != '(') {
+    if (lexer->lookahead != '(' || !advance_within(lexer, &budget)) {
         return;
     }
-    advance(lexer);
     for (;;) {
         while (is_ascii_space(lexer->lookahead) || lexer->lookahead == '*' || lexer->lookahead == '&') {
-            advance(lexer);
+            if (!advance_within(lexer, &budget)) {
+                return;
+            }
         }
         char name[1] = {0};
         size_t name_length = 0;
@@ -355,28 +359,39 @@ static inline void scan_scope_keyword(Scanner *scanner, TSLexer *lexer, const ch
         }
         // Skip a default value, which may span lines and hold quoted delimiters.
         unsigned depth = 0;
-        while (!lexer->eof(lexer) && (depth > 0 || (lexer->lookahead != ',' && lexer->lookahead != ')'))) {
+        while (depth > 0 || (lexer->lookahead != ',' && lexer->lookahead != ')')) {
             if (lexer->lookahead == '(' || lexer->lookahead == '[' || lexer->lookahead == '{') {
                 depth++;
             } else if (lexer->lookahead == ')' || lexer->lookahead == ']' || lexer->lookahead == '}') {
                 depth--;
             } else if (lexer->lookahead == '"' || lexer->lookahead == '\'') {
                 int32_t quote = lexer->lookahead;
-                advance(lexer);
-                while (!lexer->eof(lexer) && lexer->lookahead != quote) {
-                    if (lexer->lookahead == '\\') {
-                        advance(lexer);
+                if (!advance_within(lexer, &budget)) {
+                    return;
+                }
+                while (lexer->lookahead != quote) {
+                    if ((lexer->lookahead == '\\' && !advance_within(lexer, &budget)) || !advance_within(lexer, &budget)) {
+                        return;
                     }
-                    advance(lexer);
                 }
             }
-            advance(lexer);
+            if (!advance_within(lexer, &budget)) {
+                return;
+            }
         }
-        if (lexer->lookahead != ',') {
+        if (lexer->lookahead != ',' || !advance_within(lexer, &budget)) {
             return;
         }
-        advance(lexer);
     }
+}
+
+static inline bool advance_within(TSLexer *lexer, unsigned *budget) {
+    if (*budget == 0 || lexer->eof(lexer)) {
+        return false;
+    }
+    (*budget)--;
+    advance(lexer);
+    return true;
 }
 
 // Skips the gap after an operand and, when an ambiguous operator follows it, marks the operand's end for the next scan.

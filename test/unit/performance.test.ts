@@ -60,13 +60,12 @@ test.each(['|value|', '||'])(
   }
 );
 
-test.each([['modulo with prefix-like variables', 'def f(left, q)\n', 'value = left %q + 1\n', 'end\nfollowing']])(
-  'bounds parsing growth for %s',
-  { timeout: 60_000 },
-  (_, prefix, line, suffix) => {
-    checkValidGrowth(`${prefix}${line.repeat(500)}${suffix}`, `${prefix}${line.repeat(5000)}${suffix}`);
-  }
-);
+test.each([
+  ['modulo with prefix-like variables', 'def f(left, q)\n', 'value = left %q + 1\n', 'end\nfollowing'],
+  ['parameter defaults with unmatched delimiters', 'x = 1\n', 'def f(x = /[(]/)\n  x\nend\n', ''],
+])('bounds parsing growth for %s', { timeout: 60_000 }, (_, prefix, line, suffix) => {
+  checkValidGrowth(`${prefix}${line.repeat(500)}${suffix}`, `${prefix}${line.repeat(5000)}${suffix}`);
+});
 
 test('recovers from an ampersand at the start of a line after percent literals', { timeout: 10_000 }, () => {
   expect(parseCpuTime('b-c\u0003\u00DD%%%%%%%\u00C0%%a\n& <"%l')).toBeLessThan(1_000_000);
