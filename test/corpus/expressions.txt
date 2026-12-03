@@ -2961,32 +2961,83 @@ valid = d
     (identifier)))
 
 ================================================================================
-operators after a local variable assigned at a line start
+operators after local variables in their scopes
 ================================================================================
 
-require "set"
 items = []
 items <<item
-total = 1
-total -1
+def append(total, log)
+  total -1
+  [1].each { |line| out = line }
+  out <<~TEXT
+    a
+  TEXT
+  while ready? do; buffer = [] end
+  buffer <<log
+end
+items <<item
+def report
+  items <<~TEXT
+    b
+  TEXT
+end
 
 --------------------------------------------------------------------------------
 
 (program
-  (call
-    (identifier)
-    (argument_list
-      (string
-        (string_content))))
   (assignment
     (identifier)
     (array))
   (binary
     (identifier)
     (identifier))
-  (assignment
+  (method
     (identifier)
-    (integer))
+    (method_parameters
+      (identifier)
+      (identifier))
+    (body_statement
+      (binary
+        (identifier)
+        (integer))
+      (call
+        (array
+          (integer))
+        (identifier)
+        (block
+          (block_parameters
+            (identifier))
+          (block_body
+            (assignment
+              (identifier)
+              (identifier)))))
+      (call
+        (identifier)
+        (argument_list
+          (heredoc_beginning)))
+      (heredoc_body
+        (heredoc_content)
+        (heredoc_end))
+      (while
+        (call
+          (identifier))
+        (do
+          (assignment
+            (identifier)
+            (array))))
+      (binary
+        (identifier)
+        (identifier))))
   (binary
     (identifier)
-    (integer)))
+    (identifier))
+  (method
+    (identifier)
+    (body_statement
+      (call
+        (identifier)
+        (argument_list
+          (heredoc_beginning)))
+      (heredoc_body
+        (heredoc_content)
+        (heredoc_end)))))

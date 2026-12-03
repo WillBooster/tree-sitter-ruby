@@ -85,6 +85,13 @@ module.exports = grammar({
     $._line_comment,
     $._uninterpreted,
     $._word_separator,
+
+    // Local variable scopes: see `Scanner.locals` in src/scanner.c.
+    $._scope_open,
+    $._block_scope_open,
+    $._scope_close,
+    $._local_variable,
+    $._parameter_binding,
   ],
 
   extras: ($) => [$.comment, $.heredoc_body, /\s/, /\\\r?\n/],
@@ -139,24 +146,25 @@ module.exports = grammar({
         $._expression
       ),
 
-    method: ($) => seq('def', $._method_rest),
+    method: ($) => seq('def', $._scope_open, $._method_rest),
 
-    singleton_method: ($) => seq('def', $._singleton_method_object, $._method_rest),
+    singleton_method: ($) => seq('def', $._scope_open, $._singleton_method_object, $._method_rest),
 
     _singleton_method_object: ($) =>
       seq(choice(field('object', $._variable), seq('(', field('object', $._arg), ')')), choice('.', '::')),
 
     // An endless definition whose body is a command call (`def name = raise Error, "message"`) ends its statement, so
     // it is no primary expression.
-    _command_method: ($) => seq('def', $._command_method_rest),
+    _command_method: ($) => seq('def', $._scope_open, $._command_method_rest),
 
-    _command_singleton_method: ($) => seq('def', $._singleton_method_object, $._command_method_rest),
+    _command_singleton_method: ($) => seq('def', $._scope_open, $._singleton_method_object, $._command_method_rest),
 
     _command_method_rest: ($) =>
       seq(
         field('name', $._method_name),
         optional(field('parameters', alias($.parameters, $.method_parameters))),
         '=',
+        $._scope_close,
         field(
           'body',
           choice(alias($._endless_command, $.call), alias($.return_command, $.return), alias($.yield_command, $.yield))
@@ -176,13 +184,17 @@ module.exports = grammar({
           $._body_expr,
           seq(
             field('parameters', alias($.parameters, $.method_parameters)),
-            choice(seq(optional($._terminator), optional(field('body', $.body_statement)), 'end'), $._body_expr)
+            choice(
+              seq(optional($._terminator), optional(field('body', $.body_statement)), 'end', $._scope_close),
+              $._body_expr
+            )
           ),
           seq(
             optional(field('parameters', alias($.bare_parameters, $.method_parameters))),
             $._terminator,
             optional(field('body', $.body_statement)),
-            'end'
+            'end',
+            $._scope_close
           )
         )
       ),
@@ -192,7 +204,9 @@ module.exports = grammar({
     rescue_modifier_expression: ($) =>
       prec(PREC.RESCUE, seq(field('body', $._expression), 'rescue', field('handler', $._arg))),
 
-    _body_expr: ($) => seq('=', field('body', choice($._arg, alias($.rescue_modifier_arg, $.rescue_modifier)))),
+    // The body of an endless definition is read in the enclosing scope, as no token marks where it ends.
+    _body_expr: ($) =>
+      seq('=', $._scope_close, field('body', choice($._arg, alias($.rescue_modifier_arg, $.rescue_modifier)))),
 
     parameters: ($) => seq('(', commaSep($._formal_parameter), ')'),
 
@@ -210,7 +224,7 @@ module.exports = grammar({
 
     _simple_formal_parameter: ($) =>
       choice(
-        $.identifier,
+        $._parameter_name,
         $.splat_parameter,
         $.hash_splat_parameter,
         $.hash_splat_nil,
@@ -220,26 +234,31 @@ module.exports = grammar({
         $.optional_parameter
       ),
 
+    _parameter_name: ($) => alias($._parameter_binding, $.identifier),
+
     forward_parameter: () => '...',
 
-    splat_parameter: ($) => prec.right(-2, seq('*', field('name', optional($.identifier)))),
-    hash_splat_parameter: ($) => seq('**', field('name', optional($.identifier))),
+    splat_parameter: ($) => prec.right(-2, seq('*', field('name', optional($._parameter_name)))),
+    hash_splat_parameter: ($) => seq('**', field('name', optional($._parameter_name))),
     hash_splat_nil: () => seq('**', 'nil'),
-    block_parameter: ($) => seq('&', field('name', optional($.identifier))),
+    block_parameter: ($) => seq('&', field('name', optional($._parameter_name))),
     keyword_parameter: ($) =>
       prec.right(
         PREC.BITWISE_OR + 1,
-        seq(field('name', $.identifier), token.immediate(':'), field('value', optional($._arg)))
+        seq(field('name', $._parameter_name), token.immediate(':'), field('value', optional($._arg)))
       ),
-    optional_parameter: ($) => prec(PREC.BITWISE_OR + 1, seq(field('name', $.identifier), '=', field('value', $._arg))),
+    optional_parameter: ($) =>
+      prec(PREC.BITWISE_OR + 1, seq(field('name', $._parameter_name), '=', field('value', $._arg))),
 
     class: ($) =>
       seq(
         'class',
+        $._scope_open,
         field('name', choice($.constant, $.scope_resolution)),
         choice(seq(field('superclass', $.superclass), $._terminator), optional($._terminator)),
         optional(field('body', $.body_statement)),
-        'end'
+        'end',
+        $._scope_close
       ),
 
     superclass: ($) => seq('<', $._expression),
@@ -247,20 +266,24 @@ module.exports = grammar({
     singleton_class: ($) =>
       seq(
         'class',
+        $._scope_open,
         alias($._singleton_class_left_angle_left_langle, '<<'),
         field('value', $._arg),
         $._terminator,
         optional(field('body', $.body_statement)),
-        'end'
+        'end',
+        $._scope_close
       ),
 
     module: ($) =>
       seq(
         'module',
+        $._scope_open,
         field('name', choice($.constant, $.scope_resolution)),
         optional($._terminator),
         optional(field('body', $.body_statement)),
-        'end'
+        'end',
+        $._scope_close
       ),
 
     return_command: ($) => prec.left(seq('return', alias($.command_argument_list, $.argument_list))),
@@ -770,10 +793,12 @@ module.exports = grammar({
     do_block: ($) =>
       seq(
         'do',
+        $._block_scope_open,
         optional($._terminator),
         optional(seq(field('parameters', $.block_parameters), optional($._terminator))),
         optional(field('body', $.body_statement)),
-        'end'
+        'end',
+        $._scope_close
       ),
 
     block: ($) =>
@@ -781,9 +806,11 @@ module.exports = grammar({
         PREC.CURLY_BLOCK,
         seq(
           $._block_open,
+          $._block_scope_open,
           field('parameters', optional($.block_parameters)),
           optional(field('body', $.block_body)),
-          '}'
+          '}',
+          $._scope_close
         )
       ),
 
@@ -942,7 +969,17 @@ module.exports = grammar({
     _function_identifier_call: ($) => prec.left(field('method', $._function_identifier)),
     _lhs: ($) =>
       prec.left(
-        choice($._variable, $.true, $.false, $.nil, $.scope_resolution, $.element_reference, alias($._call, $.call))
+        choice(
+          $._variable,
+          // A known local, which cannot be a method call (see `Scanner.locals` in src/scanner.c).
+          alias($._local_variable, $.identifier),
+          $.true,
+          $.false,
+          $.nil,
+          $.scope_resolution,
+          $.element_reference,
+          alias($._call, $.call)
+        )
       ),
 
     _variable: ($) => prec.right(choice($.self, $.super, $._nonlocal_variable, $.identifier, $.constant)),
@@ -1165,6 +1202,7 @@ module.exports = grammar({
     lambda: ($) =>
       seq(
         '->',
+        $._block_scope_open,
         field(
           'parameters',
           optional(
@@ -1174,7 +1212,8 @@ module.exports = grammar({
             )
           )
         ),
-        field('body', choice($.block, $.do_block))
+        field('body', choice($.block, $.do_block)),
+        $._scope_close
       ),
 
     _parenthesized_lambda_parameters: ($) =>

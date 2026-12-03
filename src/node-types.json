@@ -116,6 +116,10 @@
         "named": true
       },
       {
+        "type": "identifier",
+        "named": true
+      },
+      {
         "type": "nil",
         "named": true
       },

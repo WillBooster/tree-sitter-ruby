@@ -45,6 +45,11 @@ typedef enum {
     LINE_COMMENT,
     UNINTERPRETED,
     WORD_SEPARATOR,
+    SCOPE_OPEN,
+    BLOCK_SCOPE_OPEN,
+    SCOPE_CLOSE,
+    LOCAL_VARIABLE,
+    PARAMETER_BINDING,
 
     NONE
 } TokenType;
@@ -68,26 +73,22 @@ typedef struct {
     bool mid_line;
 } Heredoc;
 
-enum { MAX_LOCALS = 8, MAX_OPENERS = 8, PARAMETER_LOOKAHEAD = 512 };
+enum { MAX_LOCALS = 32, MAX_SCOPES = 16, ISOLATED_SCOPE = 0x80 };
 
 typedef struct {
     bool has_leading_whitespace;
     Array(Literal) literal_stack;
     Array(Heredoc) open_heredocs;
-    // Hashes of the latest local names, newest first, with the column of the line that bound each. Only an assignment
-    // starting a line (`name = ...`, `name += ...`) and the parenthesized parameters of a `def` starting a line bind
-    // names. A `def`, `class` or `module` starts without the enclosing names, and the `end` (or `}`) closing a scope in
-    // `openers` drops the names bound inside it; other dedents (`else`, the `end` of an `if`) keep them.
+    // Hashes of the names bound by assignments and parameters, oldest first. The parser opens a scope at each
+    // definition, class and module (isolated from the enclosing names) and at each block and lambda (seeing them), and
+    // closes it at its end, dropping the names bound inside. Names past MAX_LOCALS are not bound.
     uint8_t local_count;
-    uint32_t locals[MAX_LOCALS];
-    uint8_t local_columns[MAX_LOCALS];
-    // 1 + the byte offset after a bound name or a variable that starts a line and is followed by a gap, so that the
-    // operator after it is binary (`items <<item`, `total -1`, `@buf <<"x"`); 0 otherwise.
-    uint32_t local_operand_offset;
-    // Columns of the lines that opened a local scope (a definition, or a line ending with a `do` or `{` block), innermost
-    // last.
-    uint8_t opener_count;
-    uint8_t openers[MAX_OPENERS];
+    uint16_t locals[MAX_LOCALS];
+    // For each open scope, innermost last, `local_count` at its start, with ISOLATED_SCOPE for an isolated one.
+    uint8_t scope_count;
+    uint8_t scopes[MAX_SCOPES];
+    // The number of scopes opened past MAX_SCOPES and not closed yet.
+    uint16_t scope_overflow;
 } Scanner;
 
 const char NON_IDENTIFIER_CHARS[] = {
@@ -109,8 +110,8 @@ static inline void reset(Scanner *scanner) {
     }
     array_delete(&scanner->open_heredocs);
     scanner->local_count = 0;
-    scanner->local_operand_offset = 0;
-    scanner->opener_count = 0;
+    scanner->scope_count = 0;
+    scanner->scope_overflow = 0;
 }
 
 static inline unsigned serialize(Scanner *scanner, char *buffer) {
@@ -147,20 +148,18 @@ static inline unsigned serialize(Scanner *scanner, char *buffer) {
         size += heredoc->word.size;
     }
 
-    if (scanner->local_count > 0 || scanner->local_operand_offset > 0 || scanner->opener_count > 0) {
-        if (size + 6 + 5 * scanner->local_count + scanner->opener_count > TREE_SITTER_SERIALIZATION_BUFFER_SIZE) {
+    if (scanner->local_count > 0 || scanner->scope_count > 0 || scanner->scope_overflow > 0) {
+        if (size + 4 + sizeof(uint16_t) * scanner->local_count + scanner->scope_count > TREE_SITTER_SERIALIZATION_BUFFER_SIZE) {
             return size;
         }
         buffer[size++] = (char)scanner->local_count;
-        memcpy(&buffer[size], scanner->locals, sizeof(uint32_t) * scanner->local_count);
-        size += sizeof(uint32_t) * scanner->local_count;
-        memcpy(&buffer[size], scanner->local_columns, scanner->local_count);
-        size += scanner->local_count;
-        memcpy(&buffer[size], &scanner->local_operand_offset, sizeof(uint32_t));
-        size += sizeof(uint32_t);
-        buffer[size++] = (char)scanner->opener_count;
-        memcpy(&buffer[size], scanner->openers, scanner->opener_count);
-        size += scanner->opener_count;
+        memcpy(&buffer[size], scanner->locals, sizeof(uint16_t) * scanner->local_count);
+        size += sizeof(uint16_t) * scanner->local_count;
+        buffer[size++] = (char)scanner->scope_count;
+        memcpy(&buffer[size], scanner->scopes, scanner->scope_count);
+        size += scanner->scope_count;
+        memcpy(&buffer[size], &scanner->scope_overflow, sizeof(uint16_t));
+        size += sizeof(uint16_t);
     }
 
     return size;
@@ -207,15 +206,13 @@ static inline void deserialize(Scanner *scanner, const char *buffer, unsigned le
 
     if (size < length) {
         scanner->local_count = (uint8_t)buffer[size++];
-        memcpy(scanner->locals, &buffer[size], sizeof(uint32_t) * scanner->local_count);
-        size += sizeof(uint32_t) * scanner->local_count;
-        memcpy(scanner->local_columns, &buffer[size], scanner->local_count);
-        size += scanner->local_count;
-        memcpy(&scanner->local_operand_offset, &buffer[size], sizeof(uint32_t));
-        size += sizeof(uint32_t);
-        scanner->opener_count = (uint8_t)buffer[size++];
-        memcpy(scanner->openers, &buffer[size], scanner->opener_count);
-        size += scanner->opener_count;
+        memcpy(scanner->locals, &buffer[size], sizeof(uint16_t) * scanner->local_count);
+        size += sizeof(uint16_t) * scanner->local_count;
+        scanner->scope_count = (uint8_t)buffer[size++];
+        memcpy(scanner->scopes, &buffer[size], scanner->scope_count);
+        size += scanner->scope_count;
+        memcpy(&scanner->scope_overflow, &buffer[size], sizeof(uint16_t));
+        size += sizeof(uint16_t);
     }
 
     assert(size == length);
@@ -228,29 +225,10 @@ static inline bool is_at_line_start(const TSLexer *lexer) {
     lexer->get_position(lexer, &position);
     return position.column == 0;
 }
-static inline uint32_t scan_local_name(TSLexer *lexer, char *word, size_t capacity, size_t *length);
-static inline bool scan_scope_keyword(Scanner *scanner, TSLexer *lexer, const char *word, uint32_t column);
-static inline bool is_local(const Scanner *scanner, uint32_t hash);
-static inline void mark_operand_before_gap(Scanner *scanner, TSLexer *lexer);
-static inline void bind_local(Scanner *scanner, uint32_t hash, uint32_t column);
-static inline void drop_locals_right_of(Scanner *scanner, uint32_t column);
-static inline void enter_line(Scanner *scanner, uint32_t column, const char *word, int32_t first);
-static inline void push_opener(Scanner *scanner, uint32_t column);
-static inline bool line_opens_block(TSLexer *lexer);
-static inline bool units_open_block(const uint8_t *units, uint32_t count);
-static inline bool starts_loop_keyword(const uint8_t *units, uint32_t count);
-static inline bool is_one_of(const char *word, const char *const *words);
-static const char *const CLAUSE_KEYWORDS[] = {"else", "elsif", "rescue", "ensure", "when", "in", "then", NULL};
-static inline bool advance_within(TSLexer *lexer, unsigned *budget);
-static inline bool advance_within_peek(TSLexer *lexer, unsigned *budget);
-static inline bool rest_of_line_closes(TSLexer *lexer, bool endless);
-static inline bool scan_assignment(TSLexer *lexer);
-static inline void scan_line_start_names(Scanner *scanner, TSLexer *lexer, uint32_t column, int32_t first, char *word, size_t capacity);
 
 // Ruby separates tokens and percent-array words with ASCII whitespace only, whatever the C locale says.
 static inline bool is_ascii_space(int32_t c) { return c == ' ' || (c >= '\t' && c <= '\r'); }
 static inline bool scan_line_comment(TSLexer *lexer);
-
 
 // Finishes a word whose start was read, emitting it when it is a `!`-suffixed identifier or a hash key; other words
 // are left to the internal lexer.
@@ -273,76 +251,75 @@ static inline bool scan_suffixed_word_rest(TSLexer *lexer, const bool *valid_sym
     return false;
 }
 
-// Reads past the end of a LINE_BREAK the line it ends at and returns whether it starts with `and` or `or`, which continue
-// the previous line (Ruby 4.0). Otherwise it updates the local scopes from the line: see `Scanner.locals`.
-static inline bool scan_line_start_locals(Scanner *scanner, TSLexer *lexer) {
-    TSLexerPosition line_start;
-    lexer->get_position(lexer, &line_start);
-    int32_t first = lexer->lookahead;
-    char word[7] = {0};
-    if (first == '@' || first == '$' || first == '_' || (first >= 'a' && first <= 'z') || first > 0x7f) {
-        scan_line_start_names(scanner, lexer, line_start.column, first, word, sizeof(word));
-        if (strcmp(word, "and") == 0 || strcmp(word, "or") == 0) {
+// Reads past the end of a LINE_BREAK whether the next line starts with `and` or `or`, which continue the previous line
+// (Ruby 4.0).
+static inline bool line_starts_with_and_or(TSLexer *lexer) {
+    char word[4] = {0};
+    size_t length = 0;
+    while (length < sizeof(word) - 1 && lexer->lookahead >= 'a' && lexer->lookahead <= 'z') {
+        word[length++] = (char)lexer->lookahead;
+        advance(lexer);
+    }
+    return !is_iden_char(lexer->lookahead) && lexer->lookahead != '?' && lexer->lookahead != '!' &&
+           (strcmp(word, "and") == 0 || strcmp(word, "or") == 0);
+}
+
+static inline bool is_local(const Scanner *scanner, uint16_t hash) {
+    uint8_t first_visible = 0;
+    for (uint8_t i = scanner->scope_count; i > 0; i--) {
+        if (scanner->scopes[i - 1] & ISOLATED_SCOPE) {
+            first_visible = scanner->scopes[i - 1] & ~ISOLATED_SCOPE;
+            break;
+        }
+    }
+    for (uint8_t i = scanner->local_count; i > first_visible; i--) {
+        if (scanner->locals[i - 1] == hash) {
             return true;
         }
-    } else {
-        enter_line(scanner, line_start.column, "", first);
-    }
-    // The `do` of a loop header and a block in a condition open no scope at this line's column.
-    static const char *const NON_BLOCK_LINES[] = {"def", "class", "module", "if", "unless", "elsif", "while", "until", "for", "case", "when", NULL};
-    if (!is_one_of(word, NON_BLOCK_LINES) && line_opens_block(lexer)) {
-        push_opener(scanner, line_start.column);
     }
     return false;
 }
 
-static inline void scan_line_start_names(Scanner *scanner, TSLexer *lexer, uint32_t column, int32_t first, char *word,
-                                         size_t capacity) {
-    bool variable = first == '@' || first == '$';
-    while (lexer->lookahead == '@' || lexer->lookahead == '$') {
+static inline void bind_local(Scanner *scanner, uint16_t hash) {
+    if (scanner->local_count < MAX_LOCALS && !is_local(scanner, hash)) {
+        scanner->locals[scanner->local_count++] = hash;
+    }
+}
+
+static inline bool scan_scope_token(Scanner *scanner, TSLexer *lexer, const bool *valid_symbols) {
+    if (valid_symbols[SCOPE_CLOSE]) {
+        if (scanner->scope_overflow > 0) {
+            scanner->scope_overflow--;
+        } else if (scanner->scope_count > 0) {
+            scanner->local_count = scanner->scopes[--scanner->scope_count] & ~ISOLATED_SCOPE;
+        }
+        lexer->result_symbol = SCOPE_CLOSE;
+        return true;
+    }
+    bool isolated = valid_symbols[SCOPE_OPEN];
+    if (scanner->scope_count == MAX_SCOPES) {
+        scanner->scope_overflow++;
+    } else {
+        scanner->scopes[scanner->scope_count++] = scanner->local_count | (isolated ? ISOLATED_SCOPE : 0);
+    }
+    lexer->result_symbol = isolated ? SCOPE_OPEN : BLOCK_SCOPE_OPEN;
+    return true;
+}
+
+// Reads an identifier and returns its hash, keeping it in `word` when it is shorter than `word`.
+static inline uint16_t scan_local_name(TSLexer *lexer, char word[4]) {
+    uint32_t hash = 2166136261u;
+    uint32_t length = 0;
+    while (is_iden_char(lexer->lookahead)) {
+        if (length < 3) {
+            word[length] = (char)lexer->lookahead;
+        }
+        hash = (hash ^ (uint32_t)lexer->lookahead) * 16777619u;
+        length++;
         advance(lexer);
     }
-    size_t length = 0;
-    uint32_t hash = scan_local_name(lexer, word, capacity, &length);
-    if (variable || lexer->lookahead == '?' || lexer->lookahead == '!') {
-        word[0] = '\0';
-    }
-    enter_line(scanner, column, word, first);
-    // Instance, class and global variables are operands wherever they appear.
-    if (variable) {
-        mark_operand_before_gap(scanner, lexer);
-        return;
-    }
-    if (word[0] == '\0' && (lexer->lookahead == '?' || lexer->lookahead == '!')) {
-        return;
-    }
-    // A definition closed on its own line (`def m = v`, `class E < S; end`) opens no scope.
-    if (strcmp(word, "def") == 0 || strcmp(word, "class") == 0 || strcmp(word, "module") == 0) {
-        uint8_t saved_count = scanner->local_count;
-        uint32_t saved_locals[MAX_LOCALS];
-        uint8_t saved_columns[MAX_LOCALS];
-        memcpy(saved_locals, scanner->locals, sizeof(saved_locals));
-        memcpy(saved_columns, scanner->local_columns, sizeof(saved_columns));
-        bool may_be_endless = scan_scope_keyword(scanner, lexer, word, column);
-        if (rest_of_line_closes(lexer, may_be_endless)) {
-            scanner->local_count = saved_count;
-            memcpy(scanner->locals, saved_locals, sizeof(saved_locals));
-            memcpy(scanner->local_columns, saved_columns, sizeof(saved_columns));
-        } else {
-            push_opener(scanner, column);
-        }
-        return;
-    }
-    if (is_local(scanner, hash)) {
-        mark_operand_before_gap(scanner, lexer);
-    } else {
-        while (lexer->lookahead == ' ' || lexer->lookahead == '\t') {
-            advance(lexer);
-        }
-    }
-    if (scan_assignment(lexer)) {
-        bind_local(scanner, hash, column);
-    }
+    word[length < 4 ? length : 0] = '\0';
+    return (uint16_t)(hash ^ hash >> 16);
 }
 
 // Reads an assignment operator after a target and returns whether it was one.
@@ -357,386 +334,31 @@ static inline bool scan_assignment(TSLexer *lexer) {
         return false;
     }
     advance(lexer);
-    static const char *const ASSIGNMENT_OPERATORS[] = {"", "+", "-", "*", "/", "%", "**", "|", "&", "^", "<<", ">>", "||", "&&", NULL};
-    return is_one_of(operator, ASSIGNMENT_OPERATORS) &&
-           (operator_length > 0 || (lexer->lookahead != '=' && lexer->lookahead != '~' && lexer->lookahead != '>'));
-}
-
-// Reads an identifier, returning its hash and keeping it in `word` when it fits (keywords do), or leaving `word` empty.
-static inline uint32_t scan_local_name(TSLexer *lexer, char *word, size_t capacity, size_t *length) {
-    uint32_t hash = 2166136261u;
-    while (is_iden_char(lexer->lookahead)) {
-        hash = (hash ^ (uint32_t)lexer->lookahead) * 16777619u;
-        if (*length < capacity - 1) {
-            word[*length] = (char)lexer->lookahead;
+    static const char *const ASSIGNMENT_OPERATORS[] = {"", "+", "-", "*", "/", "%", "**", "|", "&", "^", "<<", ">>", "||", "&&"};
+    for (size_t i = 0; i < sizeof(ASSIGNMENT_OPERATORS) / sizeof(ASSIGNMENT_OPERATORS[0]); i++) {
+        if (strcmp(operator, ASSIGNMENT_OPERATORS[i]) == 0) {
+            return operator_length > 0 || (lexer->lookahead != '=' && lexer->lookahead != '~' && lexer->lookahead != '>');
         }
-        (*length)++;
-        advance(lexer);
-    }
-    if (*length > capacity - 1) {
-        word[0] = '\0';
-    }
-    return hash;
-}
-
-// `def`, `class` and `module` start a scope without the enclosing names; a `def` binds its parenthesized parameters,
-// read within a bounded lookahead so that each definition costs constant time, for its body right of its column. Returns
-// whether the definition may still be endless, which bare parameters (`def name value = nil`) rule out.
-static inline bool scan_scope_keyword(Scanner *scanner, TSLexer *lexer, const char *word, uint32_t column) {
-    scanner->local_count = 0;
-    if (strcmp(word, "def") != 0) {
-        return false;
-    }
-    unsigned budget = PARAMETER_LOOKAHEAD;
-    // A setter name (`def name=(value)`) keeps its `=`; a spaced one separates an endless body.
-    int32_t previous = ' ';
-    bool name_started = false;
-    bool gap = false;
-    while (lexer->lookahead != '(' && lexer->lookahead != '\n' && lexer->lookahead != ';' &&
-           (lexer->lookahead != '=' || is_iden_char(previous) || previous == ']')) {
-        if (is_ascii_space(lexer->lookahead)) {
-            gap = name_started;
-        } else if (gap) {
-            return false;
-        } else {
-            name_started = true;
-        }
-        previous = lexer->lookahead;
-        if (!advance_within(lexer, &budget)) {
-            return false;
-        }
-    }
-    if (lexer->lookahead != '(') {
-        return lexer->lookahead == '=';
-    }
-    if (!advance_within(lexer, &budget)) {
-        return false;
-    }
-    for (;;) {
-        while (is_ascii_space(lexer->lookahead) || lexer->lookahead == '*' || lexer->lookahead == '&') {
-            if (!advance_within(lexer, &budget)) {
-                return true;
-            }
-        }
-        char name[1] = {0};
-        size_t name_length = 0;
-        if (lexer->lookahead == '_' || (lexer->lookahead >= 'a' && lexer->lookahead <= 'z') || lexer->lookahead > 0x7f) {
-            bind_local(scanner, scan_local_name(lexer, name, sizeof(name), &name_length), column + 1);
-        }
-        // Skip a default value, which may span lines and hold quoted delimiters.
-        unsigned depth = 0;
-        while (depth > 0 || (lexer->lookahead != ',' && lexer->lookahead != ')')) {
-            if (lexer->lookahead == '(' || lexer->lookahead == '[' || lexer->lookahead == '{') {
-                depth++;
-            } else if (lexer->lookahead == ')' || lexer->lookahead == ']' || lexer->lookahead == '}') {
-                depth--;
-            } else if (lexer->lookahead == '"' || lexer->lookahead == '\'') {
-                int32_t quote = lexer->lookahead;
-                if (!advance_within(lexer, &budget)) {
-                    return true;
-                }
-                while (lexer->lookahead != quote) {
-                    if ((lexer->lookahead == '\\' && !advance_within(lexer, &budget)) || !advance_within(lexer, &budget)) {
-                        return true;
-                    }
-                }
-            }
-            if (!advance_within(lexer, &budget)) {
-                return true;
-            }
-        }
-        if (lexer->lookahead != ',' || !advance_within(lexer, &budget)) {
-            return true;
-        }
-    }
-}
-
-// Reads the rest of the line within a bounded lookahead and returns whether it holds an `end` word or, for an endless
-// definition, an `=` outside parentheses, skipping quoted strings and a trailing comment.
-static inline bool rest_of_line_closes(TSLexer *lexer, bool endless) {
-    unsigned budget = PARAMETER_LOOKAHEAD;
-    unsigned depth = 0;
-    int32_t previous = ' ';
-    while (lexer->lookahead != '\n' && advance_within_peek(lexer, &budget)) {
-        int32_t c = lexer->lookahead;
-        if (c == '#') {
-            return false;
-        }
-        if (c == '"' || c == '\'' || c == '`') {
-            advance(lexer);
-            while (lexer->lookahead != c && lexer->lookahead != '\n' && advance_within_peek(lexer, &budget)) {
-                if (lexer->lookahead == '\\') {
-                    advance(lexer);
-                }
-                advance(lexer);
-            }
-            previous = c;
-            if (lexer->lookahead == c) {
-                advance(lexer);
-            }
-            continue;
-        }
-        if (c == '(' || c == '[' || c == '{') {
-            depth++;
-        } else if ((c == ')' || c == ']' || c == '}') && depth > 0) {
-            depth--;
-        } else if (endless && depth == 0 && c == '=' && strchr("=!<>", previous) == NULL && !is_iden_char(previous) &&
-                   previous != ']') {
-            advance(lexer);
-            if (lexer->lookahead != '=' && lexer->lookahead != '~' && lexer->lookahead != '>') {
-                return true;
-            }
-            previous = '=';
-            continue;
-        } else if (c == 'e' && !is_iden_char(previous) && previous != '.' && previous != ':') {
-            advance(lexer);
-            if (lexer->lookahead == 'n') {
-                advance(lexer);
-                if (lexer->lookahead == 'd') {
-                    advance(lexer);
-                    if (!is_iden_char(lexer->lookahead) && lexer->lookahead != '?' && lexer->lookahead != '!') {
-                        return true;
-                    }
-                }
-            }
-            previous = 'e';
-            continue;
-        }
-        previous = c;
-        advance(lexer);
     }
     return false;
 }
 
-// Checks the lookahead budget for one more character without consuming it.
-static inline bool advance_within_peek(TSLexer *lexer, unsigned *budget) {
-    if (*budget == 0 || lexer->eof(lexer)) {
-        return false;
-    }
-    (*budget)--;
-    return true;
-}
-
-static inline bool advance_within(TSLexer *lexer, unsigned *budget) {
-    if (*budget == 0 || lexer->eof(lexer)) {
-        return false;
-    }
-    (*budget)--;
-    advance(lexer);
-    return true;
-}
-
-// Skips the gap after an operand and, when an ambiguous operator follows it, marks the operand's end for the next scan.
-static inline void mark_operand_before_gap(Scanner *scanner, TSLexer *lexer) {
-    TSLexerPosition operand_end;
-    lexer->get_position(lexer, &operand_end);
+// After an identifier, returns whether it is assigned, which binds it, or is a bound local followed by a gap and an
+// operator that could otherwise start an argument (`items <<item`, `total -1`), so that the parser reads it as a
+// LOCAL_VARIABLE rather than a command.
+static inline bool scan_local_variable(Scanner *scanner, TSLexer *lexer, uint16_t hash) {
     bool gap = false;
     while (lexer->lookahead == ' ' || lexer->lookahead == '\t') {
         gap = true;
         advance(lexer);
     }
-    if (gap && lexer->lookahead != 0 && strchr("<+-*&%/[", lexer->lookahead) != NULL) {
-        scanner->local_operand_offset = operand_end.bytes + 1;
+    bool operand = gap && lexer->lookahead != 0 && strchr("<+-*&%/[", lexer->lookahead) != NULL && is_local(scanner, hash);
+    if (!operand && !scan_assignment(lexer)) {
+        return false;
     }
-}
-
-static inline bool is_one_of(const char *word, const char *const *words) {
-    for (; *words; words++) {
-        if (strcmp(word, *words) == 0) {
-            return true;
-        }
-    }
-    return false;
-}
-
-// Applies a line starting at `column` with `word` (or the character `first`) to the scopes: the `end` or `}` at the
-// column of the innermost scope closes it and drops its names, a clause keyword there continues it, and any other
-// dedent keeps the names bound right of it (as for the branches of an `if`).
-static inline void enter_line(Scanner *scanner, uint32_t column, const char *word, int32_t first) {
-    uint8_t capped = column < UINT8_MAX ? (uint8_t)column : UINT8_MAX;
-    while (scanner->opener_count > 0 && scanner->openers[scanner->opener_count - 1] > capped) {
-        scanner->opener_count--;
-    }
-    if (scanner->opener_count > 0 && scanner->openers[scanner->opener_count - 1] == capped) {
-        if (is_one_of(word, CLAUSE_KEYWORDS)) {
-            return;
-        }
-        if (strcmp(word, "end") == 0 || first == '}') {
-            drop_locals_right_of(scanner, column);
-            scanner->opener_count--;
-            return;
-        }
-    }
-    for (uint8_t i = 0; i < scanner->local_count; i++) {
-        if (scanner->local_columns[i] > column) {
-            scanner->local_columns[i] = capped;
-        }
-    }
-}
-
-static inline void push_opener(Scanner *scanner, uint32_t column) {
-    if (scanner->opener_count == MAX_OPENERS) {
-        memmove(&scanner->openers[0], &scanner->openers[1], MAX_OPENERS - 1);
-        scanner->opener_count--;
-    }
-    scanner->openers[scanner->opener_count++] = column < UINT8_MAX ? (uint8_t)column : UINT8_MAX;
-}
-
-// Whether `while`, `until` or `for`, whose `do` delimits a loop rather than a block, starts at `units`.
-static inline bool starts_loop_keyword(const uint8_t *units, uint32_t count) {
-    static const char *const LOOPS[] = {"while", "until", "for"};
-    for (size_t k = 0; k < sizeof(LOOPS) / sizeof(LOOPS[0]); k++) {
-        size_t length = strlen(LOOPS[k]);
-        if (count > length && memcmp(units, LOOPS[k], length) == 0 && !is_iden_char(units[length])) {
-            return true;
-        }
-    }
-    return false;
-}
-
-// The same as `line_opens_block` over UTF-8 bytes read without advancing the lexer.
-static inline bool units_open_block(const uint8_t *units, uint32_t count) {
-    bool opener = false;
-    uint8_t previous = ' ';
-    for (uint32_t i = 0; i < count && units[i] != '\n' && units[i] != '#'; i++) {
-        uint8_t c = units[i];
-        if (c == '"' || c == '\'' || c == '`') {
-            for (i++; i < count && units[i] != c && units[i] != '\n'; i++) {
-                if (units[i] == '\\') {
-                    i++;
-                }
-            }
-            if (i >= count || units[i] == '\n') {
-                return false;
-            }
-            opener = false;
-            previous = c;
-            continue;
-        }
-        if (opener && c == '|') {
-            for (i++; i < count && units[i] != '|' && units[i] != '\n'; i++) {
-            }
-            if (i >= count || units[i] == '\n') {
-                return false;
-            }
-            continue;
-        }
-        if (!is_iden_char(previous) && previous != '.' && previous != ':' && starts_loop_keyword(&units[i], count - i)) {
-            return false;
-        }
-        if (c == '{') {
-            opener = true;
-        } else if (c == 'd' && i + 1 < count && units[i + 1] == 'o' && !is_iden_char(previous) && previous != '.' &&
-                   previous != ':') {
-            uint8_t next = i + 2 < count ? units[i + 2] : ' ';
-            opener = !is_iden_char(next) && next != '?' && next != '!';
-            previous = 'o';
-            i++;
-            continue;
-        } else if (!is_ascii_space(c)) {
-            opener = false;
-        }
-        previous = c;
-    }
-    return opener;
-}
-
-// Reads the rest of the line within a bounded lookahead and returns whether it ends with a block opener: `do` or `{`,
-// optionally followed by block parameters, before the line end or a comment.
-static inline bool line_opens_block(TSLexer *lexer) {
-    uint32_t count = 0;
-    uint32_t size = 0;
-    const uint8_t *units = lexer->peek_units ? lexer->peek_units(lexer, &count, &size) : NULL;
-    if (units != NULL && size == 1) {
-        return units_open_block(units, count < PARAMETER_LOOKAHEAD ? count : PARAMETER_LOOKAHEAD);
-    }
-    unsigned budget = PARAMETER_LOOKAHEAD;
-    bool opener = false;
-    int32_t previous = ' ';
-    while (lexer->lookahead != '\n' && lexer->lookahead != '#' && advance_within_peek(lexer, &budget)) {
-        int32_t c = lexer->lookahead;
-        if (c == '"' || c == '\'' || c == '`') {
-            advance(lexer);
-            while (lexer->lookahead != c && lexer->lookahead != '\n' && advance_within_peek(lexer, &budget)) {
-                if (lexer->lookahead == '\\') {
-                    advance(lexer);
-                }
-                advance(lexer);
-            }
-            if (lexer->lookahead == c) {
-                advance(lexer);
-            }
-            opener = false;
-            previous = c;
-            continue;
-        }
-        if (opener && c == '|') {
-            advance(lexer);
-            while (lexer->lookahead != '|' && lexer->lookahead != '\n' && advance_within_peek(lexer, &budget)) {
-                advance(lexer);
-            }
-            if (lexer->lookahead == '|') {
-                advance(lexer);
-            }
-            continue;
-        }
-        if (c == '{') {
-            opener = true;
-        } else if (c == 'd' && !is_iden_char(previous) && previous != '.' && previous != ':') {
-            advance(lexer);
-            previous = 'd';
-            if (lexer->lookahead == 'o') {
-                advance(lexer);
-                previous = 'o';
-                opener = !is_iden_char(lexer->lookahead) && lexer->lookahead != '?' && lexer->lookahead != '!';
-                if (!opener) {
-                    continue;
-                }
-                continue;
-            }
-            opener = false;
-            continue;
-        } else if (!is_ascii_space(c)) {
-            opener = false;
-        }
-        previous = c;
-        advance(lexer);
-    }
-    return opener;
-}
-
-static inline bool is_local(const Scanner *scanner, uint32_t hash) {
-    for (uint8_t i = 0; i < scanner->local_count; i++) {
-        if (scanner->locals[i] == hash) {
-            return true;
-        }
-    }
-    return false;
-}
-
-static inline void bind_local(Scanner *scanner, uint32_t hash, uint32_t column) {
-    if (is_local(scanner, hash)) {
-        return;
-    }
-    memmove(&scanner->locals[1], &scanner->locals[0], sizeof(uint32_t) * (MAX_LOCALS - 1));
-    memmove(&scanner->local_columns[1], &scanner->local_columns[0], MAX_LOCALS - 1);
-    scanner->locals[0] = hash;
-    scanner->local_columns[0] = column < UINT8_MAX ? (uint8_t)column : UINT8_MAX;
-    if (scanner->local_count < MAX_LOCALS) {
-        scanner->local_count++;
-    }
-}
-
-static inline void drop_locals_right_of(Scanner *scanner, uint32_t column) {
-    uint8_t kept = 0;
-    for (uint8_t i = 0; i < scanner->local_count; i++) {
-        if (scanner->local_columns[i] <= column) {
-            scanner->locals[kept] = scanner->locals[i];
-            scanner->local_columns[kept] = scanner->local_columns[i];
-            kept++;
-        }
-    }
-    scanner->local_count = kept;
+    bind_local(scanner, hash);
+    lexer->result_symbol = LOCAL_VARIABLE;
+    return true;
 }
 
 static inline bool scan_clause_keyword(TSLexer *lexer) {
@@ -844,7 +466,7 @@ static inline bool scan_whitespace(Scanner *scanner, TSLexer *lexer, const bool 
                         lexer->result_symbol = LINE_BREAK;
                     } else if (lexer->lookahead != '.' && lexer->lookahead != '&' && lexer->lookahead != '#') {
                         lexer->result_symbol = LINE_BREAK;
-                        if (scan_line_start_locals(scanner, lexer)) {
+                        if (line_starts_with_and_or(lexer)) {
                             return false;
                         }
                     } else if (lexer->lookahead == '.') {
@@ -1586,12 +1208,10 @@ static inline bool scan(Scanner *scanner, TSLexer *lexer, const bool *valid_symb
         return false;
     }
     scanner->has_leading_whitespace = false;
-    bool after_local_operand = false;
-    if (scanner->local_operand_offset > 0) {
-        TSLexerPosition position;
-        lexer->get_position(lexer, &position);
-        after_local_operand = position.bytes + 1 == scanner->local_operand_offset;
-        scanner->local_operand_offset = 0;
+    // All tokens are valid only during error recovery, where scopes are not tracked.
+    bool error_recovery = valid_symbols[SCOPE_OPEN] && valid_symbols[SCOPE_CLOSE];
+    if (!error_recovery && (valid_symbols[SCOPE_OPEN] || valid_symbols[BLOCK_SCOPE_OPEN] || valid_symbols[SCOPE_CLOSE])) {
+        return scan_scope_token(scanner, lexer, valid_symbols);
     }
 
     // Contents of literals, which match any character except for some close delimiter
@@ -1611,10 +1231,6 @@ static inline bool scan(Scanner *scanner, TSLexer *lexer, const bool *valid_symb
     }
     if (lexer->result_symbol != NONE) {
         return true;
-    }
-    // After a local variable every ambiguous operator is binary, as when no gap precedes it.
-    if (after_local_operand) {
-        scanner->has_leading_whitespace = false;
     }
 
     switch (lexer->lookahead) {
@@ -1799,7 +1415,26 @@ static inline bool scan(Scanner *scanner, TSLexer *lexer, const bool *valid_symb
             break;
     }
 
-    // Open delimiters for literals
+    if (!error_recovery && (valid_symbols[LOCAL_VARIABLE] || valid_symbols[PARAMETER_BINDING]) &&
+        (lexer->lookahead == '_' || (lexer->lookahead >= 'a' && lexer->lookahead <= 'z') || lexer->lookahead > 0x7f)) {
+        char word[4] = {0};
+        uint16_t hash = scan_local_name(lexer, word);
+        lexer->mark_end(lexer);
+        if (valid_symbols[PARAMETER_BINDING]) {
+            // Keywords that can follow where a parameter may start: `-> do`, `**nil`.
+            if (strcmp(word, "do") == 0 || strcmp(word, "nil") == 0) {
+                return false;
+            }
+            bind_local(scanner, hash);
+            lexer->result_symbol = PARAMETER_BINDING;
+            return true;
+        }
+        if (lexer->lookahead == ':' || lexer->lookahead == '!') {
+            return scan_suffixed_word_rest(lexer, valid_symbols);
+        }
+        return lexer->lookahead != '?' && scan_local_variable(scanner, lexer, hash);
+    }
+
     if (((valid_symbols[HASH_KEY_SYMBOL] || valid_symbols[IDENTIFIER_SUFFIX]) &&
          (iswalpha(lexer->lookahead) || lexer->lookahead == '_' || lexer->lookahead > 0x7f)) ||
         (valid_symbols[CONSTANT_SUFFIX] && iswupper(lexer->lookahead))) {
