@@ -171,12 +171,16 @@ static bool right_operand_is_defined(TSLexer *lexer) {
     return false;
 }
 
-static bool scan_capture_match_operator(Scanner *scanner, TSLexer *lexer) {
+static bool at_recorded_capture_match(const Scanner *scanner, TSLexer *lexer) {
     if (!scanner->locals.capture) return false;
-    LocalNode capture = *array_get(&scanner->locals.nodes, scanner->locals.capture - 1);
     TSLexerPosition position;
     lexer->get_position(lexer, &position);
-    if (position.bytes != capture.left) return false;
+    return position.bytes == array_get(&scanner->locals.nodes, scanner->locals.capture - 1)->left;
+}
+
+static bool scan_capture_match_operator(Scanner *scanner, TSLexer *lexer) {
+    if (!at_recorded_capture_match(scanner, lexer)) return false;
+    LocalNode capture = *array_get(&scanner->locals.nodes, scanner->locals.capture - 1);
     advance(lexer);
     if (lexer->lookahead != '~') return false;
     advance(lexer);
