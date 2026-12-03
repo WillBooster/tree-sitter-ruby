@@ -3288,7 +3288,7 @@
           "type": "ALIAS",
           "content": {
             "type": "SYMBOL",
-            "name": "_pattern_assignment"
+            "name": "_single_assignment"
           },
           "named": true,
           "value": "assignment"
@@ -7712,7 +7712,7 @@
           "type": "ALIAS",
           "content": {
             "type": "SYMBOL",
-            "name": "_pattern_assignment"
+            "name": "_single_assignment"
           },
           "named": true,
           "value": "assignment"
@@ -7955,7 +7955,7 @@
             "type": "ALIAS",
             "content": {
               "type": "SYMBOL",
-              "name": "_jump_assignment"
+              "name": "_single_assignment"
             },
             "named": true,
             "value": "assignment"
@@ -14307,7 +14307,7 @@
         ]
       }
     },
-    "_pattern_assignment": {
+    "_single_assignment": {
       "type": "PREC_RIGHT",
       "value": 15,
       "content": {
@@ -14516,40 +14516,6 @@
                 }
               }
             ]
-          }
-        ]
-      }
-    },
-    "_jump_assignment": {
-      "type": "PREC_RIGHT",
-      "value": 15,
-      "content": {
-        "type": "SEQ",
-        "members": [
-          {
-            "type": "FIELD",
-            "name": "left",
-            "content": {
-              "type": "SYMBOL",
-              "name": "_lhs"
-            }
-          },
-          {
-            "type": "STRING",
-            "value": "="
-          },
-          {
-            "type": "FIELD",
-            "name": "right",
-            "content": {
-              "type": "ALIAS",
-              "content": {
-                "type": "SYMBOL",
-                "name": "_ordinary_rhs_expression"
-              },
-              "named": true,
-              "value": "_expression"
-            }
           }
         ]
       }
@@ -23263,10 +23229,6 @@
       "_yield_value"
     ],
     [
-      "_jump_assignment",
-      "assignment"
-    ],
-    [
       "_jump_binary",
       "binary"
     ],
@@ -23356,7 +23318,7 @@
     ],
     [
       "assignment",
-      "_pattern_assignment"
+      "_single_assignment"
     ],
     [
       "_command_argument",

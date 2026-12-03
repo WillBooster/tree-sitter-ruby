@@ -223,7 +223,6 @@ module.exports = grammar({
     [$._command_not, $._test_pattern_not],
     [$.unary, $._command_not],
     [$._command_value, $._argument_command_value, $._yield_value],
-    [$._jump_assignment, $.assignment],
     [$._jump_binary, $.binary],
     [$._jump_range, $.range],
     [$._argument_command_value, $._chained_match_pattern, $._yield_value],
@@ -245,7 +244,7 @@ module.exports = grammar({
     [$._arg, $._pattern_arg],
     [$._chained_assignment, $._pattern_chained_assignment],
     [$.command_assignment, $._pattern_command_assignment],
-    [$.assignment, $._pattern_assignment],
+    [$.assignment, $._single_assignment],
     [$._command_argument, $._yield_call_pair_key_arguments],
     [$._yield_argument, $._yield_call_pair_key_arguments],
     [$._yield_argument, $._command_argument, $._yield_call_pair_key_arguments],
@@ -1181,7 +1180,7 @@ module.exports = grammar({
       prec(
         1,
         ordinaryArgument($, {
-          assignment: alias($._jump_assignment, $.assignment),
+          assignment: alias($._single_assignment, $.assignment),
           binary: alias($._jump_binary, $.binary),
           conditional: alias($._jump_conditional, $.conditional),
           range: alias($._jump_range, $.range),
@@ -1693,7 +1692,9 @@ module.exports = grammar({
         )
       ),
 
-    _pattern_assignment: ($) =>
+    // Used where Ruby never reads a multiple assignment, such as a jump argument: `break a, b = 1` and `break a = 1, 2`
+    // are two arguments.
+    _single_assignment: ($) =>
       prec.right(
         PREC.ASSIGN,
         seq(field('left', $._lhs), '=', field('right', alias($._ordinary_rhs_expression, $._expression)))
@@ -1737,13 +1738,6 @@ module.exports = grammar({
             )
           )
         )
-      ),
-
-    // A jump argument is never a multiple assignment: Ruby reads `break a, b = 1` and `break a = 1, 2` as two arguments.
-    _jump_assignment: ($) =>
-      prec.right(
-        PREC.ASSIGN,
-        seq(field('left', $._lhs), '=', field('right', alias($._ordinary_rhs_expression, $._expression)))
       ),
 
     command_assignment: ($) =>
@@ -2698,7 +2692,7 @@ function patternArgument($, binary) {
     $.range,
     binary,
     alias($._pattern_unary, $.unary),
-    alias($._pattern_assignment, $.assignment)
+    alias($._single_assignment, $.assignment)
   );
 }
 
