@@ -771,10 +771,12 @@ static inline void push_heredoc_word_char(String *word, int32_t c) {
     }
 }
 
-// Returns whether the label is quoted, which lets it be empty.
-static inline bool scan_heredoc_word(TSLexer *lexer, Heredoc *heredoc) {
+// Returns whether the label is quoted, which lets it be empty. Where `<<` can also be a shift (`buf <<"<p>"`), a quoted
+// label must be a plain word, as real labels are, or it is no label.
+static inline bool scan_heredoc_word(TSLexer *lexer, Heredoc *heredoc, bool word_only) {
     String word = array_new();
     int32_t quote = 0;
+    bool plain = true;
 
     switch (lexer->lookahead) {
         case '\'':
@@ -783,6 +785,7 @@ static inline bool scan_heredoc_word(TSLexer *lexer, Heredoc *heredoc) {
             quote = lexer->lookahead;
             advance(lexer);
             while (lexer->lookahead != quote && !lexer->eof(lexer)) {
+                plain = plain && is_heredoc_word_char(lexer->lookahead);
                 push_heredoc_word_char(&word, lexer->lookahead);
                 advance(lexer);
             }
@@ -801,6 +804,10 @@ static inline bool scan_heredoc_word(TSLexer *lexer, Heredoc *heredoc) {
             break;
     }
 
+    if (word_only && !plain) {
+        word.size = 0;
+        quote = 0;
+    }
     heredoc->word = word;
     heredoc->allows_interpolation = quote != '\'';
     return quote != 0;
@@ -1281,7 +1288,7 @@ static inline bool scan(Scanner *scanner, TSLexer *lexer, const bool *valid_symb
                 heredoc.end_word_indentation_allowed = true;
             }
 
-            bool quoted = scan_heredoc_word(lexer, &heredoc);
+            bool quoted = scan_heredoc_word(lexer, &heredoc, valid_symbols[BINARY_STAR]);
             if (heredoc.word.size == 0 && !quoted) {
                 array_delete(&heredoc.word);
                 return false;
