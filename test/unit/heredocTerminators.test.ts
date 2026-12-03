@@ -154,6 +154,7 @@ test.each<[string, string[], string[]]>([
   ['[foo(out, bar), ((b, c) = [2, 3])]; out <<""\nbody\n\n', [], ['<<""']],
   ['[out, @x = 1] + ((x, y) = [2, 3]); out <<""\nbody\n\n', ['[out, @x = 1] + ((x, y) = [2, 3])'], ['<<""']],
   ['out, b, = [1, 2]; out <<""; b <<""', ['out <<""', 'b <<""'], []],
+  ['a, * # c\n b = [1, 2]; a <<""', ['a <<""'], []],
   ['/(?<out>a)/ =~ x ||= "a"; out <<""', ['/(?<out>a)/ =~ x ||= "a"', 'out <<""'], []],
   ['/(?<out>a)/ =~ x = a ? b : (out <<""\nbody\n\n)', ['/(?<out>a)/ =~ x = a ? b : (out <<""\nbody\n\n)'], ['<<""']],
   ['/(?<out>a)/ =~ x = callback do; end; out <<""', ['/(?<out>a)/ =~ x = callback do; end', 'out <<""'], []],

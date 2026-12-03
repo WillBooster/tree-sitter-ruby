@@ -2164,7 +2164,7 @@ static bool scan_assignment_target(Scanner *scanner, TSLexer *lexer, const bool 
 // list follows it up to the list's `=` or `in`, and only with the names whose list ends at the same offset, which this
 // returns (0 when no list follows). The bound keeps the lookahead linear; a longer list is left unbound.
 static uint32_t target_list_end(TSLexer *lexer, bool first_target) {
-    enum { AFTER_TARGET, EXPECT_TARGET, EXPECT_NAME } state = AFTER_TARGET;
+    enum { AFTER_TARGET, EXPECT_TARGET, AFTER_SPLAT, EXPECT_NAME } state = AFTER_TARGET;
     // A NEXT_TARGET may sit in nested parentheses that close before the list's end, but the list's `=` or `in` is never
     // inside a parenthesis opened after the name.
     int depth = 0;
@@ -2181,18 +2181,23 @@ static uint32_t target_list_end(TSLexer *lexer, bool first_target) {
             while (!at_eof(lexer) && lexer->lookahead != '\n') advance(lexer);
             continue;
         }
-        if (state == EXPECT_NAME || (state == EXPECT_TARGET && (is_symbol_word_start(c) || c == '@' || c == '$'))) {
+        bool optional_name = state == EXPECT_TARGET || state == AFTER_SPLAT;
+        if (state == EXPECT_NAME || (optional_name && (is_symbol_word_start(c) || c == '@' || c == '$'))) {
             while (lexer->lookahead == '@' || lexer->lookahead == '$') advance(lexer);
             if (!is_symbol_word_start(lexer->lookahead)) return 0;
-            bool is_in = state == EXPECT_TARGET && lexer->lookahead == 'i';
+            bool is_in = optional_name && lexer->lookahead == 'i';
             unsigned length = 0;
             while (is_symbol_word_character(lexer->lookahead)) {
                 is_in = is_in && (length > 0 || lexer->lookahead == 'i') && (length != 1 || lexer->lookahead == 'n');
                 length++;
                 advance(lexer);
             }
-            // A trailing comma before `in` (`for a, in list`).
+            // A trailing comma or an anonymous splat before `in` (`for a, in list`, `for a, * in list`).
             if (is_in && length == 2) return depth == min_depth ? lexer_byte_offset(lexer) : 0;
+            state = AFTER_TARGET;
+            continue;
+        }
+        if (state == AFTER_SPLAT) {
             state = AFTER_TARGET;
             continue;
         }
@@ -2201,9 +2206,7 @@ static uint32_t target_list_end(TSLexer *lexer, bool first_target) {
                 depth++;
             } else if (c == '*') {
                 advance(lexer);
-                while (is_horizontal_whitespace(lexer->lookahead)) advance(lexer);
-                int32_t next = lexer->lookahead;
-                state = is_symbol_word_start(next) || next == '@' || next == '$' ? EXPECT_NAME : AFTER_TARGET;
+                state = AFTER_SPLAT;
                 continue;
             } else if (c == ':') {
                 advance(lexer);
