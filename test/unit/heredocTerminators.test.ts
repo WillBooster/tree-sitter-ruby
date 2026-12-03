@@ -157,6 +157,12 @@ test.each<[string, string[], string[]]>([
   ['/(?<out>a)/ =~ x ||= "a"; out <<""', ['/(?<out>a)/ =~ x ||= "a"', 'out <<""'], []],
   ['/(?<out>a)/ =~ x = a ? b : (out <<""\nbody\n\n)', ['/(?<out>a)/ =~ x = a ? b : (out <<""\nbody\n\n)'], ['<<""']],
   ['/(?<out>a)/ =~ x = callback do; end; out <<""', ['/(?<out>a)/ =~ x = callback do; end', 'out <<""'], []],
+  [
+    '/(?<out>a)/ =~ x = a && callback do; end; out <<""',
+    ['/(?<out>a)/ =~ x = a && callback do; end', 'a && callback do; end', 'out <<""'],
+    [],
+  ],
+  ['/(?<out>a)/ =~ defined? a rescue out <<""', ['/(?<out>a)/ =~ defined? a ', 'out <<""'], []],
   ['foo.bar +/(?<out>a)/ =~ x; out <<""\nbody\n\n', ['+/(?<out>a)/ =~ x'], ['<<""']],
   ['/(?<out>a)/ =~ <<EOS \\\nbody\nEOS', ['/(?<out>a)/ =~ <<EOS \\\nbody\nEOS'], ['<<EOS']],
   [

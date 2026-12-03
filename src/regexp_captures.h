@@ -158,6 +158,11 @@ static void scan_regexp_captures(Scanner *scanner, TSLexer *lexer, const Literal
     array_delete(&pattern);
 }
 
+static bool right_operand_is_defined(TSLexer *lexer) {
+    while (is_horizontal_whitespace(lexer->lookahead)) advance(lexer);
+    return scan_word_text(lexer, "defined?");
+}
+
 static bool scan_capture_match_operator(Scanner *scanner, TSLexer *lexer) {
     if (!scanner->locals.capture) return false;
     LocalNode capture = *array_get(&scanner->locals.nodes, scanner->locals.capture - 1);
@@ -167,7 +172,10 @@ static bool scan_capture_match_operator(Scanner *scanner, TSLexer *lexer) {
     advance(lexer);
     if (lexer->lookahead != '~') return false;
     advance(lexer);
-    enum LocalNodeKind kind = scope_has_numbered_parameters(&scanner->locals) ? BLOCK_MATCH_SCOPE : MATCH_SCOPE;
+    lexer->mark_end(lexer);
+    bool block = scope_has_numbered_parameters(&scanner->locals);
+    enum LocalNodeKind kind = right_operand_is_defined(lexer) ? (block ? BLOCK_DEFINED_MATCH_SCOPE : DEFINED_MATCH_SCOPE)
+                                                              : (block ? BLOCK_MATCH_SCOPE : MATCH_SCOPE);
     scanner->locals.scope = intern_local_node(&scanner->locals, kind, scanner->locals.scope, capture.right);
     scanner->locals.capture = 0;
     lexer->result_symbol = CAPTURE_MATCH_OPERATOR;

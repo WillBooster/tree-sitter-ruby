@@ -5,7 +5,8 @@
 
 enum LocalNodeKind {
     NAME_PREFIX, BINDING_BRANCH, SCOPE_FRAME, BLOCK_FRAME,
-    SNAPSHOT_BYTE, TARGET_LIST, TARGET_END, LOCAL_STATE, TARGET_STATE, OPERATOR_STATE, CAPTURE_LOCATION, CAPTURE_STATE, MATCH_SCOPE, BLOCK_MATCH_SCOPE
+    SNAPSHOT_BYTE, TARGET_LIST, TARGET_END, LOCAL_STATE, TARGET_STATE, OPERATOR_STATE, CAPTURE_LOCATION, CAPTURE_STATE, MATCH_SCOPE, BLOCK_MATCH_SCOPE,
+    DEFINED_MATCH_SCOPE, BLOCK_DEFINED_MATCH_SCOPE
 };
 
 typedef struct {
@@ -84,13 +85,14 @@ static void record_local_binding(LocalScopes *locals, uint32_t name) {
 }
 
 static bool is_match_scope(enum LocalNodeKind kind) {
-    return kind == MATCH_SCOPE || kind == BLOCK_MATCH_SCOPE;
+    return kind == MATCH_SCOPE || kind == BLOCK_MATCH_SCOPE || kind == DEFINED_MATCH_SCOPE ||
+           kind == BLOCK_DEFINED_MATCH_SCOPE;
 }
 
 static bool scope_has_numbered_parameters(const LocalScopes *locals) {
     if (!locals->scope) return false;
     enum LocalNodeKind kind = array_get(&locals->nodes, locals->scope - 1)->kind;
-    return kind == BLOCK_FRAME || kind == BLOCK_MATCH_SCOPE;
+    return kind == BLOCK_FRAME || kind == BLOCK_MATCH_SCOPE || kind == BLOCK_DEFINED_MATCH_SCOPE;
 }
 
 static void enter_local_scope(LocalScopes *locals, bool inherit) {

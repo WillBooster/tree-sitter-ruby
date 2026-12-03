@@ -1564,6 +1564,22 @@
           {
             "type": "_arg",
             "named": true
+          },
+          {
+            "type": "call",
+            "named": true
+          },
+          {
+            "type": "call_with_block",
+            "named": true
+          },
+          {
+            "type": "element_reference",
+            "named": true
+          },
+          {
+            "type": "scope_resolution",
+            "named": true
           }
         ]
       },
@@ -3211,6 +3227,22 @@
           {
             "type": "_pattern_primitive",
             "named": true
+          },
+          {
+            "type": "call",
+            "named": true
+          },
+          {
+            "type": "call_with_block",
+            "named": true
+          },
+          {
+            "type": "element_reference",
+            "named": true
+          },
+          {
+            "type": "scope_resolution",
+            "named": true
           }
         ]
       },
@@ -3343,6 +3375,10 @@
         "types": [
           {
             "type": "_expression",
+            "named": true
+          },
+          {
+            "type": "call_with_block",
             "named": true
           }
         ]

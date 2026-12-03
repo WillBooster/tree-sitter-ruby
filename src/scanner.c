@@ -1689,6 +1689,11 @@ static bool in_capture_match(const Scanner *scanner) {
     return scanner->locals.scope && is_match_scope(array_get(&scanner->locals.nodes, scanner->locals.scope - 1)->kind);
 }
 
+static bool in_defined_capture_match(const Scanner *scanner) {
+    enum LocalNodeKind kind = array_get(&scanner->locals.nodes, scanner->locals.scope - 1)->kind;
+    return kind == DEFINED_MATCH_SCOPE || kind == BLOCK_DEFINED_MATCH_SCOPE;
+}
+
 static TokenType capture_match_end(const Scanner *scanner, const bool *valid_symbols) {
     if (!in_capture_match(scanner)) return NONE;
     if (valid_symbols[LEAVE_SCOPE]) return LEAVE_SCOPE;
@@ -1833,8 +1838,8 @@ static inline bool scan(Scanner *scanner, TSLexer *lexer, const bool *valid_symb
                     lexer->result_symbol = BEFORE_MATCH_DO;
                     return true;
                 }
-                // Only a keyword can follow a complete assignment, while `rescue` continues its value.
-                if (assigned && (!keyword || !strcmp(word, "rescue") ||
+                // Only a keyword can follow a complete operand, while `rescue` continues an assignment's value.
+                if (assigned && (!keyword || (!strcmp(word, "rescue") && !in_defined_capture_match(scanner)) ||
                                  !(is_clause_keyword(word) || is_modifier_keyword(word)))) {
                     return false;
                 }

@@ -162,6 +162,7 @@ module.exports = grammar({
     [$.binary, $._capture_block_binary],
     [$._arg, $.call_with_block],
     [$._capture_operand, $.call_with_block],
+    [$.assignment, $._capture_assignment],
     [$._for_pattern_arg, $._arg],
     [$._yield_value, $._value_argument_expression, $.pair],
     [$._yield_value, $._value_argument_expression],
@@ -1831,7 +1832,9 @@ module.exports = grammar({
               alias($._ordinary_rhs_expression, $._expression),
               $.splat_argument,
               $.right_assignment_list,
-              $._capture_block_operand
+              $._capture_block_operand,
+              alias($._capture_block_rescue, $.rescue_modifier),
+              alias($._capture_assignment, $.assignment)
             )
           )
         )
@@ -1842,7 +1845,14 @@ module.exports = grammar({
         seq(
           field('left', $._lhs),
           field('operator', assignmentOperator($)),
-          field('right', choice(alias($._ordinary_rhs_expression, $._expression), $._capture_block_operand))
+          field(
+            'right',
+            choice(
+              alias($._ordinary_rhs_expression, $._expression),
+              $._capture_block_operand,
+              alias($._capture_block_rescue, $.rescue_modifier)
+            )
+          )
         )
       ),
     _capture_defined: ($) =>
@@ -1865,16 +1875,36 @@ module.exports = grammar({
       choice(
         $._capture_block_receiver,
         alias($._capture_block_binary, $.binary),
-        alias($._capture_block_unary, $.unary)
+        alias($._capture_block_unary, $.unary),
+        alias($._capture_block_conditional, $.conditional),
+        alias($._capture_block_range, $.range)
       ),
+    _capture_block_conditional: ($) =>
+      prec.right(
+        PREC.CONDITIONAL,
+        seq(
+          field('condition', $._arg),
+          '?',
+          field('consequence', $._arg),
+          ':',
+          field('alternative', $._capture_block_operand)
+        )
+      ),
+    _capture_block_range: ($) =>
+      prec.right(
+        PREC.RANGE,
+        seq(field('begin', $._arg), field('operator', choice('..', '...')), field('end', $._capture_block_operand))
+      ),
+    _capture_block_rescue: ($) =>
+      prec(PREC.RESCUE, seq(field('body', $._arg), 'rescue', field('handler', $._capture_block_operand))),
     _capture_block_unary: ($) =>
       strongUnaryExpression($._capture_block_operand, choice(alias($._unary_minus, '-'), '+')),
     _capture_block_binary: ($) =>
       choice(
         binaryExpression($, $._capture_block_operand, choice($._arg, $._capture_block_operand), {
-          minimumPrecedence: PREC.RELATIONAL,
+          allowKeyword: false,
         }),
-        binaryExpression($, $._arg, $._capture_block_operand, { minimumPrecedence: PREC.RELATIONAL })
+        binaryExpression($, $._arg, $._capture_block_operand, { allowKeyword: false })
       ),
     _capture_block_receiver: ($) =>
       choice(
