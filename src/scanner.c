@@ -442,13 +442,30 @@ static inline void scan_scope_keyword(Scanner *scanner, TSLexer *lexer, const ch
 }
 
 // Reads the rest of the line within a bounded lookahead and returns whether it holds an `end` word or, for an endless
-// definition, an `=` outside parentheses.
+// definition, an `=` outside parentheses, skipping quoted strings and a trailing comment.
 static inline bool rest_of_line_closes(TSLexer *lexer, bool endless) {
     unsigned budget = PARAMETER_LOOKAHEAD;
     unsigned depth = 0;
     int32_t previous = ' ';
     while (lexer->lookahead != '\n' && advance_within_peek(lexer, &budget)) {
         int32_t c = lexer->lookahead;
+        if (c == '#') {
+            return false;
+        }
+        if (c == '"' || c == '\'' || c == '`') {
+            advance(lexer);
+            while (lexer->lookahead != c && lexer->lookahead != '\n' && advance_within_peek(lexer, &budget)) {
+                if (lexer->lookahead == '\\') {
+                    advance(lexer);
+                }
+                advance(lexer);
+            }
+            previous = c;
+            if (lexer->lookahead == c) {
+                advance(lexer);
+            }
+            continue;
+        }
         if (c == '(' || c == '[' || c == '{') {
             depth++;
         } else if ((c == ')' || c == ']' || c == '}') && depth > 0) {
