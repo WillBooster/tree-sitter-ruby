@@ -1262,9 +1262,11 @@ module.exports = grammar({
           $.nil,
           $.true,
           $.false,
-          alias(seq(field('method', $.identifier), field('arguments', $.argument_list)), $.call)
+          alias($._bare_lambda_default_call, $.call)
         )
       ),
+
+    _bare_lambda_default_call: ($) => seq(field('method', $.identifier), field('arguments', $.argument_list)),
 
     _parenthesized_lambda_parameters: ($) =>
       seq('(', commaSep($._formal_parameter), optional(seq(';', sep1(field('locals', $.identifier), ','))), ')'),
