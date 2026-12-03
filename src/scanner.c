@@ -50,6 +50,7 @@ typedef enum {
     SCOPE_CLOSE,
     LOCAL_VARIABLE,
     PARAMETER_BINDING,
+    LAMBDA_BRACE,
 
     NONE
 } TokenType;
@@ -697,7 +698,9 @@ static inline bool scan_open_delimiter(Scanner *scanner, TSLexer *lexer, Literal
             literal->open_delimiter = literal->close_delimiter = lexer->lookahead;
             literal->allows_interpolation = true;
             advance(lexer);
-            if (valid_symbols[FORWARD_SLASH]) {
+            // `//` after an operand would divide by a regex, which real code does not do, so it is an empty regex
+            // (`(//..//)`).
+            if (valid_symbols[FORWARD_SLASH] && lexer->lookahead != '/') {
                 if (!scanner->has_leading_whitespace) {
                     return false;
                 }
@@ -807,8 +810,8 @@ static inline bool scan_open_delimiter(Scanner *scanner, TSLexer *lexer, Literal
                     }
                     literal->type = STRING_START;
                     literal->allows_interpolation = true;
-                    // `%=` is the modulo assignment, so only a typed literal (`%r=a=`) takes `=` as its delimiter.
-                    if (lexer->lookahead == '=') {
+                    // As in Ruby, `%=` after an operand (`total %= 3`, `log %=a=`) is the modulo assignment.
+                    if (lexer->lookahead == '=' && valid_symbols[FORWARD_SLASH]) {
                         return false;
                     }
                     break;
@@ -1413,6 +1416,12 @@ static inline bool scan(Scanner *scanner, TSLexer *lexer, const bool *valid_symb
 
         default:
             break;
+    }
+
+    if (valid_symbols[LAMBDA_BRACE] && !error_recovery && lexer->lookahead == '{') {
+        advance(lexer);
+        lexer->result_symbol = LAMBDA_BRACE;
+        return true;
     }
 
     if (!error_recovery && (valid_symbols[LOCAL_VARIABLE] || valid_symbols[PARAMETER_BINDING]) &&

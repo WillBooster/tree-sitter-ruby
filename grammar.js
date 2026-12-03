@@ -92,6 +92,7 @@ module.exports = grammar({
     $._scope_close,
     $._local_variable,
     $._parameter_binding,
+    $._lambda_brace,
   ],
 
   extras: ($) => [$.comment, $.heredoc_body, /\s/, /\\\r?\n/],
@@ -1208,12 +1209,61 @@ module.exports = grammar({
           optional(
             choice(
               alias($._parenthesized_lambda_parameters, $.lambda_parameters),
-              alias($.bare_parameters, $.lambda_parameters)
+              alias($._bare_lambda_parameters, $.lambda_parameters)
             )
           )
         ),
-        field('body', choice($.block, $.do_block)),
+        field('body', choice(alias($._lambda_block, $.block), $.do_block)),
         $._scope_close
+      ),
+
+    // As with parse.y's tLAMBEG, the scanner emits this `{` where a lambda body can start, so that it opens the body
+    // after bare parameters even where a parameter default could take a block or start a hash (`-> a=b() { }`,
+    // `-> x: { }`).
+    _lambda_block: ($) =>
+      seq(
+        alias($._lambda_brace, '{'),
+        $._block_scope_open,
+        field('parameters', optional($.block_parameters)),
+        optional(field('body', $.block_body)),
+        '}',
+        $._scope_close
+      ),
+
+    _bare_lambda_parameters: ($) => sep1($._bare_lambda_parameter, ','),
+
+    // The body follows bare parameters, so their defaults are kept to simple values (`-> x=1 { }`, `-> a=a() { a }`).
+    _bare_lambda_parameter: ($) =>
+      choice(
+        $._parameter_name,
+        $.splat_parameter,
+        $.hash_splat_parameter,
+        $.block_parameter,
+        alias($._bare_lambda_keyword_parameter, $.keyword_parameter),
+        alias($._bare_lambda_optional_parameter, $.optional_parameter)
+      ),
+
+    _bare_lambda_keyword_parameter: ($) =>
+      seq(field('name', $._parameter_name), token.immediate(':'), field('value', optional($._bare_lambda_default))),
+
+    _bare_lambda_optional_parameter: ($) =>
+      seq(field('name', $._parameter_name), '=', field('value', $._bare_lambda_default)),
+
+    _bare_lambda_default: ($) =>
+      prec(
+        1,
+        choice(
+          $._literal,
+          $.string,
+          $.array,
+          $.identifier,
+          $.constant,
+          $.scope_resolution,
+          $.nil,
+          $.true,
+          $.false,
+          alias(seq(field('method', $.identifier), field('arguments', $.argument_list)), $.call)
+        )
       ),
 
     _parenthesized_lambda_parameters: ($) =>
