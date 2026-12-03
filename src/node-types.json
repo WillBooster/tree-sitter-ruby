@@ -710,6 +710,10 @@
           "named": true
         },
         {
+          "type": "_primary",
+          "named": true
+        },
+        {
           "type": "block_argument",
           "named": true
         },
@@ -723,10 +727,6 @@
         },
         {
           "type": "pair",
-          "named": true
-        },
-        {
-          "type": "parenthesized_statements",
           "named": true
         },
         {
@@ -1589,10 +1589,6 @@
         "types": [
           {
             "type": "_arg",
-            "named": true
-          },
-          {
-            "type": "call",
             "named": true
           },
           {
@@ -3072,10 +3068,6 @@
             "named": true
           },
           {
-            "type": "call",
-            "named": true
-          },
-          {
             "type": "element_reference",
             "named": true
           },
@@ -3085,14 +3077,6 @@
           },
           {
             "type": "scope_resolution",
-            "named": true
-          },
-          {
-            "type": "string",
-            "named": true
-          },
-          {
-            "type": "yield",
             "named": true
           }
         ]
@@ -3200,10 +3184,6 @@
           },
           {
             "type": "_pattern_primitive",
-            "named": true
-          },
-          {
-            "type": "call",
             "named": true
           },
           {

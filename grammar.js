@@ -223,6 +223,8 @@ module.exports = grammar({
     [$._command_not, $._test_pattern_not],
     [$.unary, $._command_not],
     [$._command_value, $._argument_command_value, $._yield_value],
+    [$._jump_binary, $.binary],
+    [$._jump_range, $.range],
     [$._argument_command_value, $._chained_match_pattern, $._yield_value],
     [$._argument_command_value, $._yield_value, $.pair],
     [$._argument_command_value, $._yield_value],
@@ -242,7 +244,7 @@ module.exports = grammar({
     [$._arg, $._pattern_arg],
     [$._chained_assignment, $._pattern_chained_assignment],
     [$.command_assignment, $._pattern_command_assignment],
-    [$.assignment, $._pattern_assignment],
+    [$.assignment, $._single_assignment],
     [$._command_argument, $._yield_call_pair_key_arguments],
     [$._yield_argument, $._yield_call_pair_key_arguments],
     [$._yield_argument, $._command_argument, $._yield_call_pair_key_arguments],
@@ -544,12 +546,12 @@ module.exports = grammar({
 
     return_command: ($) => prec.left(seq('return', alias($.command_argument_list, $.argument_list))),
     yield_command: ($) => prec.left(seq('yield', alias($._yield_argument_list, $.argument_list))),
-    break_command: ($) => prec.left(seq('break', alias($.command_argument_list, $.argument_list))),
-    next_command: ($) => prec.left(seq('next', alias($.command_argument_list, $.argument_list))),
+    break_command: ($) => prec.left(seq('break', alias($._jump_argument_list, $.argument_list))),
+    next_command: ($) => prec.left(seq('next', alias($._jump_argument_list, $.argument_list))),
     return: ($) => prec.left(seq('return', optional($._jump_operand))),
     yield: ($) => prec.left(seq('yield', optional($.argument_list))),
-    break: ($) => prec.left(seq('break', optional(choice($.argument_list, $._jump_operand)))),
-    next: ($) => prec.left(seq('next', optional(choice($.argument_list, $._jump_operand)))),
+    break: ($) => prec.left(seq('break', optional($._jump_operand))),
+    next: ($) => prec.left(seq('next', optional($._jump_operand))),
     redo: ($) => prec.left(seq('redo', optional($.argument_list))),
     retry: ($) => prec.left(seq('retry', optional($.argument_list))),
 
@@ -1172,18 +1174,24 @@ module.exports = grammar({
       ),
 
     _arg: ($) =>
-      choice(
-        alias($._unary_minus_pow, $.unary),
-        $._primary,
-        alias($._endless_method, $.method),
-        alias($._endless_singleton_method, $.singleton_method),
-        $.assignment,
-        $.operator_assignment,
-        $.conditional,
-        $.range,
-        $.binary,
-        $.unary
+      ordinaryArgument($, { assignment: $.assignment, binary: $.binary, conditional: $.conditional, range: $.range }),
+
+    _jump_arg: ($) =>
+      prec(
+        1,
+        ordinaryArgument($, {
+          assignment: alias($._single_assignment, $.assignment),
+          binary: alias($._jump_binary, $.binary),
+          conditional: alias($._jump_conditional, $.conditional),
+          range: alias($._jump_range, $.range),
+        })
       ),
+
+    _jump_binary: ($) => choice(binaryExpression($, $._jump_arg), $._capture_match),
+
+    _jump_conditional: ($) => conditionalExpression($, $._jump_arg),
+
+    _jump_range: ($) => rangeExpression($, $._jump_arg, true),
 
     _unary_minus_pow: ($) =>
       seq(field('operator', alias($._unary_minus_num, '-')), field('operand', alias($._pow, $.binary))),
@@ -1356,6 +1364,25 @@ module.exports = grammar({
     _grouped_command_argument_list: ($) => $.parenthesized_statements,
 
     command_argument_list: ($) => prec.right(seq($._command_argument, repeat(seq(',', $._value_argument)))),
+
+    _jump_argument_list: ($) => prec.right(seq($._jump_argument, repeat(seq(',', $._jump_value_argument)))),
+
+    _jump_argument: ($) =>
+      prec.left(1, argument($, $._jump_argument_value, $._command_pair, alias($._jump_pair, $.pair))),
+
+    _jump_value_argument: ($) =>
+      prec.left(
+        choice($._jump_arg, $.splat_argument, $.hash_splat_argument, $.block_argument, alias($._jump_pair, $.pair))
+      ),
+
+    _jump_argument_value: ($) =>
+      prec.right(
+        choice(
+          commandValue($, false, $._jump_arg),
+          alias($._ordinary_chained_assignment, $.assignment),
+          alias($._ordinary_chained_operator_assignment, $.operator_assignment)
+        )
+      ),
 
     _yield_argument_list: ($) => prec.right(commaSep1($._yield_argument)),
 
@@ -1665,7 +1692,9 @@ module.exports = grammar({
         )
       ),
 
-    _pattern_assignment: ($) =>
+    // Used where Ruby never reads a multiple assignment, such as a jump argument: `break a, b = 1` and `break a = 1, 2`
+    // are two arguments.
+    _single_assignment: ($) =>
       prec.right(
         PREC.ASSIGN,
         seq(field('left', $._lhs), '=', field('right', alias($._ordinary_rhs_expression, $._expression)))
@@ -2207,36 +2236,9 @@ module.exports = grammar({
 
     hash: ($) => seq('{', optional(seq(commaSep1(choice($.pair, $.hash_splat_argument)), optional(','))), '}'),
 
-    pair: ($) =>
-      prec.dynamic(
-        3,
-        prec.right(
-          choice(
-            seq(field('key', $._arg), '=>', field('value', $._arg)),
-            seq(field('key', choice($.string)), token.immediate(':'), field('value', $._arg)),
-            seq(
-              field(
-                'key',
-                choice(
-                  $.hash_key_symbol,
-                  alias($.identifier, $.hash_key_symbol),
-                  alias($.constant, $.hash_key_symbol),
-                  alias($.identifier_suffix, $.hash_key_symbol),
-                  alias($.constant_suffix, $.hash_key_symbol)
-                )
-              ),
-              token.immediate(':'),
-              choice(
-                field('value', optional($._arg)),
-                // This alternative never matches, because '_no_line_break' tokens do not exist.
-                // The purpose is give a hint to the scanner that it should not produce any line-break
-                // terminators at this point.
-                $._no_line_break
-              )
-            )
-          )
-        )
-      ),
+    pair: ($) => hashPair($, $._arg),
+
+    _jump_pair: ($) => hashPair($, $._jump_arg, $._jump_arg),
 
     lambda: ($) =>
       seq(
@@ -2565,8 +2567,9 @@ function commandPairHead($, key, allowBlockContinuation = true) {
  * @param {GrammarSymbols<string>} $
  * @param {RuleOrLiteral} expression
  * @param {RuleOrLiteral} commandPairRule
+ * @param {RuleOrLiteral} pair
  */
-function argument($, expression, commandPairRule = $._command_pair) {
+function argument($, expression, commandPairRule = $._command_pair, pair = $.pair) {
   return prec.left(
     choice(
       expression,
@@ -2574,7 +2577,7 @@ function argument($, expression, commandPairRule = $._command_pair) {
       $.hash_splat_argument,
       $.forward_argument,
       $.block_argument,
-      $.pair,
+      pair,
       alias(commandPairRule, $.pair),
       alias($._command_definition_pair, $.pair)
     )
@@ -2689,7 +2692,7 @@ function patternArgument($, binary) {
     $.range,
     binary,
     alias($._pattern_unary, $.unary),
-    alias($._pattern_assignment, $.assignment)
+    alias($._single_assignment, $.assignment)
   );
 }
 
@@ -2733,9 +2736,68 @@ function callExpression($, primary, member, allowDoBlock = true) {
 
 /**
  * @param {GrammarSymbols<string>} $
- * @param {boolean} allowAssignment
+ * @param {RuleOrLiteral} key the key before `=>`
+ * @param {RuleOrLiteral} value
  */
-function commandValue($, allowAssignment) {
+function hashPair($, key, value = $._arg) {
+  return prec.dynamic(
+    3,
+    prec.right(
+      choice(
+        seq(field('key', key), '=>', field('value', value)),
+        seq(field('key', choice($.string)), token.immediate(':'), field('value', value)),
+        seq(
+          field(
+            'key',
+            choice(
+              $.hash_key_symbol,
+              alias($.identifier, $.hash_key_symbol),
+              alias($.constant, $.hash_key_symbol),
+              alias($.identifier_suffix, $.hash_key_symbol),
+              alias($.constant_suffix, $.hash_key_symbol)
+            )
+          ),
+          token.immediate(':'),
+          choice(
+            field('value', optional(value)),
+            // This alternative never matches, because '_no_line_break' tokens do not exist.
+            // The purpose is give a hint to the scanner that it should not produce any line-break
+            // terminators at this point.
+            $._no_line_break
+          )
+        )
+      )
+    )
+  );
+}
+
+/**
+ * The rules that start with an operand are parameters, so that a copy of `_arg` can restrict its leftmost operand.
+ *
+ * @param {GrammarSymbols<string>} $
+ * @param {{assignment: RuleOrLiteral, binary: RuleOrLiteral, conditional: RuleOrLiteral, range: RuleOrLiteral}} rules
+ */
+function ordinaryArgument($, { assignment, binary, conditional, range }) {
+  return choice(
+    alias($._unary_minus_pow, $.unary),
+    $._primary,
+    alias($._endless_method, $.method),
+    alias($._endless_singleton_method, $.singleton_method),
+    assignment,
+    $.operator_assignment,
+    conditional,
+    range,
+    binary,
+    $.unary
+  );
+}
+
+/**
+ * @param {GrammarSymbols<string>} $
+ * @param {boolean} allowAssignment
+ * @param {RuleOrLiteral} ordinary
+ */
+function commandValue($, allowAssignment, ordinary = $._arg) {
   return choice(
     prec(0, alias($._command_not, $.unary)),
     prec(0, alias($._test_pattern_not, $.unary)),
@@ -2754,7 +2816,7 @@ function commandValue($, allowAssignment) {
     alias($.yield_command, $.yield),
     alias($.break_command, $.break),
     alias($.next_command, $.next),
-    $._arg
+    ordinary
   );
 }
 
