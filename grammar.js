@@ -1015,8 +1015,8 @@ module.exports = grammar({
               // An embedded document ends only at a line starting with `=end` and a blank or the line end.
               seq(
                 /=begin.*\r?\n/,
-                repeat(/([^=\r\n].*|=|=[^e\r\n].*|=e|=e[^n\r\n].*|=en|=en[^d\r\n].*|=end[^ \t\r\n].*)?\r?\n/),
-                /=end([ \t].*)?/
+                repeat(/([^=\r\n].*|=|=[^e\r\n].*|=e|=e[^n\r\n].*|=en|=en[^d\r\n].*|=end[^ \t\f\v\r\n].*)?\r?\n/),
+                /=end([ \t\f\v\r].*)?/
               )
             )
           )
