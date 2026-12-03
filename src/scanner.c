@@ -229,7 +229,7 @@ static inline bool is_at_line_start(const TSLexer *lexer) {
     return position.column == 0;
 }
 static inline uint32_t scan_local_name(TSLexer *lexer, char *word, size_t capacity, size_t *length);
-static inline void scan_scope_keyword(Scanner *scanner, TSLexer *lexer, const char *word, uint32_t column);
+static inline bool scan_scope_keyword(Scanner *scanner, TSLexer *lexer, const char *word, uint32_t column);
 static inline bool is_local(const Scanner *scanner, uint32_t hash);
 static inline void mark_operand_before_gap(Scanner *scanner, TSLexer *lexer);
 static inline void bind_local(Scanner *scanner, uint32_t hash, uint32_t column);
@@ -238,6 +238,7 @@ static inline void enter_line(Scanner *scanner, uint32_t column, const char *wor
 static inline void push_opener(Scanner *scanner, uint32_t column);
 static inline bool line_opens_block(TSLexer *lexer);
 static inline bool units_open_block(const uint8_t *units, uint32_t count);
+static inline bool starts_loop_keyword(const uint8_t *units, uint32_t count);
 static inline bool is_one_of(const char *word, const char *const *words);
 static const char *const CLAUSE_KEYWORDS[] = {"else", "elsif", "rescue", "ensure", "when", "in", "then", NULL};
 static inline bool advance_within(TSLexer *lexer, unsigned *budget);
@@ -322,8 +323,8 @@ static inline void scan_line_start_names(Scanner *scanner, TSLexer *lexer, uint3
         uint8_t saved_columns[MAX_LOCALS];
         memcpy(saved_locals, scanner->locals, sizeof(saved_locals));
         memcpy(saved_columns, scanner->local_columns, sizeof(saved_columns));
-        scan_scope_keyword(scanner, lexer, word, column);
-        if (rest_of_line_closes(lexer, strcmp(word, "def") == 0)) {
+        bool may_be_endless = scan_scope_keyword(scanner, lexer, word, column);
+        if (rest_of_line_closes(lexer, may_be_endless)) {
             scanner->local_count = saved_count;
             memcpy(scanner->locals, saved_locals, sizeof(saved_locals));
             memcpy(scanner->local_columns, saved_columns, sizeof(saved_columns));
@@ -379,29 +380,42 @@ static inline uint32_t scan_local_name(TSLexer *lexer, char *word, size_t capaci
 }
 
 // `def`, `class` and `module` start a scope without the enclosing names; a `def` binds its parenthesized parameters,
-// read within a bounded lookahead so that each definition costs constant time, for its body right of its column.
-static inline void scan_scope_keyword(Scanner *scanner, TSLexer *lexer, const char *word, uint32_t column) {
+// read within a bounded lookahead so that each definition costs constant time, for its body right of its column. Returns
+// whether the definition may still be endless, which bare parameters (`def name value = nil`) rule out.
+static inline bool scan_scope_keyword(Scanner *scanner, TSLexer *lexer, const char *word, uint32_t column) {
     scanner->local_count = 0;
     if (strcmp(word, "def") != 0) {
-        return;
+        return false;
     }
     unsigned budget = PARAMETER_LOOKAHEAD;
     // A setter name (`def name=(value)`) keeps its `=`; a spaced one separates an endless body.
     int32_t previous = ' ';
+    bool name_started = false;
+    bool gap = false;
     while (lexer->lookahead != '(' && lexer->lookahead != '\n' && lexer->lookahead != ';' &&
            (lexer->lookahead != '=' || is_iden_char(previous) || previous == ']')) {
+        if (is_ascii_space(lexer->lookahead)) {
+            gap = name_started;
+        } else if (gap) {
+            return false;
+        } else {
+            name_started = true;
+        }
         previous = lexer->lookahead;
         if (!advance_within(lexer, &budget)) {
-            return;
+            return false;
         }
     }
-    if (lexer->lookahead != '(' || !advance_within(lexer, &budget)) {
-        return;
+    if (lexer->lookahead != '(') {
+        return lexer->lookahead == '=';
+    }
+    if (!advance_within(lexer, &budget)) {
+        return false;
     }
     for (;;) {
         while (is_ascii_space(lexer->lookahead) || lexer->lookahead == '*' || lexer->lookahead == '&') {
             if (!advance_within(lexer, &budget)) {
-                return;
+                return true;
             }
         }
         char name[1] = {0};
@@ -419,20 +433,20 @@ static inline void scan_scope_keyword(Scanner *scanner, TSLexer *lexer, const ch
             } else if (lexer->lookahead == '"' || lexer->lookahead == '\'') {
                 int32_t quote = lexer->lookahead;
                 if (!advance_within(lexer, &budget)) {
-                    return;
+                    return true;
                 }
                 while (lexer->lookahead != quote) {
                     if ((lexer->lookahead == '\\' && !advance_within(lexer, &budget)) || !advance_within(lexer, &budget)) {
-                        return;
+                        return true;
                     }
                 }
             }
             if (!advance_within(lexer, &budget)) {
-                return;
+                return true;
             }
         }
         if (lexer->lookahead != ',' || !advance_within(lexer, &budget)) {
-            return;
+            return true;
         }
     }
 }
@@ -568,6 +582,18 @@ static inline void push_opener(Scanner *scanner, uint32_t column) {
     scanner->openers[scanner->opener_count++] = column < UINT8_MAX ? (uint8_t)column : UINT8_MAX;
 }
 
+// Whether `while`, `until` or `for`, whose `do` delimits a loop rather than a block, starts at `units`.
+static inline bool starts_loop_keyword(const uint8_t *units, uint32_t count) {
+    static const char *const LOOPS[] = {"while", "until", "for"};
+    for (size_t k = 0; k < sizeof(LOOPS) / sizeof(LOOPS[0]); k++) {
+        size_t length = strlen(LOOPS[k]);
+        if (count > length && memcmp(units, LOOPS[k], length) == 0 && !is_iden_char(units[length])) {
+            return true;
+        }
+    }
+    return false;
+}
+
 // The same as `line_opens_block` over UTF-8 bytes read without advancing the lexer.
 static inline bool units_open_block(const uint8_t *units, uint32_t count) {
     bool opener = false;
@@ -594,6 +620,9 @@ static inline bool units_open_block(const uint8_t *units, uint32_t count) {
                 return false;
             }
             continue;
+        }
+        if (!is_iden_char(previous) && previous != '.' && previous != ':' && starts_loop_keyword(&units[i], count - i)) {
+            return false;
         }
         if (c == '{') {
             opener = true;
