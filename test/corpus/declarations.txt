@@ -1024,3 +1024,31 @@ end
 (program
   (method
     (operator)))
+
+================================================================================
+endless method with a command call body
+================================================================================
+
+def kinds = raise NotImplementedError, "must implement kinds"
+def self.name = format "%s", value
+
+--------------------------------------------------------------------------------
+
+(program
+  (method
+    (identifier)
+    (call
+      (identifier)
+      (argument_list
+        (constant)
+        (string
+          (string_content)))))
+  (singleton_method
+    (self)
+    (identifier)
+    (call
+      (identifier)
+      (argument_list
+        (string
+          (string_content))
+        (identifier)))))

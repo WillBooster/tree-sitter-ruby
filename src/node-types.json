@@ -62,6 +62,10 @@
         "named": true
       },
       {
+        "type": "method",
+        "named": true
+      },
+      {
         "type": "next",
         "named": true
       },
@@ -71,6 +75,10 @@
       },
       {
         "type": "return",
+        "named": true
+      },
+      {
+        "type": "singleton_method",
         "named": true
       },
       {
@@ -2423,6 +2431,10 @@
             "named": true
           },
           {
+            "type": "call",
+            "named": true
+          },
+          {
             "type": "rescue_modifier",
             "named": true
           }
@@ -3094,6 +3106,10 @@
           },
           {
             "type": "body_statement",
+            "named": true
+          },
+          {
+            "type": "call",
             "named": true
           },
           {

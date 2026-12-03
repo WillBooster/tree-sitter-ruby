@@ -140,11 +140,29 @@ module.exports = grammar({
 
     method: ($) => seq('def', $._method_rest),
 
-    singleton_method: ($) =>
+    singleton_method: ($) => seq('def', $._singleton_method_object, $._method_rest),
+
+    _singleton_method_object: ($) =>
+      seq(choice(field('object', $._variable), seq('(', field('object', $._arg), ')')), choice('.', '::')),
+
+    // An endless definition whose body is a command call (`def name = raise Error, "message"`) ends its statement, so
+    // it is no primary expression.
+    _command_method: ($) => seq('def', $._command_method_rest),
+
+    _command_singleton_method: ($) => seq('def', $._singleton_method_object, $._command_method_rest),
+
+    _command_method_rest: ($) =>
       seq(
-        'def',
-        seq(choice(field('object', $._variable), seq('(', field('object', $._arg), ')')), choice('.', '::')),
-        $._method_rest
+        field('name', $._method_name),
+        optional(field('parameters', alias($.parameters, $.method_parameters))),
+        '=',
+        field('body', alias($._endless_command, $.call))
+      ),
+
+    _endless_command: ($) =>
+      seq(
+        choice($._call, field('method', choice($._variable, $._function_identifier))),
+        field('arguments', alias($.command_argument_list, $.argument_list))
       ),
 
     _method_rest: ($) =>
@@ -547,6 +565,8 @@ module.exports = grammar({
         alias($.command_operator_assignment, $.operator_assignment),
         alias($.command_call, $.call),
         alias($.command_call_with_block, $.call),
+        alias($._command_method, $.method),
+        alias($._command_singleton_method, $.singleton_method),
         prec.left(alias($._chained_command_call, $.call)),
         alias($.return_command, $.return),
         alias($.yield_command, $.yield),
