@@ -568,6 +568,7 @@ module.exports = grammar({
         alias($._command_method, $.method),
         alias($._command_singleton_method, $.singleton_method),
         prec.left(alias($._chained_command_call, $.call)),
+        alias($._chained_command_call_arguments, $.call),
         alias($.return_command, $.return),
         alias($.yield_command, $.yield),
         alias($.break_command, $.break),
@@ -701,6 +702,10 @@ module.exports = grammar({
         field('operator', $._call_operator),
         field('method', choice($.identifier, $._function_identifier, $.operator, $.constant))
       ),
+
+    // A parenthesized call on a block-bearing command (`expect(x).to receive(:y) do ... end.and_return(1, 2)`) ends its
+    // statement: making it a primary for further chaining costs about a tenth of the parse states.
+    _chained_command_call_arguments: ($) => seq($._chained_command_call, field('arguments', $.argument_list)),
 
     call: ($) => {
       const receiver = choice($._call, field('method', choice($._variable, $._function_identifier)));

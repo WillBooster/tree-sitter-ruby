@@ -121,7 +121,9 @@ static inline unsigned serialize(Scanner *scanner, char *buffer) {
         buffer[size++] = (char)heredoc->allows_interpolation;
         buffer[size++] = (char)(heredoc->started | heredoc->mid_line << 1);
         buffer[size++] = (char)heredoc->word.size;
-        memcpy(&buffer[size], heredoc->word.contents, heredoc->word.size);
+        if (heredoc->word.size > 0) {
+            memcpy(&buffer[size], heredoc->word.contents, heredoc->word.size);
+        }
         size += heredoc->word.size;
     }
 
@@ -158,8 +160,10 @@ static inline void deserialize(Scanner *scanner, const char *buffer, unsigned le
 
         heredoc.word = (String)array_new();
         uint8_t word_length = buffer[size++];
-        array_reserve(&heredoc.word, word_length);
-        memcpy(heredoc.word.contents, &buffer[size], word_length);
+        if (word_length > 0) {
+            array_reserve(&heredoc.word, word_length);
+            memcpy(heredoc.word.contents, &buffer[size], word_length);
+        }
         heredoc.word.size = word_length;
         size += word_length;
         array_push(&scanner->open_heredocs, heredoc);
@@ -767,7 +771,8 @@ static inline void push_heredoc_word_char(String *word, int32_t c) {
     }
 }
 
-static inline void scan_heredoc_word(TSLexer *lexer, Heredoc *heredoc) {
+// Returns whether the label is quoted, which lets it be empty.
+static inline bool scan_heredoc_word(TSLexer *lexer, Heredoc *heredoc) {
     String word = array_new();
     int32_t quote = 0;
 
@@ -798,6 +803,7 @@ static inline void scan_heredoc_word(TSLexer *lexer, Heredoc *heredoc) {
 
     heredoc->word = word;
     heredoc->allows_interpolation = quote != '\'';
+    return quote != 0;
 }
 
 static inline bool scan_short_interpolation(TSLexer *lexer, const bool has_content, const TSSymbol content_symbol) {
@@ -846,7 +852,9 @@ static inline bool scan_heredoc_content(Scanner *scanner, TSLexer *lexer) {
     heredoc->mid_line = false;
 
     for (;;) {
-        if (position_in_word == heredoc->word.size) {
+        // An empty label (`<<""`) ends the body at a blank line, which starts at column 0.
+        if (look_for_heredoc_end && position_in_word == heredoc->word.size &&
+            (position_in_word > 0 || lexer->get_column(lexer) == 0)) {
             if (!has_content) {
                 lexer->mark_end(lexer);
             }
@@ -1273,8 +1281,8 @@ static inline bool scan(Scanner *scanner, TSLexer *lexer, const bool *valid_symb
                 heredoc.end_word_indentation_allowed = true;
             }
 
-            scan_heredoc_word(lexer, &heredoc);
-            if (heredoc.word.size == 0) {
+            bool quoted = scan_heredoc_word(lexer, &heredoc);
+            if (heredoc.word.size == 0 && !quoted) {
                 array_delete(&heredoc.word);
                 return false;
             }
