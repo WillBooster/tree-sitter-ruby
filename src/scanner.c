@@ -1856,6 +1856,7 @@ static inline bool scan(Scanner *scanner, TSLexer *lexer, const bool *valid_symb
         case '&':
             if (!valid_symbols[BLOCK_AMPERSAND] && !valid_symbols[BITWISE_AND]) return false;
             advance(lexer);
+            lexer->mark_end(lexer);
             return scan_ampersand_tail(scanner, lexer, valid_symbols);
 
         case '<':
