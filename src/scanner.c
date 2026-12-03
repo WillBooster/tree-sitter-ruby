@@ -385,7 +385,11 @@ static inline void scan_scope_keyword(Scanner *scanner, TSLexer *lexer, const ch
         return;
     }
     unsigned budget = PARAMETER_LOOKAHEAD;
-    while (lexer->lookahead != '(' && lexer->lookahead != '\n' && lexer->lookahead != ';' && lexer->lookahead != '=') {
+    // A setter name (`def name=(value)`) keeps its `=`; a spaced one separates an endless body.
+    int32_t previous = ' ';
+    while (lexer->lookahead != '(' && lexer->lookahead != '\n' && lexer->lookahead != ';' &&
+           (lexer->lookahead != '=' || is_iden_char(previous))) {
+        previous = lexer->lookahead;
         if (!advance_within(lexer, &budget)) {
             return;
         }
@@ -461,7 +465,8 @@ static inline bool rest_of_line_closes(TSLexer *lexer, bool endless) {
             depth++;
         } else if ((c == ')' || c == ']' || c == '}') && depth > 0) {
             depth--;
-        } else if (endless && depth == 0 && c == '=' && strchr("=!<>", previous) == NULL) {
+        } else if (endless && depth == 0 && c == '=' && strchr("=!<>", previous) == NULL && !is_iden_char(previous) &&
+                   previous != ']') {
             advance(lexer);
             if (lexer->lookahead != '=' && lexer->lookahead != '~' && lexer->lookahead != '>') {
                 return true;
