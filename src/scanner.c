@@ -814,9 +814,9 @@ static inline bool scan_short_interpolation(TSLexer *lexer, const bool has_conte
             } else {
                 if (lexer->lookahead == '-') {
                     advance(lexer);
-                    is_short_interpolation = iswalpha(lexer->lookahead) || lexer->lookahead == '_';
+                    is_short_interpolation = is_iden_char(lexer->lookahead) && !iswdigit(lexer->lookahead);
                 } else {
-                    is_short_interpolation = iswalnum(lexer->lookahead) || lexer->lookahead == '_';
+                    is_short_interpolation = is_iden_char(lexer->lookahead);
                 }
             }
         }
@@ -1253,8 +1253,9 @@ static inline bool scan(Scanner *scanner, TSLexer *lexer, const bool *valid_symb
         literal.nesting_depth = 1;
 
         if (lexer->lookahead == '<') {
-            // As in Ruby, `<<` right after an operand is a shift (`list<<item`), not a heredoc.
-            if (!scanner->has_leading_whitespace && valid_symbols[BINARY_STAR]) {
+            // As in Ruby, `<<` right after an operand (`list<<item`) or after one that takes no arguments (`"a" <<"b"`) is a
+            // shift, not a heredoc.
+            if (valid_symbols[BINARY_STAR] && (!scanner->has_leading_whitespace || !valid_symbols[SPLAT_STAR])) {
                 return false;
             }
             advance(lexer);
