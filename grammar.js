@@ -138,6 +138,7 @@ module.exports = grammar({
     $._before_match_do,
     $._publish_loop_match,
     $._before_lambda_brace,
+    $._leave_assigned_match,
     // Context signal only. A regexp immediately following one of these operators is part of the match's left operand.
     $._strong_regexp_operand,
     $._hash_capture,
@@ -160,6 +161,7 @@ module.exports = grammar({
     [$._for_value, $.binary],
     [$.binary, $._capture_block_binary],
     [$._arg, $.call_with_block],
+    [$._capture_operand, $.call_with_block],
     [$._for_pattern_arg, $._arg],
     [$._yield_value, $._value_argument_expression, $.pair],
     [$._yield_value, $._value_argument_expression],
@@ -1343,7 +1345,10 @@ module.exports = grammar({
     _chained_plus_range: ($) => rangeExpression($, $._chained_plus_arg, false),
     _chained_plus_pair: ($) => prec.right(seq(field('key', $._chained_plus_arg), '=>', field('value', $._arg))),
     _chained_plus_argument: ($) =>
-      prec.right(PREC.COMPLEMENT, seq(field('operator', alias($._unary_plus, '+')), field('operand', $._arg))),
+      prec.right(
+        PREC.COMPLEMENT,
+        seq(field('operator', alias($._unary_plus, '+')), field('operand', choice($._arg, $._strong_regexp_operand)))
+      ),
 
     _grouped_command_argument_list: ($) => $.parenthesized_statements,
 
@@ -1747,7 +1752,10 @@ module.exports = grammar({
     _chained_range: ($) => rangeExpression($, $._chained_arg, false),
 
     _range_sign: ($) =>
-      prec.right(PREC.UNARY_MINUS, seq(field('operator', alias($._binary_minus, '-')), field('operand', $._arg))),
+      prec.right(
+        PREC.UNARY_MINUS,
+        seq(field('operator', alias($._binary_minus, '-')), field('operand', choice($._arg, $._strong_regexp_operand)))
+      ),
 
     _chained_binary: ($) => binaryExpression($, choice($._chained_arg, alias($.command_call_with_block, $.call))),
 
@@ -1779,9 +1787,68 @@ module.exports = grammar({
         seq(
           field('left', $._arg),
           field('operator', alias($._capture_match_operator, '=~')),
-          field('right', choice($._arg, $._capture_block_operand)),
-          choice($._leave_scope, $._before_match_do)
+          choice(
+            seq(
+              field('right', choice($._capture_operand, $._capture_block_operand)),
+              choice($._leave_scope, $._before_match_do)
+            ),
+            // Operators binding tighter than an assignment or `defined?` continue this operand instead of ending the match.
+            seq(field('right', $._open_capture_operand), choice($._leave_assigned_match, $._before_match_do))
+          )
         )
+      ),
+
+    _capture_operand: ($) =>
+      choice(
+        alias($._unary_minus_pow, $.unary),
+        $._primary,
+        alias($._endless_method, $.method),
+        alias($._endless_singleton_method, $.singleton_method),
+        $.conditional,
+        $.range,
+        $.binary,
+        alias($._capture_unary, $.unary)
+      ),
+    _capture_unary: ($) =>
+      choice(
+        prec.right(PREC.NOT, seq(field('operator', 'not'), field('operand', $._arg))),
+        strongUnaryExpression(choice($._arg, $._strong_regexp_operand), choice(alias($._unary_minus, '-'), '+'))
+      ),
+    _open_capture_operand: ($) =>
+      choice(
+        alias($._capture_assignment, $.assignment),
+        alias($._capture_operator_assignment, $.operator_assignment),
+        alias($._capture_defined, $.unary)
+      ),
+    _capture_assignment: ($) =>
+      prec.right(
+        PREC.ASSIGN,
+        seq(
+          choice(seq(field('left', $._lhs), '='), seq(field('left', $.left_assignment_list), '=', $._commit_targets)),
+          field(
+            'right',
+            choice(
+              alias($._ordinary_rhs_expression, $._expression),
+              $.splat_argument,
+              $.right_assignment_list,
+              $._capture_block_operand
+            )
+          )
+        )
+      ),
+    _capture_operator_assignment: ($) =>
+      prec.right(
+        PREC.ASSIGN,
+        seq(
+          field('left', $._lhs),
+          field('operator', assignmentOperator($)),
+          field('right', choice(alias($._ordinary_rhs_expression, $._expression), $._capture_block_operand))
+        )
+      ),
+    _capture_defined: ($) =>
+      prec(
+        PREC.DEFINED,
+        seq(field('operator', 'defined?'), field('operand', choice($._arg, $.begin, $._capture_block_operand)))
       ),
 
     call_with_block: ($) =>

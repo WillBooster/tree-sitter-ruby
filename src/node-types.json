@@ -854,6 +854,10 @@
             "named": true
           },
           {
+            "type": "call_with_block",
+            "named": true
+          },
+          {
             "type": "right_assignment_list",
             "named": true
           },
@@ -3003,6 +3007,10 @@
         "types": [
           {
             "type": "_expression",
+            "named": true
+          },
+          {
+            "type": "call_with_block",
             "named": true
           }
         ]
