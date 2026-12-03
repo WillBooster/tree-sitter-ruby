@@ -389,7 +389,7 @@ static inline void scan_scope_keyword(Scanner *scanner, TSLexer *lexer, const ch
     // A setter name (`def name=(value)`) keeps its `=`; a spaced one separates an endless body.
     int32_t previous = ' ';
     while (lexer->lookahead != '(' && lexer->lookahead != '\n' && lexer->lookahead != ';' &&
-           (lexer->lookahead != '=' || is_iden_char(previous))) {
+           (lexer->lookahead != '=' || is_iden_char(previous) || previous == ']')) {
         previous = lexer->lookahead;
         if (!advance_within(lexer, &budget)) {
             return;
