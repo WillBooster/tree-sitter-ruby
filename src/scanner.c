@@ -307,19 +307,37 @@ static inline bool scan_scope_token(Scanner *scanner, TSLexer *lexer, const bool
     return true;
 }
 
+enum { MAX_KEYWORD_LENGTH = 8 };
+
+// Whether `word` is a lowercase reserved word, which never names a local (`if /= "no"$/ =~ x`).
+static inline bool is_keyword(const char *word) {
+    static const char *const KEYWORDS[] = {
+        "alias", "and",  "begin",  "break",  "case",  "class", "def",   "defined", "do",   "else",  "elsif",
+        "end",   "ensure", "false", "for",   "if",    "in",    "module", "next",   "nil",  "not",   "or",
+        "redo",  "rescue", "retry", "return", "self", "super", "then",  "true",   "undef", "unless", "until",
+        "when",  "while", "yield",
+    };
+    for (size_t i = 0; i < sizeof(KEYWORDS) / sizeof(KEYWORDS[0]); i++) {
+        if (strcmp(word, KEYWORDS[i]) == 0) {
+            return true;
+        }
+    }
+    return false;
+}
+
 // Reads an identifier and returns its hash, keeping it in `word` when it is shorter than `word`.
-static inline uint32_t scan_local_name(TSLexer *lexer, char word[4]) {
+static inline uint32_t scan_local_name(TSLexer *lexer, char word[MAX_KEYWORD_LENGTH + 1]) {
     uint32_t hash = 2166136261u;
     uint32_t length = 0;
     while (is_iden_char(lexer->lookahead)) {
-        if (length < 3) {
+        if (length < MAX_KEYWORD_LENGTH) {
             word[length] = (char)lexer->lookahead;
         }
         hash = (hash ^ (uint32_t)lexer->lookahead) * 16777619u;
         length++;
         advance(lexer);
     }
-    word[length < 4 ? length : 0] = '\0';
+    word[length <= MAX_KEYWORD_LENGTH ? length : 0] = '\0';
     return hash;
 }
 
@@ -1426,7 +1444,7 @@ static inline bool scan(Scanner *scanner, TSLexer *lexer, const bool *valid_symb
 
     if (!error_recovery && (valid_symbols[LOCAL_VARIABLE] || valid_symbols[PARAMETER_BINDING]) &&
         (lexer->lookahead == '_' || (lexer->lookahead >= 'a' && lexer->lookahead <= 'z') || lexer->lookahead > 0x7f)) {
-        char word[4] = {0};
+        char word[MAX_KEYWORD_LENGTH + 1] = {0};
         uint32_t hash = scan_local_name(lexer, word);
         lexer->mark_end(lexer);
         if (valid_symbols[PARAMETER_BINDING]) {
@@ -1442,7 +1460,7 @@ static inline bool scan(Scanner *scanner, TSLexer *lexer, const bool *valid_symb
         if (lexer->lookahead == ':' || lexer->lookahead == '!') {
             return scan_suffixed_word_rest(lexer, valid_symbols);
         }
-        return lexer->lookahead != '?' && scan_local_variable(scanner, lexer, hash);
+        return lexer->lookahead != '?' && !is_keyword(word) && scan_local_variable(scanner, lexer, hash);
     }
 
     if (((valid_symbols[HASH_KEY_SYMBOL] || valid_symbols[IDENTIFIER_SUFFIX]) &&
