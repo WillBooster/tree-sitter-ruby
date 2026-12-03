@@ -164,6 +164,11 @@ test.each<[string, string[], string[]]>([
     [],
   ],
   ['/(?<out>a)/ =~ defined? a rescue out <<""', ['/(?<out>a)/ =~ defined? a ', 'out <<""'], []],
+  [
+    '/(?<out>a)/ =~ x = /(?<inner>b)/ =~ y; inner <<""',
+    ['/(?<out>a)/ =~ x = /(?<inner>b)/ =~ y', '/(?<inner>b)/ =~ y', 'inner <<""'],
+    [],
+  ],
   ['/(?<out>a)/ =~ # c\n  defined? a rescue out <<""', ['/(?<out>a)/ =~ # c\n  defined? a ', 'out <<""'], []],
   ['foo.bar +/(?<out>a)/ =~ x; out <<""\nbody\n\n', ['+/(?<out>a)/ =~ x'], ['<<""']],
   ['/(?<out>a)/ =~ <<EOS \\\nbody\nEOS', ['/(?<out>a)/ =~ <<EOS \\\nbody\nEOS'], ['<<EOS']],

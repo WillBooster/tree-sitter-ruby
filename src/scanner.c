@@ -1848,6 +1848,8 @@ static inline bool scan(Scanner *scanner, TSLexer *lexer, const bool *valid_symb
                 advance(lexer);
                 if (lexer->lookahead == ':') return false;
             } else if (c == '=') {
+                // A match inside an assignment or `defined?` operand opens its own scope.
+                if (assigned && valid_symbols[CAPTURE_MATCH_OPERATOR]) return scan_capture_match_operator(scanner, lexer);
                 // An assignment in the right operand (`x = v`) continues the match.
                 advance(lexer);
                 if (lexer->lookahead != '>' && (assigned || (lexer->lookahead != '=' && lexer->lookahead != '~'))) {
