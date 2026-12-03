@@ -211,6 +211,13 @@ static inline bool scan_whitespace(Scanner *scanner, TSLexer *lexer, const bool 
             return true;
         }
 
+        // A heredoc whose opener ends the file starts its body there, so the missing terminator is reported.
+        if (heredoc_body_start_is_valid && lexer->eof(lexer)) {
+            lexer->result_symbol = HEREDOC_BODY_START;
+            scanner->open_heredocs.contents[0].started = true;
+            return true;
+        }
+
         switch (lexer->lookahead) {
             case ' ':
             case '\t':
