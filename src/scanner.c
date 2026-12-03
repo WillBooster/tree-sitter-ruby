@@ -179,6 +179,28 @@ static inline bool scan_leading_logical_operator(TSLexer *lexer) {
     return word[-1] == '|' || !is_iden_char(lexer->lookahead);
 }
 
+static inline bool scan_clause_keyword(TSLexer *lexer) {
+    static const char *const KEYWORDS[] = {"rescue", "ensure", "else", "elsif", "end", "when", "in"};
+    char word[7] = {0};
+    size_t length = 0;
+    while (lexer->lookahead == ' ' || lexer->lookahead == '\t') {
+        advance(lexer);
+    }
+    while (length < sizeof(word) - 1 && lexer->lookahead >= 'a' && lexer->lookahead <= 'z') {
+        word[length++] = (char)lexer->lookahead;
+        advance(lexer);
+    }
+    if (is_iden_char(lexer->lookahead) || lexer->lookahead == '?' || lexer->lookahead == '!') {
+        return false;
+    }
+    for (size_t i = 0; i < sizeof(KEYWORDS) / sizeof(KEYWORDS[0]); i++) {
+        if (strcmp(word, KEYWORDS[i]) == 0) {
+            return true;
+        }
+    }
+    return false;
+}
+
 static inline bool scan_whitespace(Scanner *scanner, TSLexer *lexer, const bool *valid_symbols) {
     bool heredoc_body_start_is_valid = scanner->open_heredocs.size > 0 && !scanner->open_heredocs.contents[0].started &&
                                        valid_symbols[HEREDOC_BODY_START];
@@ -215,6 +237,16 @@ static inline bool scan_whitespace(Scanner *scanner, TSLexer *lexer, const bool 
                     // Keep the saved LINE_BREAK endpoint, but exclude this newline from a following external token.
                     lexer->advance(lexer, true);
                     crossed_newline = true;
+                } else if (valid_symbols[NO_LINE_BREAK] && valid_symbols[LINE_BREAK] && !crossed_newline) {
+                    // A shorthand pair at the end of a line (`log user:`) takes its value from the next line,
+                    // unless that line starts a clause of the enclosing statement.
+                    lexer->mark_end(lexer);
+                    lexer->advance(lexer, true);
+                    if (scan_clause_keyword(lexer)) {
+                        lexer->result_symbol = LINE_BREAK;
+                        return true;
+                    }
+                    return false;
                 } else {
                     skip(scanner, lexer);
                 }
