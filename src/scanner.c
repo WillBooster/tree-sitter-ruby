@@ -83,7 +83,7 @@ typedef struct {
     // definition, class and module (isolated from the enclosing names) and at each block and lambda (seeing them), and
     // closes it at its end, dropping the names bound inside. Names past MAX_LOCALS are not bound.
     uint8_t local_count;
-    uint16_t locals[MAX_LOCALS];
+    uint32_t locals[MAX_LOCALS];
     // For each open scope, innermost last, `local_count` at its start, with ISOLATED_SCOPE for an isolated one.
     uint8_t scope_count;
     uint8_t scopes[MAX_SCOPES];
@@ -149,12 +149,12 @@ static inline unsigned serialize(Scanner *scanner, char *buffer) {
     }
 
     if (scanner->local_count > 0 || scanner->scope_count > 0 || scanner->scope_overflow > 0) {
-        if (size + 4 + sizeof(uint16_t) * scanner->local_count + scanner->scope_count > TREE_SITTER_SERIALIZATION_BUFFER_SIZE) {
+        if (size + 4 + sizeof(uint32_t) * scanner->local_count + scanner->scope_count > TREE_SITTER_SERIALIZATION_BUFFER_SIZE) {
             return size;
         }
         buffer[size++] = (char)scanner->local_count;
-        memcpy(&buffer[size], scanner->locals, sizeof(uint16_t) * scanner->local_count);
-        size += sizeof(uint16_t) * scanner->local_count;
+        memcpy(&buffer[size], scanner->locals, sizeof(uint32_t) * scanner->local_count);
+        size += sizeof(uint32_t) * scanner->local_count;
         buffer[size++] = (char)scanner->scope_count;
         memcpy(&buffer[size], scanner->scopes, scanner->scope_count);
         size += scanner->scope_count;
@@ -206,8 +206,8 @@ static inline void deserialize(Scanner *scanner, const char *buffer, unsigned le
 
     if (size < length) {
         scanner->local_count = (uint8_t)buffer[size++];
-        memcpy(scanner->locals, &buffer[size], sizeof(uint16_t) * scanner->local_count);
-        size += sizeof(uint16_t) * scanner->local_count;
+        memcpy(scanner->locals, &buffer[size], sizeof(uint32_t) * scanner->local_count);
+        size += sizeof(uint32_t) * scanner->local_count;
         scanner->scope_count = (uint8_t)buffer[size++];
         memcpy(scanner->scopes, &buffer[size], scanner->scope_count);
         size += scanner->scope_count;
@@ -264,7 +264,7 @@ static inline bool line_starts_with_and_or(TSLexer *lexer) {
            (strcmp(word, "and") == 0 || strcmp(word, "or") == 0);
 }
 
-static inline bool is_local(const Scanner *scanner, uint16_t hash) {
+static inline bool is_local(const Scanner *scanner, uint32_t hash) {
     uint8_t first_visible = 0;
     for (uint8_t i = scanner->scope_count; i > 0; i--) {
         if (scanner->scopes[i - 1] & ISOLATED_SCOPE) {
@@ -280,7 +280,7 @@ static inline bool is_local(const Scanner *scanner, uint16_t hash) {
     return false;
 }
 
-static inline void bind_local(Scanner *scanner, uint16_t hash) {
+static inline void bind_local(Scanner *scanner, uint32_t hash) {
     if (scanner->local_count < MAX_LOCALS && !is_local(scanner, hash)) {
         scanner->locals[scanner->local_count++] = hash;
     }
@@ -307,7 +307,7 @@ static inline bool scan_scope_token(Scanner *scanner, TSLexer *lexer, const bool
 }
 
 // Reads an identifier and returns its hash, keeping it in `word` when it is shorter than `word`.
-static inline uint16_t scan_local_name(TSLexer *lexer, char word[4]) {
+static inline uint32_t scan_local_name(TSLexer *lexer, char word[4]) {
     uint32_t hash = 2166136261u;
     uint32_t length = 0;
     while (is_iden_char(lexer->lookahead)) {
@@ -319,7 +319,7 @@ static inline uint16_t scan_local_name(TSLexer *lexer, char word[4]) {
         advance(lexer);
     }
     word[length < 4 ? length : 0] = '\0';
-    return (uint16_t)(hash ^ hash >> 16);
+    return hash;
 }
 
 // Reads an assignment operator after a target and returns whether it was one.
@@ -346,7 +346,7 @@ static inline bool scan_assignment(TSLexer *lexer) {
 // After an identifier, returns whether it is assigned, which binds it, or is a bound local followed by a gap and an
 // operator that could otherwise start an argument (`items <<item`, `total -1`), so that the parser reads it as a
 // LOCAL_VARIABLE rather than a command.
-static inline bool scan_local_variable(Scanner *scanner, TSLexer *lexer, uint16_t hash) {
+static inline bool scan_local_variable(Scanner *scanner, TSLexer *lexer, uint32_t hash) {
     bool gap = false;
     while (lexer->lookahead == ' ' || lexer->lookahead == '\t') {
         gap = true;
@@ -1418,7 +1418,7 @@ static inline bool scan(Scanner *scanner, TSLexer *lexer, const bool *valid_symb
     if (!error_recovery && (valid_symbols[LOCAL_VARIABLE] || valid_symbols[PARAMETER_BINDING]) &&
         (lexer->lookahead == '_' || (lexer->lookahead >= 'a' && lexer->lookahead <= 'z') || lexer->lookahead > 0x7f)) {
         char word[4] = {0};
-        uint16_t hash = scan_local_name(lexer, word);
+        uint32_t hash = scan_local_name(lexer, word);
         lexer->mark_end(lexer);
         if (valid_symbols[PARAMETER_BINDING]) {
             // Keywords that can follow where a parameter may start: `-> do`, `**nil`.
