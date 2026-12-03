@@ -241,6 +241,8 @@ static inline bool is_one_of(const char *word, const char *const *words);
 static const char *const STATEMENT_OPENERS[] = {"if", "unless", "while", "until", "case", "begin", "for", NULL};
 static const char *const CLAUSE_KEYWORDS[] = {"else", "elsif", "rescue", "ensure", "when", "in", "then", NULL};
 static inline bool advance_within(TSLexer *lexer, unsigned *budget);
+static inline bool advance_within_peek(TSLexer *lexer, unsigned *budget);
+static inline bool rest_of_line_closes(TSLexer *lexer, bool endless);
 
 // Ruby separates tokens and percent-array words with ASCII whitespace only, whatever the C locale says.
 static inline bool is_ascii_space(int32_t c) { return c == ' ' || (c >= '\t' && c <= '\r'); }
@@ -300,13 +302,27 @@ static inline bool scan_line_start_locals(Scanner *scanner, TSLexer *lexer) {
     if (strcmp(word, "and") == 0 || strcmp(word, "or") == 0) {
         return true;
     }
+    // A construct closed on its own line (`if a then b end`, `def m = v`, `class E < S; end`) opens no scope.
     if (strcmp(word, "def") == 0 || strcmp(word, "class") == 0 || strcmp(word, "module") == 0) {
+        uint8_t saved_count = scanner->local_count;
+        uint32_t saved_locals[MAX_LOCALS];
+        uint8_t saved_columns[MAX_LOCALS];
+        memcpy(saved_locals, scanner->locals, sizeof(saved_locals));
+        memcpy(saved_columns, scanner->local_columns, sizeof(saved_columns));
         scan_scope_keyword(scanner, lexer, word, line_start.column);
-        push_opener(scanner, line_start.column, true);
+        if (rest_of_line_closes(lexer, strcmp(word, "def") == 0)) {
+            scanner->local_count = saved_count;
+            memcpy(scanner->locals, saved_locals, sizeof(saved_locals));
+            memcpy(scanner->local_columns, saved_columns, sizeof(saved_columns));
+        } else {
+            push_opener(scanner, line_start.column, true);
+        }
         return false;
     }
     if (is_one_of(word, STATEMENT_OPENERS)) {
-        push_opener(scanner, line_start.column, false);
+        if (!rest_of_line_closes(lexer, false)) {
+            push_opener(scanner, line_start.column, false);
+        }
         return false;
     }
     bool bound = is_local(scanner, hash);
@@ -339,7 +355,7 @@ static inline bool scan_line_start_locals(Scanner *scanner, TSLexer *lexer) {
                 char value[7] = {0};
                 size_t value_length = 0;
                 scan_local_name(lexer, value, sizeof(value), &value_length);
-                if (is_one_of(value, STATEMENT_OPENERS)) {
+                if (is_one_of(value, STATEMENT_OPENERS) && !rest_of_line_closes(lexer, false)) {
                     push_opener(scanner, line_start.column, false);
                 }
             }
@@ -416,6 +432,54 @@ static inline void scan_scope_keyword(Scanner *scanner, TSLexer *lexer, const ch
             return;
         }
     }
+}
+
+// Reads the rest of the line within a bounded lookahead and returns whether it holds an `end` word or, for an endless
+// definition, an `=` outside parentheses.
+static inline bool rest_of_line_closes(TSLexer *lexer, bool endless) {
+    unsigned budget = PARAMETER_LOOKAHEAD;
+    unsigned depth = 0;
+    int32_t previous = ' ';
+    while (lexer->lookahead != '\n' && advance_within_peek(lexer, &budget)) {
+        int32_t c = lexer->lookahead;
+        if (c == '(' || c == '[' || c == '{') {
+            depth++;
+        } else if ((c == ')' || c == ']' || c == '}') && depth > 0) {
+            depth--;
+        } else if (endless && depth == 0 && c == '=' && strchr("=!<>", previous) == NULL) {
+            advance(lexer);
+            if (lexer->lookahead != '=' && lexer->lookahead != '~' && lexer->lookahead != '>') {
+                return true;
+            }
+            previous = '=';
+            continue;
+        } else if (c == 'e' && !is_iden_char(previous) && previous != '.' && previous != ':') {
+            advance(lexer);
+            if (lexer->lookahead == 'n') {
+                advance(lexer);
+                if (lexer->lookahead == 'd') {
+                    advance(lexer);
+                    if (!is_iden_char(lexer->lookahead) && lexer->lookahead != '?' && lexer->lookahead != '!') {
+                        return true;
+                    }
+                }
+            }
+            previous = 'e';
+            continue;
+        }
+        previous = c;
+        advance(lexer);
+    }
+    return false;
+}
+
+// Checks the lookahead budget for one more character without consuming it.
+static inline bool advance_within_peek(TSLexer *lexer, unsigned *budget) {
+    if (*budget == 0 || lexer->eof(lexer)) {
+        return false;
+    }
+    (*budget)--;
+    return true;
 }
 
 static inline bool advance_within(TSLexer *lexer, unsigned *budget) {
