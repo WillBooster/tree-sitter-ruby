@@ -14542,26 +14542,13 @@
             "type": "FIELD",
             "name": "right",
             "content": {
-              "type": "CHOICE",
-              "members": [
-                {
-                  "type": "ALIAS",
-                  "content": {
-                    "type": "SYMBOL",
-                    "name": "_ordinary_rhs_expression"
-                  },
-                  "named": true,
-                  "value": "_expression"
-                },
-                {
-                  "type": "SYMBOL",
-                  "name": "splat_argument"
-                },
-                {
-                  "type": "SYMBOL",
-                  "name": "right_assignment_list"
-                }
-              ]
+              "type": "ALIAS",
+              "content": {
+                "type": "SYMBOL",
+                "name": "_ordinary_rhs_expression"
+              },
+              "named": true,
+              "value": "_expression"
             }
           }
         ]

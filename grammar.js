@@ -1739,18 +1739,11 @@ module.exports = grammar({
         )
       ),
 
-    // A jump argument is never a multiple assignment: Ruby reads `break a, b = 1` as two arguments.
+    // A jump argument is never a multiple assignment: Ruby reads `break a, b = 1` and `break a = 1, 2` as two arguments.
     _jump_assignment: ($) =>
       prec.right(
         PREC.ASSIGN,
-        seq(
-          field('left', $._lhs),
-          '=',
-          field(
-            'right',
-            choice(alias($._ordinary_rhs_expression, $._expression), $.splat_argument, $.right_assignment_list)
-          )
-        )
+        seq(field('left', $._lhs), '=', field('right', alias($._ordinary_rhs_expression, $._expression)))
       ),
 
     command_assignment: ($) =>
