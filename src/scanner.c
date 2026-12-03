@@ -686,7 +686,8 @@ static bool scan_endless_equals(Scanner *scanner, TSLexer *lexer, const bool *va
     if (!valid_symbols[symbol]) return false;
     advance(lexer);
     lexer->mark_end(lexer);
-    open_endless_scope(&scanner->locals);
+    // Parameters stay out of the endless body: the grammar has no token at the body's end to close a scope there.
+    leave_local_scope(&scanner->locals);
     lexer->result_symbol = symbol;
     return true;
 }
@@ -1818,11 +1819,9 @@ static inline bool scan(Scanner *scanner, TSLexer *lexer, const bool *valid_symb
     }
     switch (lexer->lookahead) {
         case ';':
-            if (!valid_symbols[STATEMENT_SEMICOLON] || raw_data ||
-                (!scanner->locals.targets && !in_endless_scope(&scanner->locals))) return false;
+            if (!valid_symbols[STATEMENT_SEMICOLON] || !scanner->locals.targets || raw_data) return false;
             advance(lexer);
             scanner->locals.targets = 0;
-            leave_endless_scopes(&scanner->locals);
             lexer->result_symbol = STATEMENT_SEMICOLON;
             return true;
 
@@ -1849,7 +1848,6 @@ static inline bool scan(Scanner *scanner, TSLexer *lexer, const bool *valid_symb
             // the `=end` prefix of a line such as `=endx`.
             if (!raw_data && valid_symbols[BLOCK_COMMENT] && lexer->get_column(lexer) == 0 && scan_embdoc(lexer)) {
                 lexer->mark_end(lexer);
-                leave_endless_scopes(&scanner->locals);
                 lexer->result_symbol = BLOCK_COMMENT;
                 return true;
             }
@@ -2643,7 +2641,6 @@ bool tree_sitter_ruby_external_scanner_scan(void *payload, TSLexer *lexer, const
             return true;
         }
         scanner->locals.targets = 0;
-        leave_endless_scopes(&scanner->locals);
         if (valid_symbols[BODY_LINE_BREAK]) lexer->result_symbol = BODY_LINE_BREAK;
     }
     return scanned;
