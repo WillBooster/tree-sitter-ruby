@@ -466,7 +466,8 @@ static inline bool scan_symbol_identifier(TSLexer *lexer) {
     }
     lexer->mark_end(lexer);
 
-    // A suffix is part of the name unless it starts an operator (`:a!=b`, `:a==b`, `:a=>b`).
+    // A suffix is part of the name unless it starts an operator (`:a!=b`, `:a=~b`, `:a=>b`). `:a==b` keeps the setter
+    // name, as `{:a==>1}` (`:a=` then `=>`) needs a lookahead of two characters past the end the scanner can mark.
     if (lexer->lookahead == '?' || lexer->lookahead == '!') {
         advance(lexer);
         if (lexer->lookahead != '=' && lexer->lookahead != '~') {
@@ -474,7 +475,7 @@ static inline bool scan_symbol_identifier(TSLexer *lexer) {
         }
     } else if (lexer->lookahead == '=') {
         advance(lexer);
-        if (lexer->lookahead != '>' && lexer->lookahead != '=' && lexer->lookahead != '~') {
+        if (lexer->lookahead != '>' && lexer->lookahead != '~') {
             lexer->mark_end(lexer);
         }
     }
