@@ -1423,7 +1423,7 @@ static HeredocScanResult scan_heredoc_interpolation(Heredoc *heredoc, TSLexer *l
 }
 
 static inline bool finish_heredoc_at_line_end(Scanner *scanner, TSLexer *lexer, bool has_content, uint32_t index, bool can_resume) {
-    can_resume &= !lexer->is_at_included_range_start(lexer);
+    can_resume &= !lexer->is_at_included_range_start(lexer) && !at_eof(lexer);
     if (lexer->lookahead == '\r') {
         advance(lexer);
         if (lexer->lookahead != '\n') return false;

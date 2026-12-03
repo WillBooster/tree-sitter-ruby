@@ -149,6 +149,7 @@ test.each<[string, string[], string[]]>([
   ['for a, b in values; end; a <<""; b <<""', ['a <<""', 'b <<""'], []],
   ['for x in /(?<out>a)/ =~ [1]; out <<""; end', ['/(?<out>a)/ =~ [1]', 'out <<""'], []],
   ['def g(outer); def f(out) = yield 1 in result; outer <<""; end', ['outer <<""'], []],
+  ['/(?<out>a)/ =~ <<EOS \\\nbody\nEOS', ['/(?<out>a)/ =~ <<EOS \\\nbody\nEOS'], ['<<EOS']],
   [
     '/(?<out>a)/ =~ <<EOS \\\nbody\nEOS\n.strip\nout <<""\n',
     ['/(?<out>a)/ =~ <<EOS \\\nbody\nEOS\n.strip', 'out <<""'],
