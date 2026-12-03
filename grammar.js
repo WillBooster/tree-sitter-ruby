@@ -452,7 +452,7 @@ module.exports = grammar({
         )
       ),
 
-    _keyword_variable: ($) => prec.right(-1, choice($.nil, $.self, $.true, $.false, $.line, $.file, $.encoding)),
+    _keyword_variable: ($) => prec.right(-1, choice($.nil, $.self, $.true, $.false)),
 
     line: () => '__LINE__',
     file: () => '__FILE__',
@@ -853,7 +853,7 @@ module.exports = grammar({
         )
       ),
 
-    _literal: ($) => choice($.simple_symbol, $.delimited_symbol, $._numeric),
+    _literal: ($) => choice($.simple_symbol, $.delimited_symbol, $._numeric, $.line, $.file, $.encoding),
 
     _numeric: ($) => choice($._simple_numeric, alias($.unary_literal, $.unary)),
 

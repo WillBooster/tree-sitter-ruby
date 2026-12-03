@@ -404,6 +404,14 @@
         "named": true
       },
       {
+        "type": "encoding",
+        "named": true
+      },
+      {
+        "type": "file",
+        "named": true
+      },
+      {
         "type": "for",
         "named": true
       },
@@ -421,6 +429,10 @@
       },
       {
         "type": "lambda",
+        "named": true
+      },
+      {
+        "type": "line",
         "named": true
       },
       {

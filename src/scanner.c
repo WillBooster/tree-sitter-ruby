@@ -176,7 +176,7 @@ static inline bool scan_leading_logical_operator(TSLexer *lexer) {
         }
         advance(lexer);
     }
-    return word[-1] == '|' || !is_iden_char(lexer->lookahead);
+    return word[-1] == '|' || (!is_iden_char(lexer->lookahead) && lexer->lookahead != '?' && lexer->lookahead != '!');
 }
 
 static inline bool scan_clause_keyword(TSLexer *lexer) {
@@ -1151,10 +1151,10 @@ static inline bool scan(Scanner *scanner, TSLexer *lexer, const bool *valid_symb
 
     // Open delimiters for literals
     if (((valid_symbols[HASH_KEY_SYMBOL] || valid_symbols[IDENTIFIER_SUFFIX]) &&
-         (iswalpha(lexer->lookahead) || lexer->lookahead == '_')) ||
+         (iswalpha(lexer->lookahead) || lexer->lookahead == '_' || lexer->lookahead > 0x7f)) ||
         (valid_symbols[CONSTANT_SUFFIX] && iswupper(lexer->lookahead))) {
         TokenType validIdentifierSymbol = iswupper(lexer->lookahead) ? CONSTANT_SUFFIX : IDENTIFIER_SUFFIX;
-        while (iswalnum(lexer->lookahead) || lexer->lookahead == '_') {
+        while (is_iden_char(lexer->lookahead)) {
             advance(lexer);
         }
 

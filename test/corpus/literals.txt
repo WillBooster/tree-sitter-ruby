@@ -2285,3 +2285,27 @@ Unicode symbols and short interpolation
   (string
     (interpolation
       (instance_variable))))
+
+================================================================================
+source location literals
+================================================================================
+
+require_relative File.dirname(__FILE__)
+line = __LINE__
+__ENCODING__
+
+--------------------------------------------------------------------------------
+
+(program
+  (call
+    (identifier)
+    (argument_list
+      (call
+        (constant)
+        (identifier)
+        (argument_list
+          (file)))))
+  (assignment
+    (identifier)
+    (line))
+  (encoding))
