@@ -179,6 +179,27 @@ static inline bool scan_leading_logical_operator(TSLexer *lexer) {
     return word[-1] == '|' || (!is_iden_char(lexer->lookahead) && lexer->lookahead != '?' && lexer->lookahead != '!');
 }
 
+// Finishes a word whose start was read, emitting it when it is a `!`-suffixed identifier or a hash key; other words
+// are left to the internal lexer.
+static inline bool scan_suffixed_word_rest(TSLexer *lexer, const bool *valid_symbols) {
+    while (is_iden_char(lexer->lookahead)) {
+        advance(lexer);
+    }
+    if (valid_symbols[HASH_KEY_SYMBOL] && lexer->lookahead == ':') {
+        lexer->mark_end(lexer);
+        advance(lexer);
+        lexer->result_symbol = HASH_KEY_SYMBOL;
+        return lexer->lookahead != ':';
+    }
+    if (valid_symbols[IDENTIFIER_SUFFIX] && lexer->lookahead == '!') {
+        advance(lexer);
+        lexer->mark_end(lexer);
+        lexer->result_symbol = IDENTIFIER_SUFFIX;
+        return lexer->lookahead != '=';
+    }
+    return false;
+}
+
 static inline bool scan_clause_keyword(TSLexer *lexer) {
     static const char *const KEYWORDS[] = {"rescue", "ensure", "else", "elsif", "end", "when", "in"};
     char word[7] = {0};
@@ -270,7 +291,7 @@ static inline bool scan_whitespace(Scanner *scanner, TSLexer *lexer, const bool 
                         lexer->result_symbol = LINE_BREAK;
                         return true;
                     }
-                    return false;
+                    return scan_suffixed_word_rest(lexer, valid_symbols);
                 }
                 if (crossed_newline) {
                     if (lexer->lookahead == '|' || lexer->lookahead == 'a' || lexer->lookahead == 'o') {
@@ -416,6 +437,9 @@ static inline bool scan_symbol_identifier(TSLexer *lexer) {
         // Punctuation globals (`:$:`, `:$'`) and option globals (`:$-w`) are complete after one more character.
         if (lexer->lookahead == '-') {
             advance(lexer);
+            if (!is_iden_char(lexer->lookahead)) {
+                return false;
+            }
             advance(lexer);
             return true;
         }
