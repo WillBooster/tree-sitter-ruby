@@ -1447,17 +1447,14 @@ heredoc content that starts with a dot
 
 ========================================
 un-terminated heredocs
+:error
 ========================================
 
 <<-ONE
 
 ---
 
-(program
-  (heredoc_beginning)
-  (heredoc_body
-    (heredoc_content)
-    (heredoc_end)))
+(program (heredoc_beginning) (ERROR (heredoc_content)))
 
 =================================
 no interpolation or escape sequences in single quoted heredoc

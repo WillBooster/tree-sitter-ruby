@@ -70,15 +70,14 @@ test.each(['\n', '\r\n'])('keeps blank-suffixed delimiter text at EOF in the bod
       const source = `value = <<EOS${newline}body${newline}EOS${suffix}`;
       const tree = parser.parse(source)!;
       try {
-        const body = tree.rootNode.descendantsOfType('heredoc_body')[0]!;
-        expect(body.descendantsOfType('heredoc_end').map(({ text }) => text)).toEqual(['']);
+        expect(tree.rootNode.hasError).toBe(true);
+        expect(tree.rootNode.descendantsOfType('heredoc_end').some((node) => !node.isMissing)).toBe(false);
         expect(
-          body
+          tree.rootNode
             .descendantsOfType('heredoc_content')
             .map(({ text }) => text)
             .join('')
         ).toBe(`${newline}body${newline}EOS${suffix}`);
-        expect(body.endIndex).toBe(source.length);
       } finally {
         tree.delete();
       }
@@ -86,6 +85,148 @@ test.each(['\n', '\r\n'])('keeps blank-suffixed delimiter text at EOF in the bod
   } finally {
     parser.delete();
   }
+});
+
+test.each(['<<""', "<<''", '<<``'])('ends %s at the first empty line', (opening) => {
+  const parser = new Parser().setLanguage(language);
+  const source = `value = ${opening}\nbody\n\nafter = 1`;
+  const tree = parser.parse(source)!;
+  try {
+    expect(tree.rootNode.hasError).toBe(false);
+    expect(tree.rootNode.descendantsOfType('heredoc_end').map((node) => node.startIndex)).toEqual([
+      source.indexOf('\n\n') + 1,
+    ]);
+    expect(tree.rootNode.lastNamedChild?.text).toBe('after = 1');
+  } finally {
+    tree.delete();
+    parser.delete();
+  }
+});
+
+test.each<[string, string[], string[]]>([
+  ['/(?<out>a)/ =~ value; out <<""', ['/(?<out>a)/ =~ value', 'out <<""'], []],
+  [
+    '/(?<out>a)/ =~ callback do; out <<""\nbody\n\nend; out <<""',
+    ['/(?<out>a)/ =~ callback do; out <<""\nbody\n\nend', 'out <<""'],
+    ['<<""'],
+  ],
+  ['def f(out) = 1..\n out <<""', ['out <<""'], []],
+  ['begin\n  def f(out) = 1.. \nrescue\n  out <<""\nbody\n\n\nend', [], ['<<""']],
+  ['if c\n  def f(out) = 1...\nelse\n  out <<""\nbody\n\n\nend', [], ['<<""']],
+  ['begin\n  def f(out) = 1..\n=begin\nc\n=end\nensure\n  out <<""\nbody\n\n\nend', [], ['<<""']],
+  ['foo(out) + ((b,c)=[2,3]); out <<EOS\nbody\nEOS', ['foo(out) + ((b,c)=[2,3])'], ['<<EOS']],
+  ['/(?<out>a)/ =~ callback do; end.map[0]; out <<""', ['/(?<out>a)/ =~ callback do; end.map[0]', 'out <<""'], []],
+  [
+    '/(?<out>a)/ =~ callback do; end + -callback2 do; end.map do; out <<""\nbody\n\nend',
+    [
+      '/(?<out>a)/ =~ callback do; end + -callback2 do; end.map do; out <<""\nbody\n\nend',
+      'callback do; end + -callback2 do; end.map do; out <<""\nbody\n\nend',
+    ],
+    ['<<""'],
+  ],
+  ['(def f(out) = 1..\n); out <<""\nbody\n\n', [], ['<<""']],
+  ['%r{(?\'out\'a)} =~ value; out <<""', ["%r{(?'out'a)} =~ value", 'out <<""'], []],
+  ['print %r (?<out>a)  =~ value; out <<""', ['%r (?<out>a)  =~ value', 'out <<""'], []],
+  ['value =~ /(?<out>a)/; out <<""\nbody\n\n', ['value =~ /(?<out>a)/'], ['<<""']],
+  ['(/(?<out>a)/) =~ value; out <<""\nbody\n\n', ['(/(?<out>a)/) =~ value'], ['<<""']],
+  ['/(?<out>a)#{other}/ =~ value; out <<""\nbody\n\n', ['/(?<out>a)#{other}/ =~ value'], ['<<""']],
+  ['value => {out: # capture\n}; out <<""', ['out <<""'], []],
+  [
+    '/(?<out>a)/ =~ <<EOS\n#{out <<""\nbody\n\n}\nEOS\n.strip',
+    ['/(?<out>a)/ =~ <<EOS\n#{out <<""\nbody\n\n}\nEOS\n.strip'],
+    ['<<EOS', '<<""'],
+  ],
+  ['def f(in: 1) = /(?<out>a)/ =~ value()? 1 : (out <<""\nbody\n\n)', ['/(?<out>a)/ =~ value()', 'out <<""'], []],
+  ['puts out, 1; (b, c) = [2, 3]; out <<""\nbody\n\n', [], ['<<""']],
+  ['(a, out # names\n) = [1, 2]; a <<""; out <<""', ['a <<""', 'out <<""'], []],
+  ['outer = []; foo(def f(out) = puts 1 do end => (outer <<""))', ['outer <<""'], []],
+  ['outer = []; def f(out) = yield 1 in result; outer <<""', ['outer <<""'], []],
+  ['def self.f(out) = build 1 do end => result; out <<""\nbody\n\n', [], ['<<""']],
+  ['[def f(out) = out, (out <<""\nbody\n\n)]', [], ['<<""']],
+  ['def (out = Object.new).f; end; out <<""', ['out <<""'], []],
+  ['out ||= []; out <<""', ['out <<""'], []],
+  ['(a, (b, c)) = values; a <<""; b <<""; c <<""', ['a <<""', 'b <<""', 'c <<""'], []],
+  ['for a, b in values; end; a <<""; b <<""', ['a <<""', 'b <<""'], []],
+  ['for x in /(?<out>a)/ =~ [1]; out <<""; end', ['/(?<out>a)/ =~ [1]', 'out <<""'], []],
+  ['def g(outer); def f(out) = yield 1 in result; outer <<""; end', ['outer <<""'], []],
+  ['if puts out, 1 then (b, c) = [2, 3] end; out <<""\nbody\n\n', [], ['<<""']],
+  ['[out, ((b, c) = [2, 3])]; out <<EOS\nbody\nEOS', [], ['<<EOS']],
+  ['[foo(out, bar), ((b, c) = [2, 3])]; out <<""\nbody\n\n', [], ['<<""']],
+  ['[out, @x = 1] + ((x, y) = [2, 3]); out <<""\nbody\n\n', ['[out, @x = 1] + ((x, y) = [2, 3])'], ['<<""']],
+  ['out, b, = [1, 2]; out <<""; b <<""', ['out <<""', 'b <<""'], []],
+  ['a, * # c\n b = [1, 2]; a <<""', ['a <<""'], []],
+  ['/(?<out>a)/ =~ x ||= "a"; out <<""', ['/(?<out>a)/ =~ x ||= "a"', 'out <<""'], []],
+  ['/(?<out>a)/ =~ x = a ? b : (out <<""\nbody\n\n)', ['/(?<out>a)/ =~ x = a ? b : (out <<""\nbody\n\n)'], ['<<""']],
+  ['/(?<out>a)/ =~ x = callback do; end; out <<""', ['/(?<out>a)/ =~ x = callback do; end', 'out <<""'], []],
+  [
+    '/(?<out>a)/ =~ x = a && callback do; end; out <<""',
+    ['/(?<out>a)/ =~ x = a && callback do; end', 'a && callback do; end', 'out <<""'],
+    [],
+  ],
+  ['/(?<out>a)/ =~ defined? a rescue out <<""', ['/(?<out>a)/ =~ defined? a ', 'out <<""'], []],
+  [
+    '/(?<out>a)/ =~ x = /(?<inner>b)/ =~ y; inner <<""',
+    ['/(?<out>a)/ =~ x = /(?<inner>b)/ =~ y', '/(?<inner>b)/ =~ y', 'inner <<""'],
+    [],
+  ],
+  ['/(?<out>a)/ =~ # c\n  defined? a rescue out <<""', ['/(?<out>a)/ =~ # c\n  defined? a ', 'out <<""'], []],
+  ['foo.bar +/(?<out>a)/ =~ x; out <<""\nbody\n\n', ['+/(?<out>a)/ =~ x'], ['<<""']],
+  ['/(?<out>a)/ =~ <<EOS \\\nbody\nEOS', ['/(?<out>a)/ =~ <<EOS \\\nbody\nEOS'], ['<<EOS']],
+  [
+    '/(?<out>a)/ =~ <<EOS \\\nbody\nEOS\n.strip\nout <<""\n',
+    ['/(?<out>a)/ =~ <<EOS \\\nbody\nEOS\n.strip', 'out <<""'],
+    ['<<EOS'],
+  ],
+  ['-> a = /(?<out>a)/ =~ x do; out <<""; end', ['/(?<out>a)/ =~ x ', 'out <<""'], []],
+  ['-> a = /(?<out>a)/ =~ x { out <<"" }', ['/(?<out>a)/ =~ x ', 'out <<""'], []],
+  ['foo def f(out) = puts(1) do\n  out <<""\nbody\n\n\nend', [], ['<<""']],
+  ['value => {out:}; out <<""', ['out <<""'], []],
+  ['puts a, b = 1; a <<""\nbody\n\n', [], ['<<""']],
+  ['each { |out| out <<"" }; out <<""\nbody\n\n', ['out <<""'], ['<<""']],
+  ['out = 1; def f; out <<""\nbody\n\nend; out <<""', ['out <<""'], ['<<""']],
+  ['[a, b]; obj.x = 1; a <<""\nbody\n\n', [], ['<<""']],
+  ['out = []; class C < (out <<""); end', ['out <<""'], []],
+  ['def f(out) = 1 rescue 2 rescue out <<""\nbody\n\n', [], ['<<""']],
+  ['foo!<<""; foo! <<""\nbody\n\n', ['foo!<<""'], ['<<""']],
+  ['Foo<<""; Foo <<""\nbody\n\n', ['Foo<<""'], ['<<""']],
+])('resolves heredoc and shift operands in %s', (source, shifts, heredocs) => {
+  const parser = new Parser().setLanguage(language);
+  const tree = parser.parse(source)!;
+  try {
+    expect(tree.rootNode.hasError).toBe(false);
+    expect(tree.rootNode.descendantsOfType('binary').map(({ text }) => text)).toEqual(shifts);
+    expect(tree.rootNode.descendantsOfType('heredoc_beginning').map(({ text }) => text)).toEqual(heredocs);
+  } finally {
+    tree.delete();
+    parser.delete();
+  }
+});
+
+test('publishes named captures before a loop body that starts with do', () => {
+  const parser = new Parser().setLanguage(language);
+  const tree = parser.parse('while /(?<out>a)/ =~ callback do; out <<""; end')!;
+  try {
+    expect(tree.rootNode.hasError).toBe(false);
+    expect(tree.rootNode.descendantsOfType('do_block')).toHaveLength(0);
+    expect(tree.rootNode.descendantsOfType('binary').at(-1)?.text).toBe('out <<""');
+  } finally {
+    tree.delete();
+    parser.delete();
+  }
+});
+
+test('requires a separator between defined? and a heredoc operand', () => {
+  const parser = new Parser().setLanguage(language);
+  for (const gap of ['', ' ']) {
+    const tree = parser.parse(`defined?${gap}<<""\nbody\n\n`)!;
+    try {
+      expect(tree.rootNode.hasError).toBe(gap === '');
+      expect(tree.rootNode.descendantsOfType('heredoc_beginning')).toHaveLength(gap.length);
+    } finally {
+      tree.delete();
+    }
+  }
+  parser.delete();
 });
 
 test.each([

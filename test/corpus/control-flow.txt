@@ -786,3 +786,157 @@ end
       (exceptions
         (scope_resolution
           (constant))))))
+
+===
+command call as a for iterable
+===
+
+for item in fetch page
+  item
+end
+
+for item in fetch page do
+  item
+end
+
+---
+
+(program
+  (for
+    pattern: (identifier)
+    value: (in (call method: (identifier) arguments: (argument_list (identifier))))
+    body: (do (identifier)))
+  (for
+    pattern: (identifier)
+    value: (in (call method: (identifier) arguments: (argument_list (identifier))))
+    body: (do (identifier))))
+
+===
+predicate binding in for collections
+===
+
+for item in cached or entry in [] or fallback_rows do
+  item
+end
+
+for item in not fetch page in [] and fallback_rows do
+  item
+end
+
+for item in not loader.fetch page in [] || cached do
+  item
+end
+
+---
+
+(program
+  (for
+    pattern: (identifier)
+    value: (in (binary
+      left: (binary left: (identifier) right: (test_pattern value: (identifier) pattern: (array_pattern)))
+      right: (identifier)))
+    body: (do (identifier)))
+  (for
+    pattern: (identifier)
+    value: (in (binary
+      left: (test_pattern value: (unary operand: (call method: (identifier) arguments: (argument_list (identifier)))) pattern: (array_pattern))
+      right: (identifier)))
+    body: (do (identifier)))
+  (for
+    pattern: (identifier)
+    value: (in (binary
+      left: (unary operand: (test_pattern
+        value: (call receiver: (identifier) method: (identifier) arguments: (argument_list (identifier)))
+        pattern: (array_pattern)))
+      right: (identifier)))
+    body: (do (identifier))))
+
+===
+source line in a for collection range
+===
+
+for line in __LINE__ *stride..last_line do
+  line
+end
+
+---
+
+(program
+  (for
+    pattern: (identifier)
+    value: (in
+      (range
+        begin: (binary left: (line) right: (identifier))
+        end: (identifier)))
+    body: (do (identifier))))
+
+===
+arithmetic precedence in a for collection
+===
+
+for cell in rows * columns + padding do
+  cell
+end
+
+---
+
+(program
+  (for
+    pattern: (identifier)
+    value: (in
+      (binary
+        left: (binary left: (identifier) right: (identifier))
+        right: (identifier)))
+    body: (do (identifier))))
+
+===
+collection call with a trailing endless definition
+===
+
+for item in obj.handlers extra, def self.load = fetch(page) do
+  transform
+end
+  consume item
+end
+
+---
+
+(program
+  (for
+    pattern: (identifier)
+    value: (in
+      (call
+        receiver: (identifier)
+        method: (identifier)
+        arguments: (argument_list
+          (identifier)
+          (singleton_method
+            object: (self)
+            name: (identifier)
+            body: (call
+              method: (identifier)
+              arguments: (argument_list
+                (identifier)))))
+        block: (do_block
+          body: (body_statement
+            (identifier)))))
+    body: (do
+      (call
+        method: (identifier)
+        arguments: (argument_list
+          (identifier))))))
+
+===
+anonymous splat before a for loop do
+:error
+===
+
+def each_page(*)
+  for item in fetch page, * do
+    item
+  end
+end
+
+---
+
+(ERROR)
