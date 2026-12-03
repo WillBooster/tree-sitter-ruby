@@ -2403,7 +2403,7 @@ end
 call with array and block
 ======================================
 
-fun [0] { |x| x }
+fun([0]) { |x| x }
 
 fun [0] do
   puts 1
