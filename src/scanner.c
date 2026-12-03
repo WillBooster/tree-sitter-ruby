@@ -344,7 +344,7 @@ static inline void scan_scope_keyword(Scanner *scanner, TSLexer *lexer, const ch
         return;
     }
     while (lexer->lookahead != '(' && lexer->lookahead != '\n' && lexer->lookahead != ';' && lexer->lookahead != '=' &&
-           lexer->lookahead != 0) {
+           !lexer->eof(lexer)) {
         advance(lexer);
     }
     if (lexer->lookahead != '(') {
@@ -352,7 +352,7 @@ static inline void scan_scope_keyword(Scanner *scanner, TSLexer *lexer, const ch
     }
     advance(lexer);
     for (;;) {
-        while (lexer->lookahead == ' ' || lexer->lookahead == '*' || lexer->lookahead == '&') {
+        while (is_ascii_space(lexer->lookahead) || lexer->lookahead == '*' || lexer->lookahead == '&') {
             advance(lexer);
         }
         char name[1] = {0};
@@ -360,12 +360,22 @@ static inline void scan_scope_keyword(Scanner *scanner, TSLexer *lexer, const ch
         if (lexer->lookahead == '_' || (lexer->lookahead >= 'a' && lexer->lookahead <= 'z') || lexer->lookahead > 0x7f) {
             bind_local(scanner, scan_local_name(lexer, name, sizeof(name), &name_length));
         }
+        // Skip a default value, which may span lines and hold quoted delimiters.
         unsigned depth = 0;
-        while (lexer->lookahead != 0 && lexer->lookahead != '\n' && (depth > 0 || (lexer->lookahead != ',' && lexer->lookahead != ')'))) {
+        while (!lexer->eof(lexer) && (depth > 0 || (lexer->lookahead != ',' && lexer->lookahead != ')'))) {
             if (lexer->lookahead == '(' || lexer->lookahead == '[' || lexer->lookahead == '{') {
                 depth++;
             } else if (lexer->lookahead == ')' || lexer->lookahead == ']' || lexer->lookahead == '}') {
                 depth--;
+            } else if (lexer->lookahead == '"' || lexer->lookahead == '\'') {
+                int32_t quote = lexer->lookahead;
+                advance(lexer);
+                while (!lexer->eof(lexer) && lexer->lookahead != quote) {
+                    if (lexer->lookahead == '\\') {
+                        advance(lexer);
+                    }
+                    advance(lexer);
+                }
             }
             advance(lexer);
         }
@@ -1527,8 +1537,12 @@ static inline bool scan(Scanner *scanner, TSLexer *lexer, const bool *valid_symb
             }
             // A heredoc opened in the interpolation of a body being read (`#{<<~INNER}`) starts its body on the next line of
             // that body, before the rest of it.
-            if (scanner->open_heredocs.size > 0 && array_get(&scanner->open_heredocs, 0)->started) {
-                array_insert(&scanner->open_heredocs, 0, heredoc);
+            uint32_t pending = 0;
+            while (pending < scanner->open_heredocs.size && !array_get(&scanner->open_heredocs, pending)->started) {
+                pending++;
+            }
+            if (pending < scanner->open_heredocs.size) {
+                array_insert(&scanner->open_heredocs, pending, heredoc);
             } else {
                 array_push(&scanner->open_heredocs, heredoc);
             }
