@@ -1693,12 +1693,10 @@ static bool newline_ends_expression(TSLexer *lexer, bool method_body, bool opera
 }
 
 static bool operand_line_ends_expression(TSLexer *lexer) {
+    if (!skip_blank_argument_lines(lexer)) return false;
     if (at_eof(lexer) || lexer->lookahead == ')' || lexer->lookahead == ']' || lexer->lookahead == '}' ||
         lexer->lookahead == ',' || lexer->lookahead == ';') return true;
-    if (!scan_word_text(lexer, "rescue") || !ends_keyword(lexer->lookahead)) return false;
-    if (lexer->lookahead != ':') return true;
-    advance(lexer);
-    return lexer->lookahead == ':';
+    return scan_clause_keyword(lexer);
 }
 
 static bool ends_method_body(Scanner *scanner, TSLexer *lexer, const bool *valid_symbols, TokenType token) {
@@ -1765,11 +1763,13 @@ static bool scan_ampersand_tail(Scanner *scanner, TSLexer *lexer, const bool *va
 }
 
 static inline bool scan(Scanner *scanner, TSLexer *lexer, const bool *valid_symbols) {
-    if ((lexer->lookahead == '\r' || lexer->lookahead == '\n') && !valid_symbols[STRING_CONTENT] &&
-        !has_pending_heredoc_body(scanner, valid_symbols)) {
+    scanner->has_leading_whitespace = false;
+    bool line_end_ahead = lexer->lookahead == '\r' || lexer->lookahead == '\n' ||
+        (is_horizontal_whitespace(lexer->lookahead) && scanner->open_heredocs.size == 0);
+    if (line_end_ahead && !valid_symbols[STRING_CONTENT] && !has_pending_heredoc_body(scanner, valid_symbols)) {
         TokenType end = valid_symbols[LEAVE_SCOPE] && in_capture_match(scanner) ? LEAVE_SCOPE : endless_scope_end_token(valid_symbols);
         if (end != NONE) {
-            while (lexer->lookahead == '\r') skip(scanner, lexer);
+            while (lexer->lookahead == '\r' || is_horizontal_whitespace(lexer->lookahead)) skip(scanner, lexer);
             if (lexer->lookahead == '\n') {
                 return newline_ends_expression(lexer, end != LEAVE_SCOPE, valid_symbols[NO_LINE_BREAK]) && emit_scope_end(scanner, lexer, end);
             }
@@ -1780,7 +1780,6 @@ static inline bool scan(Scanner *scanner, TSLexer *lexer, const bool *valid_symb
     if (raw_data && scanner->open_heredocs.size == 0 && scanner->literal_depth == 0) {
         return false;
     }
-    scanner->has_leading_whitespace = false;
 
     if (scanner->open_heredocs.size > 0 && array_get(&scanner->open_heredocs, 0)->finished) {
         return scan_heredoc_host_resume(scanner, lexer, valid_symbols);
