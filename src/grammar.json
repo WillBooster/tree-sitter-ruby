@@ -235,29 +235,25 @@
       ]
     },
     "singleton_method": {
-      "type": "PREC_RIGHT",
-      "value": 0,
-      "content": {
-        "type": "SEQ",
-        "members": [
-          {
-            "type": "STRING",
-            "value": "def"
-          },
-          {
-            "type": "SYMBOL",
-            "name": "_singleton_method_object"
-          },
-          {
-            "type": "SYMBOL",
-            "name": "_method_rest"
-          },
-          {
-            "type": "SYMBOL",
-            "name": "_leave_scope"
-          }
-        ]
-      }
+      "type": "SEQ",
+      "members": [
+        {
+          "type": "STRING",
+          "value": "def"
+        },
+        {
+          "type": "SYMBOL",
+          "name": "_singleton_method_object"
+        },
+        {
+          "type": "SYMBOL",
+          "name": "_method_rest"
+        },
+        {
+          "type": "SYMBOL",
+          "name": "_leave_scope"
+        }
+      ]
     },
     "_method_rest": {
       "type": "SEQ",
@@ -626,96 +622,34 @@
       ]
     },
     "_endless_method": {
-      "type": "PREC_RIGHT",
-      "value": 0,
-      "content": {
-        "type": "SEQ",
-        "members": [
-          {
-            "type": "STRING",
-            "value": "def"
-          },
-          {
-            "type": "SYMBOL",
-            "name": "_endless_method_rest"
-          },
-          {
-            "type": "SYMBOL",
-            "name": "_simple_endless_scope_end"
-          }
-        ]
-      }
+      "type": "SEQ",
+      "members": [
+        {
+          "type": "STRING",
+          "value": "def"
+        },
+        {
+          "type": "SYMBOL",
+          "name": "_endless_method_rest"
+        }
+      ]
     },
     "_endless_singleton_method": {
-      "type": "PREC_RIGHT",
-      "value": 0,
-      "content": {
-        "type": "SEQ",
-        "members": [
-          {
-            "type": "STRING",
-            "value": "def"
-          },
-          {
-            "type": "SYMBOL",
-            "name": "_singleton_method_object"
-          },
-          {
-            "type": "SYMBOL",
-            "name": "_endless_method_rest"
-          },
-          {
-            "type": "SYMBOL",
-            "name": "_simple_endless_scope_end"
-          }
-        ]
-      }
-    },
-    "_do_endless_method": {
-      "type": "PREC_RIGHT",
-      "value": 0,
-      "content": {
-        "type": "SEQ",
-        "members": [
-          {
-            "type": "STRING",
-            "value": "def"
-          },
-          {
-            "type": "SYMBOL",
-            "name": "_endless_method_rest"
-          },
-          {
-            "type": "SYMBOL",
-            "name": "_do_endless_scope_end"
-          }
-        ]
-      }
-    },
-    "_do_endless_singleton_method": {
-      "type": "PREC_RIGHT",
-      "value": 0,
-      "content": {
-        "type": "SEQ",
-        "members": [
-          {
-            "type": "STRING",
-            "value": "def"
-          },
-          {
-            "type": "SYMBOL",
-            "name": "_singleton_method_object"
-          },
-          {
-            "type": "SYMBOL",
-            "name": "_endless_method_rest"
-          },
-          {
-            "type": "SYMBOL",
-            "name": "_do_endless_scope_end"
-          }
-        ]
-      }
+      "type": "SEQ",
+      "members": [
+        {
+          "type": "STRING",
+          "value": "def"
+        },
+        {
+          "type": "SYMBOL",
+          "name": "_singleton_method_object"
+        },
+        {
+          "type": "SYMBOL",
+          "name": "_endless_method_rest"
+        }
+      ]
     },
     "_endless_method_rest": {
       "type": "SEQ",
@@ -859,10 +793,6 @@
             "value": "rescue"
           },
           {
-            "type": "SYMBOL",
-            "name": "_record_endless_rescue"
-          },
-          {
             "type": "FIELD",
             "name": "handler",
             "content": {
@@ -874,142 +804,34 @@
       }
     },
     "_command_method": {
-      "type": "PREC_RIGHT",
-      "value": 0,
-      "content": {
-        "type": "SEQ",
-        "members": [
-          {
-            "type": "STRING",
-            "value": "def"
-          },
-          {
-            "type": "SYMBOL",
-            "name": "_command_method_rest"
-          },
-          {
-            "type": "CHOICE",
-            "members": [
-              {
-                "type": "SYMBOL",
-                "name": "_endless_scope_end"
-              },
-              {
-                "type": "BLANK"
-              }
-            ]
-          }
-        ]
-      }
+      "type": "SEQ",
+      "members": [
+        {
+          "type": "STRING",
+          "value": "def"
+        },
+        {
+          "type": "SYMBOL",
+          "name": "_command_method_rest"
+        }
+      ]
     },
     "_command_singleton_method": {
-      "type": "PREC_RIGHT",
-      "value": 0,
-      "content": {
-        "type": "SEQ",
-        "members": [
-          {
-            "type": "STRING",
-            "value": "def"
-          },
-          {
-            "type": "SYMBOL",
-            "name": "_singleton_method_object"
-          },
-          {
-            "type": "SYMBOL",
-            "name": "_command_method_rest"
-          },
-          {
-            "type": "CHOICE",
-            "members": [
-              {
-                "type": "SYMBOL",
-                "name": "_endless_scope_end"
-              },
-              {
-                "type": "BLANK"
-              }
-            ]
-          }
-        ]
-      }
-    },
-    "_pattern_command_method": {
-      "type": "PREC_RIGHT",
-      "value": 0,
-      "content": {
-        "type": "SEQ",
-        "members": [
-          {
-            "type": "STRING",
-            "value": "def"
-          },
-          {
-            "type": "SYMBOL",
-            "name": "_command_method_rest"
-          }
-        ]
-      }
-    },
-    "_pattern_command_singleton_method": {
-      "type": "PREC_RIGHT",
-      "value": 0,
-      "content": {
-        "type": "SEQ",
-        "members": [
-          {
-            "type": "STRING",
-            "value": "def"
-          },
-          {
-            "type": "SYMBOL",
-            "name": "_singleton_method_object"
-          },
-          {
-            "type": "SYMBOL",
-            "name": "_command_method_rest"
-          }
-        ]
-      }
-    },
-    "_pattern_yield_method": {
-      "type": "PREC_RIGHT",
-      "value": 0,
-      "content": {
-        "type": "SEQ",
-        "members": [
-          {
-            "type": "STRING",
-            "value": "def"
-          },
-          {
-            "type": "SYMBOL",
-            "name": "_yield_method_rest"
-          }
-        ]
-      }
-    },
-    "_pattern_yield_singleton_method": {
-      "type": "PREC_RIGHT",
-      "value": 0,
-      "content": {
-        "type": "SEQ",
-        "members": [
-          {
-            "type": "STRING",
-            "value": "def"
-          },
-          {
-            "type": "SYMBOL",
-            "name": "_singleton_method_object"
-          },
-          {
-            "type": "SYMBOL",
-            "name": "_yield_method_rest"
-          }
-        ]
-      }
+      "type": "SEQ",
+      "members": [
+        {
+          "type": "STRING",
+          "value": "def"
+        },
+        {
+          "type": "SYMBOL",
+          "name": "_singleton_method_object"
+        },
+        {
+          "type": "SYMBOL",
+          "name": "_command_method_rest"
+        }
+      ]
     },
     "_command_method_rest": {
       "type": "SEQ",
@@ -1187,10 +1009,6 @@
           {
             "type": "STRING",
             "value": "rescue"
-          },
-          {
-            "type": "SYMBOL",
-            "name": "_record_endless_rescue"
           },
           {
             "type": "FIELD",
@@ -2709,6 +2527,15 @@
           "type": "ALIAS",
           "content": {
             "type": "SYMBOL",
+            "name": "_capture_match"
+          },
+          "named": true,
+          "value": "binary"
+        },
+        {
+          "type": "ALIAS",
+          "content": {
+            "type": "SYMBOL",
             "name": "_pattern_unary"
           },
           "named": true,
@@ -3011,7 +2838,7 @@
                   "type": "ALIAS",
                   "content": {
                     "type": "SYMBOL",
-                    "name": "_do_endless_method"
+                    "name": "_endless_method"
                   },
                   "named": true,
                   "value": "method"
@@ -3020,7 +2847,7 @@
                   "type": "ALIAS",
                   "content": {
                     "type": "SYMBOL",
-                    "name": "_do_endless_singleton_method"
+                    "name": "_endless_singleton_method"
                   },
                   "named": true,
                   "value": "singleton_method"
@@ -7256,7 +7083,7 @@
                               "type": "ALIAS",
                               "content": {
                                 "type": "SYMBOL",
-                                "name": "_pattern_command_method"
+                                "name": "_command_method"
                               },
                               "named": true,
                               "value": "method"
@@ -7265,7 +7092,7 @@
                               "type": "ALIAS",
                               "content": {
                                 "type": "SYMBOL",
-                                "name": "_pattern_command_singleton_method"
+                                "name": "_command_singleton_method"
                               },
                               "named": true,
                               "value": "singleton_method"
@@ -7584,7 +7411,7 @@
                           "type": "ALIAS",
                           "content": {
                             "type": "SYMBOL",
-                            "name": "_pattern_command_method"
+                            "name": "_command_method"
                           },
                           "named": true,
                           "value": "method"
@@ -7593,7 +7420,7 @@
                           "type": "ALIAS",
                           "content": {
                             "type": "SYMBOL",
-                            "name": "_pattern_command_singleton_method"
+                            "name": "_command_singleton_method"
                           },
                           "named": true,
                           "value": "singleton_method"
@@ -7774,7 +7601,7 @@
                             "type": "ALIAS",
                             "content": {
                               "type": "SYMBOL",
-                              "name": "_pattern_command_method"
+                              "name": "_command_method"
                             },
                             "named": true,
                             "value": "method"
@@ -7783,7 +7610,7 @@
                             "type": "ALIAS",
                             "content": {
                               "type": "SYMBOL",
-                              "name": "_pattern_command_singleton_method"
+                              "name": "_command_singleton_method"
                             },
                             "named": true,
                             "value": "singleton_method"
@@ -11745,7 +11572,7 @@
                             "type": "ALIAS",
                             "content": {
                               "type": "SYMBOL",
-                              "name": "_pattern_yield_method"
+                              "name": "_yield_method"
                             },
                             "named": true,
                             "value": "method"
@@ -11754,7 +11581,7 @@
                             "type": "ALIAS",
                             "content": {
                               "type": "SYMBOL",
-                              "name": "_pattern_yield_singleton_method"
+                              "name": "_yield_singleton_method"
                             },
                             "named": true,
                             "value": "singleton_method"
@@ -11787,66 +11614,34 @@
       }
     },
     "_yield_method": {
-      "type": "PREC_RIGHT",
-      "value": 0,
-      "content": {
-        "type": "SEQ",
-        "members": [
-          {
-            "type": "STRING",
-            "value": "def"
-          },
-          {
-            "type": "SYMBOL",
-            "name": "_yield_method_rest"
-          },
-          {
-            "type": "CHOICE",
-            "members": [
-              {
-                "type": "SYMBOL",
-                "name": "_endless_scope_end"
-              },
-              {
-                "type": "BLANK"
-              }
-            ]
-          }
-        ]
-      }
+      "type": "SEQ",
+      "members": [
+        {
+          "type": "STRING",
+          "value": "def"
+        },
+        {
+          "type": "SYMBOL",
+          "name": "_yield_method_rest"
+        }
+      ]
     },
     "_yield_singleton_method": {
-      "type": "PREC_RIGHT",
-      "value": 0,
-      "content": {
-        "type": "SEQ",
-        "members": [
-          {
-            "type": "STRING",
-            "value": "def"
-          },
-          {
-            "type": "SYMBOL",
-            "name": "_singleton_method_object"
-          },
-          {
-            "type": "SYMBOL",
-            "name": "_yield_method_rest"
-          },
-          {
-            "type": "CHOICE",
-            "members": [
-              {
-                "type": "SYMBOL",
-                "name": "_endless_scope_end"
-              },
-              {
-                "type": "BLANK"
-              }
-            ]
-          }
-        ]
-      }
+      "type": "SEQ",
+      "members": [
+        {
+          "type": "STRING",
+          "value": "def"
+        },
+        {
+          "type": "SYMBOL",
+          "name": "_singleton_method_object"
+        },
+        {
+          "type": "SYMBOL",
+          "name": "_yield_method_rest"
+        }
+      ]
     },
     "_yield_method_rest": {
       "type": "SEQ",
@@ -11896,10 +11691,6 @@
           {
             "type": "STRING",
             "value": "rescue"
-          },
-          {
-            "type": "SYMBOL",
-            "name": "_record_endless_rescue"
           },
           {
             "type": "FIELD",
@@ -12801,7 +12592,7 @@
                     "type": "ALIAS",
                     "content": {
                       "type": "SYMBOL",
-                      "name": "_pattern_command_method"
+                      "name": "_command_method"
                     },
                     "named": true,
                     "value": "method"
@@ -12810,7 +12601,7 @@
                     "type": "ALIAS",
                     "content": {
                       "type": "SYMBOL",
-                      "name": "_pattern_command_singleton_method"
+                      "name": "_command_singleton_method"
                     },
                     "named": true,
                     "value": "singleton_method"
@@ -16401,66 +16192,70 @@
           ]
         },
         {
-          "type": "PREC_RIGHT",
-          "value": 40,
-          "content": {
-            "type": "SEQ",
-            "members": [
-              {
-                "type": "FIELD",
-                "name": "left",
-                "content": {
+          "type": "SYMBOL",
+          "name": "_capture_match"
+        }
+      ]
+    },
+    "_capture_match": {
+      "type": "PREC_RIGHT",
+      "value": 40,
+      "content": {
+        "type": "SEQ",
+        "members": [
+          {
+            "type": "FIELD",
+            "name": "left",
+            "content": {
+              "type": "SYMBOL",
+              "name": "_arg"
+            }
+          },
+          {
+            "type": "FIELD",
+            "name": "operator",
+            "content": {
+              "type": "ALIAS",
+              "content": {
+                "type": "SYMBOL",
+                "name": "_capture_match_operator"
+              },
+              "named": false,
+              "value": "=~"
+            }
+          },
+          {
+            "type": "FIELD",
+            "name": "right",
+            "content": {
+              "type": "CHOICE",
+              "members": [
+                {
                   "type": "SYMBOL",
                   "name": "_arg"
+                },
+                {
+                  "type": "SYMBOL",
+                  "name": "_capture_block_operand"
                 }
+              ]
+            }
+          },
+          {
+            "type": "CHOICE",
+            "members": [
+              {
+                "type": "SYMBOL",
+                "name": "_leave_scope"
               },
               {
-                "type": "FIELD",
-                "name": "operator",
-                "content": {
-                  "type": "ALIAS",
-                  "content": {
-                    "type": "SYMBOL",
-                    "name": "_capture_match_operator"
-                  },
-                  "named": false,
-                  "value": "=~"
-                }
-              },
-              {
-                "type": "FIELD",
-                "name": "right",
-                "content": {
-                  "type": "CHOICE",
-                  "members": [
-                    {
-                      "type": "SYMBOL",
-                      "name": "_arg"
-                    },
-                    {
-                      "type": "SYMBOL",
-                      "name": "_capture_block_operand"
-                    }
-                  ]
-                }
-              },
-              {
-                "type": "CHOICE",
-                "members": [
-                  {
-                    "type": "SYMBOL",
-                    "name": "_leave_scope"
-                  },
-                  {
-                    "type": "SYMBOL",
-                    "name": "_before_match_do"
-                  }
-                ]
+                "type": "SYMBOL",
+                "name": "_before_match_do"
               }
             ]
           }
-        }
-      ]
+        ]
+      }
     },
     "call_with_block": {
       "type": "SEQ",
@@ -20903,6 +20698,10 @@
       "_capture_block_receiver"
     ],
     [
+      "_for_value",
+      "binary"
+    ],
+    [
       "binary",
       "_capture_block_binary"
     ],
@@ -20998,22 +20797,6 @@
     [
       "_for_logical_expression",
       "_expression"
-    ],
-    [
-      "_command_method",
-      "_pattern_command_method"
-    ],
-    [
-      "_command_singleton_method",
-      "_pattern_command_singleton_method"
-    ],
-    [
-      "_yield_method",
-      "_pattern_yield_method"
-    ],
-    [
-      "_yield_singleton_method",
-      "_pattern_yield_singleton_method"
     ],
     [
       "_command_not_operand_expression",
@@ -21631,18 +21414,6 @@
     },
     {
       "type": "SYMBOL",
-      "name": "_endless_scope_end"
-    },
-    {
-      "type": "SYMBOL",
-      "name": "_simple_endless_scope_end"
-    },
-    {
-      "type": "SYMBOL",
-      "name": "_record_endless_rescue"
-    },
-    {
-      "type": "SYMBOL",
       "name": "_binding_identifier"
     },
     {
@@ -21688,10 +21459,6 @@
     {
       "type": "STRING",
       "value": "defined?"
-    },
-    {
-      "type": "SYMBOL",
-      "name": "_do_endless_scope_end"
     }
   ],
   "inline": [

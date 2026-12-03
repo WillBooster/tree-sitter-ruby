@@ -129,9 +129,6 @@ module.exports = grammar({
     $._class_body_scope,
     $._block_scope,
     $._leave_scope,
-    $._endless_scope_end,
-    $._simple_endless_scope_end,
-    $._record_endless_rescue,
     $._binding_identifier,
     $._first_target,
     $._next_target,
@@ -145,7 +142,6 @@ module.exports = grammar({
     $._hash_capture,
     $._unbraced_hash_capture,
     'defined?',
-    $._do_endless_scope_end,
   ],
 
   extras: ($) => [$.comment, $.heredoc_body, $._heredoc_resume, /[ \t\r\n\f\v]/, /\\\r?\n/],
@@ -160,6 +156,7 @@ module.exports = grammar({
 
   conflicts: ($) => [
     [$.call_with_block, $._capture_block_receiver],
+    [$._for_value, $.binary],
     [$.binary, $._capture_block_binary],
     [$._arg, $.call_with_block],
     [$._for_pattern_arg, $._arg],
@@ -183,10 +180,6 @@ module.exports = grammar({
     [$._for_value, $._arg],
     [$._for_value, $._primary],
     [$._for_logical_expression, $._expression],
-    [$._command_method, $._pattern_command_method],
-    [$._command_singleton_method, $._pattern_command_singleton_method],
-    [$._yield_method, $._pattern_yield_method],
-    [$._yield_singleton_method, $._pattern_yield_singleton_method],
     [$._command_not_operand_expression, $._chained_test_pattern, $._negated_chained_test_pattern],
     [
       $._command_not_operand_expression,
@@ -407,13 +400,9 @@ module.exports = grammar({
 
     // As in Ruby's grammar, an endless definition is an argument rather than a primary, so it is never the receiver of a
     // call or element reference.
-    _endless_method: ($) => prec.right(seq('def', $._endless_method_rest, $._simple_endless_scope_end)),
+    _endless_method: ($) => seq('def', $._endless_method_rest),
 
-    _endless_singleton_method: ($) => singletonMethod($, $._endless_method_rest, $._simple_endless_scope_end),
-
-    _do_endless_method: ($) => prec.right(seq('def', $._endless_method_rest, $._do_endless_scope_end)),
-
-    _do_endless_singleton_method: ($) => singletonMethod($, $._endless_method_rest, $._do_endless_scope_end),
+    _endless_singleton_method: ($) => singletonMethod($, $._endless_method_rest),
 
     _endless_method_rest: ($) =>
       seq($._endless_method_header, field('body', endlessBody($, $._arg, $._endless_body_rescue))),
@@ -431,15 +420,9 @@ module.exports = grammar({
 
     _endless_body_rescue: ($) => endlessBodyRescue($, $._arg),
 
-    _command_method: ($) => prec.right(seq('def', $._command_method_rest, optional($._endless_scope_end))),
+    _command_method: ($) => seq('def', $._command_method_rest),
 
     _command_singleton_method: ($) => singletonMethod($, $._command_method_rest),
-
-    _pattern_command_method: ($) => prec.right(seq('def', $._command_method_rest)),
-    _pattern_command_singleton_method: ($) =>
-      prec.right(seq('def', $._singleton_method_object, $._command_method_rest)),
-    _pattern_yield_method: ($) => prec.right(seq('def', $._yield_method_rest)),
-    _pattern_yield_singleton_method: ($) => prec.right(seq('def', $._singleton_method_object, $._yield_method_rest)),
 
     _command_method_rest: ($) => seq($._endless_method_header, field('body', $._endless_command)),
 
@@ -465,10 +448,7 @@ module.exports = grammar({
       choice($._test_pattern_not, prec.right(PREC.NOT, seq(field('operator', 'not'), field('operand', $._expression)))),
 
     _endless_command_rescue: ($) =>
-      prec(
-        PREC.RESCUE,
-        seq(field('body', $._endless_command_operand), 'rescue', $._record_endless_rescue, field('handler', $._arg))
-      ),
+      prec(PREC.RESCUE, seq(field('body', $._endless_command_operand), 'rescue', field('handler', $._arg))),
 
     parameters: ($) => seq('(', commaSep($._formal_parameter), ')'),
 
@@ -621,6 +601,7 @@ module.exports = grammar({
         $.conditional,
         $.range,
         alias($._for_value_binary, $.binary),
+        alias($._capture_match, $.binary),
         alias($._pattern_unary, $.unary),
         alias($.command_call, $.call),
         alias($.command_call_with_block, $.call),
@@ -677,7 +658,7 @@ module.exports = grammar({
         alias($._command_singleton_method, $.singleton_method),
         seq(
           repeat(seq($._command_argument, ',')),
-          choice(alias($._do_endless_method, $.method), alias($._do_endless_singleton_method, $.singleton_method))
+          choice(alias($._endless_method, $.method), alias($._endless_singleton_method, $.singleton_method))
         )
       ),
 
@@ -1132,10 +1113,7 @@ module.exports = grammar({
                 $._command_unary_arg,
                 alias($.yield_command, $.yield)
               ),
-              choice(
-                alias($._pattern_command_method, $.method),
-                alias($._pattern_command_singleton_method, $.singleton_method)
-              ),
+              choice(alias($._command_method, $.method), alias($._command_singleton_method, $.singleton_method)),
               '=>'
             ),
             field('pattern', $._pattern_top_expr_body)
@@ -1463,10 +1441,7 @@ module.exports = grammar({
             commandPatternSubject(
               $,
               choice(alias($._yield_not, $.unary), alias($._yield_unary, $.unary), alias($.yield_command, $.yield)),
-              choice(
-                alias($._pattern_yield_method, $.method),
-                alias($._pattern_yield_singleton_method, $.singleton_method)
-              ),
+              choice(alias($._yield_method, $.method), alias($._yield_singleton_method, $.singleton_method)),
               'in'
             ),
             field('pattern', $._pattern_top_expr_body)
@@ -1474,7 +1449,7 @@ module.exports = grammar({
         )
       ),
 
-    _yield_method: ($) => prec.right(seq('def', $._yield_method_rest, optional($._endless_scope_end))),
+    _yield_method: ($) => seq('def', $._yield_method_rest),
 
     _yield_singleton_method: ($) => singletonMethod($, $._yield_method_rest),
 
@@ -1582,10 +1557,7 @@ module.exports = grammar({
           seq(
             field(
               'key',
-              choice(
-                alias($._pattern_command_method, $.method),
-                alias($._pattern_command_singleton_method, $.singleton_method)
-              )
+              choice(alias($._command_method, $.method), alias($._command_singleton_method, $.singleton_method))
             ),
             '=>',
             $._leave_scope,
@@ -1799,17 +1771,16 @@ module.exports = grammar({
 
     _command_unary_range: ($) => rangeExpression($, $._command_unary_arg, false),
 
-    binary: ($) =>
-      choice(
-        binaryExpression($, $._arg),
-        prec.right(
-          PREC.RELATIONAL,
-          seq(
-            field('left', $._arg),
-            field('operator', alias($._capture_match_operator, '=~')),
-            field('right', choice($._arg, $._capture_block_operand)),
-            choice($._leave_scope, $._before_match_do)
-          )
+    binary: ($) => choice(binaryExpression($, $._arg), $._capture_match),
+
+    _capture_match: ($) =>
+      prec.right(
+        PREC.RELATIONAL,
+        seq(
+          field('left', $._arg),
+          field('operator', alias($._capture_match_operator, '=~')),
+          field('right', choice($._arg, $._capture_block_operand)),
+          choice($._leave_scope, $._before_match_do)
         )
       ),
 
@@ -2481,10 +2452,10 @@ function argument($, expression, commandPairRule = $._command_pair) {
 /**
  * @param {GrammarSymbols<string>} $
  * @param {RuleOrLiteral} rest
- * @param {RuleOrLiteral} [close]
+ * @param {RuleOrLiteral[]} close
  */
-function singletonMethod($, rest, close = optional($._endless_scope_end)) {
-  return prec.right(seq('def', $._singleton_method_object, rest, close));
+function singletonMethod($, rest, ...close) {
+  return seq('def', $._singleton_method_object, rest, ...close);
 }
 
 /**
@@ -2501,7 +2472,7 @@ function endlessBody($, value, rescue) {
  * @param {RuleOrLiteral} value
  */
 function endlessBodyRescue($, value) {
-  return prec(PREC.RESCUE, seq(field('body', value), 'rescue', $._record_endless_rescue, field('handler', $._arg)));
+  return prec(PREC.RESCUE, seq(field('body', value), 'rescue', field('handler', $._arg)));
 }
 
 /**
@@ -2692,10 +2663,7 @@ function chainedTestPattern($, allowModifiers = true) {
             ? [$.if_modifier, $.unless_modifier, $.while_modifier, $.until_modifier, $.rescue_modifier]
             : [])
         ),
-        choice(
-          alias($._pattern_command_method, $.method),
-          alias($._pattern_command_singleton_method, $.singleton_method)
-        ),
+        choice(alias($._command_method, $.method), alias($._command_singleton_method, $.singleton_method)),
         'in'
       ),
       field('pattern', $._pattern_top_expr_body)
