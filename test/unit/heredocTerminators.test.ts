@@ -155,6 +155,7 @@ test.each<[string, string[], string[]]>([
     ['<<EOS'],
   ],
   ['-> a = /(?<out>a)/ =~ x do; out <<""; end', ['/(?<out>a)/ =~ x ', 'out <<""'], []],
+  ['-> a = /(?<out>a)/ =~ x { out <<"" }', ['/(?<out>a)/ =~ x ', 'out <<""'], []],
   ['foo def f(out) = puts(1) do\n  out <<""\nbody\n\n\nend', [], ['<<""']],
   ['value => {out:}; out <<""', ['out <<""'], []],
   ['puts a, b = 1; a <<""\nbody\n\n', [], ['<<""']],

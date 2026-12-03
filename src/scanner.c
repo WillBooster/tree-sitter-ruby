@@ -81,6 +81,7 @@ typedef enum {
     CAPTURE_MATCH_OPERATOR,
     BEFORE_MATCH_DO,
     PUBLISH_LOOP_MATCH,
+    BEFORE_LAMBDA_BRACE,
     STRONG_REGEXP_OPERAND,
     HASH_CAPTURE,
     UNBRACED_HASH_CAPTURE,
@@ -1783,6 +1784,11 @@ static inline bool scan(Scanner *scanner, TSLexer *lexer, const bool *valid_symb
         return true;
     }
 
+    if (valid_symbols[BEFORE_LAMBDA_BRACE] && !valid_symbols[STRING_CONTENT] && lexer->lookahead == '{' &&
+        in_capture_match(scanner)) {
+        lexer->mark_end(lexer);
+        return emit_scope_end(scanner, lexer, BEFORE_LAMBDA_BRACE);
+    }
     if (valid_symbols[LEAVE_SCOPE] && in_capture_match(scanner)) {
         int32_t c = lexer->lookahead;
         if (at_eof(lexer) || c == ';' || c == ',' || c == ')' || c == ']' || c == '}' ||

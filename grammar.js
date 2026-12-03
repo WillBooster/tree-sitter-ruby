@@ -137,6 +137,7 @@ module.exports = grammar({
     $._capture_match_operator,
     $._before_match_do,
     $._publish_loop_match,
+    $._before_lambda_brace,
     // Context signal only. A regexp immediately following one of these operators is part of the match's left operand.
     $._strong_regexp_operand,
     $._hash_capture,
@@ -2145,20 +2146,53 @@ module.exports = grammar({
       seq(
         '->',
         $._block_scope,
-        field(
-          'parameters',
-          optional(
+        choice(
+          seq(
+            field(
+              'parameters',
+              optional(
+                choice(
+                  alias($._parenthesized_lambda_parameters, $.lambda_parameters),
+                  alias($.bare_parameters, $.lambda_parameters)
+                )
+              )
+            ),
             choice(
-              alias($._parenthesized_lambda_parameters, $.lambda_parameters),
-              alias($.bare_parameters, $.lambda_parameters)
+              field('body', alias($._lambda_block, $.block)),
+              seq(optional($._publish_loop_match), field('body', $.do_block))
             )
+          ),
+          seq(
+            field('parameters', alias($._capture_default_lambda_parameters, $.lambda_parameters)),
+            field('body', alias($._lambda_block, $.block))
           )
         ),
-        choice(
-          field('body', alias($._lambda_block, $.block)),
-          seq(optional($._publish_loop_match), field('body', $.do_block))
-        ),
         $._leave_scope
+      ),
+
+    // A bare parameter's default ends at the lambda's `{`, which is valid only after the capture match's scope ends.
+    _capture_default_lambda_parameters: ($) =>
+      seq(
+        optional(seq($._simple_formal_parameter, repeat(seq(',', $._formal_parameter)), ',')),
+        alias($._capture_default_parameter, $.optional_parameter)
+      ),
+
+    _capture_default_parameter: ($) =>
+      seq(
+        field('name', alias($._parameter_identifier, $.identifier)),
+        '=',
+        field('value', alias($._lambda_brace_capture_match, $.binary))
+      ),
+
+    _lambda_brace_capture_match: ($) =>
+      prec.right(
+        PREC.RELATIONAL,
+        seq(
+          field('left', $._arg),
+          field('operator', alias($._capture_match_operator, '=~')),
+          field('right', $._arg),
+          $._before_lambda_brace
+        )
       ),
 
     // As with parse.y's tLAMBEG, the scanner emits this `{` where a lambda body can start, so that it opens the body
