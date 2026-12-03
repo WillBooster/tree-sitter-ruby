@@ -68,7 +68,7 @@ typedef struct {
     bool mid_line;
 } Heredoc;
 
-enum { MAX_LOCALS = 8, PARAMETER_LOOKAHEAD = 512 };
+enum { MAX_LOCALS = 8, MAX_OPENERS = 8, PARAMETER_LOOKAHEAD = 512 };
 
 typedef struct {
     bool has_leading_whitespace;
@@ -76,14 +76,19 @@ typedef struct {
     Array(Heredoc) open_heredocs;
     // Hashes of the latest local names, newest first, with the column of the line that bound each. Only an assignment
     // starting a line (`name = ...`, `name += ...`) and the parenthesized parameters of a `def` starting a line bind
-    // names; a line starting left of a name's column ends its block or definition and drops it, and a `def`, `class` or
-    // `module` starts without the enclosing names.
+    // names; a line starting left of a name's column ends its block or definition and drops it, unless it continues a
+    // construct opened in `openers`, and a `def`, `class` or `module` starts without the enclosing names.
     uint8_t local_count;
     uint32_t locals[MAX_LOCALS];
     uint8_t local_columns[MAX_LOCALS];
     // 1 + the byte offset after a bound name or a variable that starts a line and is followed by a gap, so that the
     // operator after it is binary (`items <<item`, `total -1`, `@buf <<"x"`); 0 otherwise.
     uint32_t local_operand_offset;
+    // Constructs opened at a line start, innermost last, each `column << 1 | is_definition`: a line at the same column
+    // starting with a clause keyword or `end` continues it. Statements (`if`, `case`, `begin`, loops) keep the names
+    // bound inside them; a definition drops them at its `end`.
+    uint8_t opener_count;
+    uint8_t openers[MAX_OPENERS];
 } Scanner;
 
 const char NON_IDENTIFIER_CHARS[] = {
@@ -106,6 +111,7 @@ static inline void reset(Scanner *scanner) {
     array_delete(&scanner->open_heredocs);
     scanner->local_count = 0;
     scanner->local_operand_offset = 0;
+    scanner->opener_count = 0;
 }
 
 static inline unsigned serialize(Scanner *scanner, char *buffer) {
@@ -142,8 +148,8 @@ static inline unsigned serialize(Scanner *scanner, char *buffer) {
         size += heredoc->word.size;
     }
 
-    if (scanner->local_count > 0 || scanner->local_operand_offset > 0) {
-        if (size + 5 + 5 * scanner->local_count > TREE_SITTER_SERIALIZATION_BUFFER_SIZE) {
+    if (scanner->local_count > 0 || scanner->local_operand_offset > 0 || scanner->opener_count > 0) {
+        if (size + 6 + 5 * scanner->local_count + scanner->opener_count > TREE_SITTER_SERIALIZATION_BUFFER_SIZE) {
             return size;
         }
         buffer[size++] = (char)scanner->local_count;
@@ -153,6 +159,9 @@ static inline unsigned serialize(Scanner *scanner, char *buffer) {
         size += scanner->local_count;
         memcpy(&buffer[size], &scanner->local_operand_offset, sizeof(uint32_t));
         size += sizeof(uint32_t);
+        buffer[size++] = (char)scanner->opener_count;
+        memcpy(&buffer[size], scanner->openers, scanner->opener_count);
+        size += scanner->opener_count;
     }
 
     return size;
@@ -205,6 +214,9 @@ static inline void deserialize(Scanner *scanner, const char *buffer, unsigned le
         size += scanner->local_count;
         memcpy(&scanner->local_operand_offset, &buffer[size], sizeof(uint32_t));
         size += sizeof(uint32_t);
+        scanner->opener_count = (uint8_t)buffer[size++];
+        memcpy(scanner->openers, &buffer[size], scanner->opener_count);
+        size += scanner->opener_count;
     }
 
     assert(size == length);
@@ -223,6 +235,11 @@ static inline bool is_local(const Scanner *scanner, uint32_t hash);
 static inline void mark_operand_before_gap(Scanner *scanner, TSLexer *lexer);
 static inline void bind_local(Scanner *scanner, uint32_t hash, uint32_t column);
 static inline void drop_locals_right_of(Scanner *scanner, uint32_t column);
+static inline void enter_line(Scanner *scanner, uint32_t column, const char *word);
+static inline void push_opener(Scanner *scanner, uint32_t column, bool definition);
+static inline bool is_one_of(const char *word, const char *const *words);
+static const char *const STATEMENT_OPENERS[] = {"if", "unless", "while", "until", "case", "begin", "for", NULL};
+static const char *const CLAUSE_KEYWORDS[] = {"else", "elsif", "rescue", "ensure", "when", "in", "then", NULL};
 static inline bool advance_within(TSLexer *lexer, unsigned *budget);
 
 // Ruby separates tokens and percent-array words with ASCII whitespace only, whatever the C locale says.
@@ -258,7 +275,6 @@ static inline bool scan_suffixed_word_rest(TSLexer *lexer, const bool *valid_sym
 static inline bool scan_line_start_locals(Scanner *scanner, TSLexer *lexer) {
     TSLexerPosition line_start;
     lexer->get_position(lexer, &line_start);
-    drop_locals_right_of(scanner, line_start.column);
     int32_t first = lexer->lookahead;
     bool variable = first == '@' || first == '$';
     if (variable) {
@@ -266,11 +282,13 @@ static inline bool scan_line_start_locals(Scanner *scanner, TSLexer *lexer) {
             advance(lexer);
         }
     } else if (!(first == '_' || (first >= 'a' && first <= 'z') || first > 0x7f)) {
+        enter_line(scanner, line_start.column, "");
         return false;
     }
     char word[7] = {0};
     size_t length = 0;
     uint32_t hash = scan_local_name(lexer, word, sizeof(word), &length);
+    enter_line(scanner, line_start.column, variable || lexer->lookahead == '?' || lexer->lookahead == '!' ? "" : word);
     // Instance, class and global variables are operands wherever they appear.
     if (variable) {
         mark_operand_before_gap(scanner, lexer);
@@ -284,6 +302,11 @@ static inline bool scan_line_start_locals(Scanner *scanner, TSLexer *lexer) {
     }
     if (strcmp(word, "def") == 0 || strcmp(word, "class") == 0 || strcmp(word, "module") == 0) {
         scan_scope_keyword(scanner, lexer, word, line_start.column);
+        push_opener(scanner, line_start.column, true);
+        return false;
+    }
+    if (is_one_of(word, STATEMENT_OPENERS)) {
+        push_opener(scanner, line_start.column, false);
         return false;
     }
     bool bound = is_local(scanner, hash);
@@ -309,6 +332,16 @@ static inline bool scan_line_start_locals(Scanner *scanner, TSLexer *lexer) {
         if (strcmp(operator, ASSIGNMENT_OPERATORS[i]) == 0) {
             if (operator_length > 0 || (lexer->lookahead != '=' && lexer->lookahead != '~' && lexer->lookahead != '>')) {
                 bind_local(scanner, hash, line_start.column);
+                // `name = if ...` opens a statement whose clauses and `end` sit at the assignment's column.
+                while (lexer->lookahead == ' ' || lexer->lookahead == '\t') {
+                    advance(lexer);
+                }
+                char value[7] = {0};
+                size_t value_length = 0;
+                scan_local_name(lexer, value, sizeof(value), &value_length);
+                if (is_one_of(value, STATEMENT_OPENERS)) {
+                    push_opener(scanner, line_start.column, false);
+                }
             }
             return false;
         }
@@ -406,6 +439,52 @@ static inline void mark_operand_before_gap(Scanner *scanner, TSLexer *lexer) {
     if (gap && lexer->lookahead != 0 && strchr("<+-*&%/[", lexer->lookahead) != NULL) {
         scanner->local_operand_offset = operand_end.bytes + 1;
     }
+}
+
+static inline bool is_one_of(const char *word, const char *const *words) {
+    for (; *words; words++) {
+        if (strcmp(word, *words) == 0) {
+            return true;
+        }
+    }
+    return false;
+}
+
+// Applies a line starting at `column` with `word` to the scopes: it closes the constructs opened right of it and, unless
+// it continues a construct opened at its column, drops the names bound right of it.
+static inline void enter_line(Scanner *scanner, uint32_t column, const char *word) {
+    uint8_t capped = column < 0x7f ? (uint8_t)column : 0x7f;
+    while (scanner->opener_count > 0 && scanner->openers[scanner->opener_count - 1] >> 1 > capped) {
+        scanner->opener_count--;
+    }
+    bool is_end = strcmp(word, "end") == 0;
+    if (scanner->opener_count > 0 && scanner->openers[scanner->opener_count - 1] >> 1 == capped &&
+        (is_end || is_one_of(word, CLAUSE_KEYWORDS))) {
+        bool definition = scanner->openers[scanner->opener_count - 1] & 1;
+        if (!definition) {
+            for (uint8_t i = 0; i < scanner->local_count; i++) {
+                if (scanner->local_columns[i] > column) {
+                    scanner->local_columns[i] = capped;
+                }
+            }
+        } else if (is_end) {
+            drop_locals_right_of(scanner, column);
+        }
+        if (is_end) {
+            scanner->opener_count--;
+        }
+        return;
+    }
+    drop_locals_right_of(scanner, column);
+}
+
+static inline void push_opener(Scanner *scanner, uint32_t column, bool definition) {
+    if (scanner->opener_count == MAX_OPENERS) {
+        memmove(&scanner->openers[0], &scanner->openers[1], MAX_OPENERS - 1);
+        scanner->opener_count--;
+    }
+    uint8_t capped = column < 0x7f ? (uint8_t)column : 0x7f;
+    scanner->openers[scanner->opener_count++] = (uint8_t)(capped << 1 | definition);
 }
 
 static inline bool is_local(const Scanner *scanner, uint32_t hash) {
