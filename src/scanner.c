@@ -79,8 +79,8 @@ typedef struct {
     // `module` starts without the enclosing names.
     uint8_t local_count;
     uint32_t locals[MAX_LOCALS];
-    // 1 + the byte offset after a bound name that starts a line and is followed by a gap, so that the operator after it
-    // is binary (`items <<item`, `total -1`); 0 otherwise.
+    // 1 + the byte offset after a bound name or a variable that starts a line and is followed by a gap, so that the
+    // operator after it is binary (`items <<item`, `total -1`, `@buf <<"x"`); 0 otherwise.
     uint32_t local_operand_offset;
     // 1 + the column of the `def`, `class` or `module` that started the current local scope; 0 at the top level.
     uint8_t scope_column;
@@ -219,6 +219,7 @@ static inline bool is_at_line_start(const TSLexer *lexer) {
 static inline uint32_t scan_local_name(TSLexer *lexer, char *word, size_t capacity, size_t *length);
 static inline void scan_scope_keyword(Scanner *scanner, TSLexer *lexer, const char *word, size_t length);
 static inline bool is_local(const Scanner *scanner, uint32_t hash);
+static inline void mark_operand_before_gap(Scanner *scanner, TSLexer *lexer);
 static inline void bind_local(Scanner *scanner, uint32_t hash);
 
 // Ruby separates tokens and percent-array words with ASCII whitespace only, whatever the C locale says.
@@ -253,12 +254,22 @@ static inline bool scan_suffixed_word_rest(TSLexer *lexer, const bool *valid_sym
 // by a gap as an operand for the next scan.
 static inline bool scan_line_start_locals(Scanner *scanner, TSLexer *lexer) {
     int32_t first = lexer->lookahead;
-    if (!(first == '_' || (first >= 'a' && first <= 'z') || first > 0x7f)) {
+    bool variable = first == '@' || first == '$';
+    if (variable) {
+        while (lexer->lookahead == '@' || lexer->lookahead == '$') {
+            advance(lexer);
+        }
+    } else if (!(first == '_' || (first >= 'a' && first <= 'z') || first > 0x7f)) {
         return false;
     }
     char word[7] = {0};
     size_t length = 0;
     uint32_t hash = scan_local_name(lexer, word, sizeof(word), &length);
+    // Instance, class and global variables are operands wherever they appear.
+    if (variable) {
+        mark_operand_before_gap(scanner, lexer);
+        return false;
+    }
     if (lexer->lookahead == '?' || lexer->lookahead == '!') {
         return false;
     }
@@ -270,16 +281,13 @@ static inline bool scan_line_start_locals(Scanner *scanner, TSLexer *lexer) {
         scan_scope_keyword(scanner, lexer, word, length);
         return false;
     }
-    unsigned gap = 0;
-    while (lexer->lookahead == ' ' || lexer->lookahead == '\t') {
-        gap++;
-        advance(lexer);
-    }
     bool bound = is_local(scanner, hash);
-    if (bound && gap > 0 && lexer->lookahead != 0 && strchr("<+-*&%/[", lexer->lookahead) != NULL) {
-        TSLexerPosition position;
-        lexer->get_position(lexer, &position);
-        scanner->local_operand_offset = position.bytes - gap + 1;
+    if (bound) {
+        mark_operand_before_gap(scanner, lexer);
+    } else {
+        while (lexer->lookahead == ' ' || lexer->lookahead == '\t') {
+            advance(lexer);
+        }
     }
     char operator[4] = {0};
     size_t operator_length = 0;
@@ -365,6 +373,20 @@ static inline void scan_scope_keyword(Scanner *scanner, TSLexer *lexer, const ch
             return;
         }
         advance(lexer);
+    }
+}
+
+// Skips the gap after an operand and, when an ambiguous operator follows it, marks the operand's end for the next scan.
+static inline void mark_operand_before_gap(Scanner *scanner, TSLexer *lexer) {
+    TSLexerPosition operand_end;
+    lexer->get_position(lexer, &operand_end);
+    bool gap = false;
+    while (lexer->lookahead == ' ' || lexer->lookahead == '\t') {
+        gap = true;
+        advance(lexer);
+    }
+    if (gap && lexer->lookahead != 0 && strchr("<+-*&%/[", lexer->lookahead) != NULL) {
+        scanner->local_operand_offset = operand_end.bytes + 1;
     }
 }
 

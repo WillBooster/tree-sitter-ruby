@@ -7585,12 +7585,12 @@
                       "type": "REPEAT",
                       "content": {
                         "type": "PATTERN",
-                        "value": "([^=\\r\\n].*|=|=[^e\\r\\n].*|=e|=e[^n\\r\\n].*|=en|=en[^d\\r\\n].*)?\\r?\\n"
+                        "value": "([^=\\r\\n].*|=|=[^e\\r\\n].*|=e|=e[^n\\r\\n].*|=en|=en[^d\\r\\n].*|=end[^ \\t\\r\\n].*)?\\r?\\n"
                       }
                     },
                     {
                       "type": "PATTERN",
-                      "value": "=end.*"
+                      "value": "=end([ \\t].*)?"
                     }
                   ]
                 }
