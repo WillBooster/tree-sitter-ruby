@@ -5,7 +5,7 @@
 
 enum LocalNodeKind {
     NAME_PREFIX, BINDING_BRANCH, SCOPE_FRAME, BLOCK_FRAME,
-    SNAPSHOT_BYTE, TARGET_LIST, LOCAL_STATE, TARGET_STATE, OPERATOR_STATE, CAPTURE_LOCATION, CAPTURE_STATE, MATCH_SCOPE, BLOCK_MATCH_SCOPE
+    SNAPSHOT_BYTE, TARGET_LIST, TARGET_END, LOCAL_STATE, TARGET_STATE, OPERATOR_STATE, CAPTURE_LOCATION, CAPTURE_STATE, MATCH_SCOPE, BLOCK_MATCH_SCOPE
 };
 
 typedef struct {
@@ -147,12 +147,34 @@ static void restore_local_state(LocalScopes *locals, uint32_t id) {
     }
 }
 
-static void commit_local_targets(LocalScopes *locals) {
-    while (locals->targets) {
-        LocalNode target = *array_get(&locals->nodes, locals->targets - 1);
-        record_local_binding(locals, target.right);
-        locals->targets = target.left;
+// Staged targets hang from a TARGET_END node holding the byte offset just past their list's `=` or `in`.
+static uint32_t staged_targets_end(const LocalScopes *locals) {
+    uint32_t id = locals->targets;
+    while (id) {
+        LocalNode node = *array_get(&locals->nodes, id - 1);
+        if (node.kind == TARGET_END) return node.right;
+        id = node.left;
     }
+    return 0;
+}
+
+static void stage_local_target(LocalScopes *locals, uint32_t name, uint32_t list_end) {
+    uint32_t previous = locals->targets && staged_targets_end(locals) == list_end
+        ? locals->targets
+        : intern_local_node(locals, TARGET_END, 0, list_end);
+    locals->targets = intern_local_node(locals, TARGET_LIST, previous, name);
+}
+
+// Binds the staged targets only when they belong to the list whose `=` or `in` ends at `position`.
+static void commit_local_targets(LocalScopes *locals, uint32_t position) {
+    if (staged_targets_end(locals) == position) {
+        for (uint32_t id = locals->targets; id;) {
+            LocalNode target = *array_get(&locals->nodes, id - 1);
+            if (target.kind == TARGET_LIST) record_local_binding(locals, target.right);
+            id = target.left;
+        }
+    }
+    locals->targets = 0;
 }
 
 #endif

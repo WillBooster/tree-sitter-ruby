@@ -921,7 +921,8 @@ typedef Array(int32_t) RegexpPattern;
 static bool regexp_starts_interpolation(TSLexer *lexer, const Literal *literal, RegexpPattern *pattern);
 static void record_regexp_match(Scanner *scanner, TSLexer *lexer, const RegexpPattern *pattern, bool extended);
 static bool skip_operand_gap(TSLexer *lexer);
-static bool target_list_reaches_assignment(TSLexer *lexer, bool first_target);
+static uint32_t target_list_end(TSLexer *lexer, bool first_target);
+static uint32_t lexer_byte_offset(TSLexer *lexer);
 static bool skip_balanced_target_suffix(TSLexer *lexer, unsigned *budget);
 static SpacedLiteralEnd skip_spaced_percent_literal(Scanner *scanner, TSLexer *lexer, const Literal *literal, RegexpPattern *pattern, bool *interpolated);
 static bool starts_symbol_operand(TSLexer *lexer);
@@ -1698,7 +1699,9 @@ static bool operand_line_ends_expression(TSLexer *lexer) {
 static bool scan_scope_marker(Scanner *scanner, TSLexer *lexer, const bool *valid_symbols) {
     if (valid_symbols[STRING_CONTENT] && valid_symbols[STRING_START]) return false;
     if (valid_symbols[COMMIT_TARGETS]) {
-        commit_local_targets(&scanner->locals);
+        TSLexerPosition position;
+        lexer->get_position(lexer, &position);
+        commit_local_targets(&scanner->locals, position.bytes);
         lexer->result_symbol = COMMIT_TARGETS;
         return true;
     }
@@ -2104,10 +2107,8 @@ static bool scan_assignment_target(Scanner *scanner, TSLexer *lexer, const bool 
     bool next_target = valid_symbols[NEXT_TARGET];
     if ((first_target || next_target) && (lexer->lookahead == ',' ||
         (next_target && (lexer->lookahead == ')' || lexer->lookahead == 'i')))) {
-        if (target_list_reaches_assignment(lexer, !next_target)) {
-            uint32_t previous = next_target ? scanner->locals.targets : 0;
-            scanner->locals.targets = intern_local_node(&scanner->locals, TARGET_LIST, previous, name);
-        }
+        uint32_t list_end = target_list_end(lexer, !next_target);
+        if (list_end) stage_local_target(&scanner->locals, name, list_end);
         lexer->result_symbol = WORD_IDENTIFIER;
         return true;
     }
@@ -2121,9 +2122,9 @@ static bool scan_assignment_target(Scanner *scanner, TSLexer *lexer, const bool 
 }
 
 // Speculative target tokens are valid wherever a target list could start, so a name is staged only when the rest of a
-// list follows it up to the list's `=` or `in`; otherwise a later list's commit would bind it. The bound keeps the lookahead
-// linear; a longer list is left unbound.
-static bool target_list_reaches_assignment(TSLexer *lexer, bool first_target) {
+// list follows it up to the list's `=` or `in`, and only with the names whose list ends at the same offset, which this
+// returns (0 when no list follows). The bound keeps the lookahead linear; a longer list is left unbound.
+static uint32_t target_list_end(TSLexer *lexer, bool first_target) {
     enum { AFTER_TARGET, EXPECT_TARGET, EXPECT_NAME } state = AFTER_TARGET;
     // A NEXT_TARGET may sit in nested parentheses that close before the list's end, but the list's `=` or `in` is never
     // inside a parenthesis opened after the name.
@@ -2143,7 +2144,7 @@ static bool target_list_reaches_assignment(TSLexer *lexer, bool first_target) {
         }
         if (state == EXPECT_NAME || (state == EXPECT_TARGET && (is_symbol_word_start(c) || c == '@' || c == '$'))) {
             while (lexer->lookahead == '@' || lexer->lookahead == '$') advance(lexer);
-            if (!is_symbol_word_start(lexer->lookahead)) return false;
+            if (!is_symbol_word_start(lexer->lookahead)) return 0;
             bool is_in = state == EXPECT_TARGET && lexer->lookahead == 'i';
             unsigned length = 0;
             while (is_symbol_word_character(lexer->lookahead)) {
@@ -2152,7 +2153,7 @@ static bool target_list_reaches_assignment(TSLexer *lexer, bool first_target) {
                 advance(lexer);
             }
             // A trailing comma before `in` (`for a, in list`).
-            if (is_in && length == 2) return depth == min_depth;
+            if (is_in && length == 2) return depth == min_depth ? lexer_byte_offset(lexer) : 0;
             state = AFTER_TARGET;
             continue;
         }
@@ -2167,14 +2168,14 @@ static bool target_list_reaches_assignment(TSLexer *lexer, bool first_target) {
                 continue;
             } else if (c == ':') {
                 advance(lexer);
-                if (lexer->lookahead != ':') return false;
+                if (lexer->lookahead != ':') return 0;
                 state = EXPECT_NAME;
             } else if (c == '=' || c == ')') {
                 // A trailing comma before the list's end (`a, = v`, `(a,) = v`).
                 state = AFTER_TARGET;
                 continue;
             } else {
-                return false;
+                return 0;
             }
             advance(lexer);
             continue;
@@ -2185,7 +2186,7 @@ static bool target_list_reaches_assignment(TSLexer *lexer, bool first_target) {
                 break;
             case ')':
                 if (--depth < min_depth) {
-                    if (first_target) return false;
+                    if (first_target) return 0;
                     min_depth = depth;
                 }
                 break;
@@ -2194,34 +2195,41 @@ static bool target_list_reaches_assignment(TSLexer *lexer, bool first_target) {
                 break;
             case '&':
                 advance(lexer);
-                if (lexer->lookahead != '.') return false;
+                if (lexer->lookahead != '.') return 0;
                 state = EXPECT_NAME;
                 break;
             case ':':
                 advance(lexer);
-                if (lexer->lookahead != ':') return false;
+                if (lexer->lookahead != ':') return 0;
                 state = EXPECT_NAME;
                 break;
             case '(':
             case '[':
-                if (!skip_balanced_target_suffix(lexer, &budget)) return false;
+                if (!skip_balanced_target_suffix(lexer, &budget)) return 0;
                 continue;
             case '=':
-                if (depth != min_depth) return false;
+                if (depth != min_depth) return 0;
                 advance(lexer);
-                return lexer->lookahead != '=' && lexer->lookahead != '~' && lexer->lookahead != '>';
+                if (lexer->lookahead == '=' || lexer->lookahead == '~' || lexer->lookahead == '>') return 0;
+                return lexer_byte_offset(lexer);
             case 'i':
-                if (depth != min_depth) return false;
+                if (depth != min_depth) return 0;
                 advance(lexer);
-                if (lexer->lookahead != 'n') return false;
+                if (lexer->lookahead != 'n') return 0;
                 advance(lexer);
-                return !is_symbol_word_character(lexer->lookahead);
+                return is_symbol_word_character(lexer->lookahead) ? 0 : lexer_byte_offset(lexer);
             default:
-                return false;
+                return 0;
         }
         advance(lexer);
     }
-    return false;
+    return 0;
+}
+
+static uint32_t lexer_byte_offset(TSLexer *lexer) {
+    TSLexerPosition position;
+    lexer->get_position(lexer, &position);
+    return position.bytes;
 }
 
 // Skips a call's arguments or an index after a target, including quoted strings that contain its closing bracket.
@@ -2274,8 +2282,12 @@ static bool scan_local_identifier(Scanner *scanner, TSLexer *lexer, const bool *
         return true;
     }
     if (!scan_local_assignment_operator(lexer)) return false;
-    if (valid_symbols[NEXT_TARGET]) commit_local_targets(&scanner->locals);
-    else scanner->locals.targets = 0;
+    if (valid_symbols[NEXT_TARGET]) {
+        lexer->get_position(lexer, &position);
+        commit_local_targets(&scanner->locals, position.bytes);
+    } else {
+        scanner->locals.targets = 0;
+    }
     record_local_binding(&scanner->locals, name);
     lexer->result_symbol = WORD_IDENTIFIER;
     return true;

@@ -152,6 +152,7 @@ test.each<[string, string[], string[]]>([
   ['if puts out, 1 then (b, c) = [2, 3] end; out <<""\nbody\n\n', [], ['<<""']],
   ['[out, ((b, c) = [2, 3])]; out <<EOS\nbody\nEOS', [], ['<<EOS']],
   ['[foo(out, bar), ((b, c) = [2, 3])]; out <<""\nbody\n\n', [], ['<<""']],
+  ['[out, @x = 1] + ((x, y) = [2, 3]); out <<""\nbody\n\n', ['[out, @x = 1] + ((x, y) = [2, 3])'], ['<<""']],
   ['out, b, = [1, 2]; out <<""; b <<""', ['out <<""', 'b <<""'], []],
   ['/(?<out>a)/ =~ x ||= "a"; out <<""', ['/(?<out>a)/ =~ x ||= "a"', 'out <<""'], []],
   ['/(?<out>a)/ =~ <<EOS \\\nbody\nEOS', ['/(?<out>a)/ =~ <<EOS \\\nbody\nEOS'], ['<<EOS']],
