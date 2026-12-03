@@ -2909,25 +2909,33 @@ assert_pattern { response.parsed_body => { foo: /fighter/ } }
 anonymous block argument before a closing parenthesis on its own line
 ================================================================================
 
-File.open(path,
-  flags: File::CREAT,
-  &
-)
+def create(path, &)
+  File.open(path,
+    flags: File::CREAT,
+    &
+  )
+end
 
 --------------------------------------------------------------------------------
 
 (program
-  (call
-    (constant)
+  (method
     (identifier)
-    (argument_list
+    (method_parameters
       (identifier)
-      (pair
-        (hash_key_symbol)
-        (scope_resolution
-          (constant)
-          (constant)))
-      (block_argument))))
+      (block_parameter))
+    (body_statement
+      (call
+        (constant)
+        (identifier)
+        (argument_list
+          (identifier)
+          (pair
+            (hash_key_symbol)
+            (scope_resolution
+              (constant)
+              (constant)))
+          (block_argument))))))
 
 ================================================================================
 unary plus arguments

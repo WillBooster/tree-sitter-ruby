@@ -455,12 +455,9 @@ static inline bool scan_symbol_identifier(TSLexer *lexer) {
         }
     }
 
-    if (is_iden_char(lexer->lookahead)) {
-        advance(lexer);
-    } else if (!scan_operator(lexer)) {
-        return false;
+    if (!is_iden_char(lexer->lookahead)) {
+        return scan_operator(lexer);
     }
-
     while (is_iden_char(lexer->lookahead)) {
         advance(lexer);
     }
