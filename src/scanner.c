@@ -1165,6 +1165,16 @@ static inline bool scan_literal_content(Scanner *scanner, TSLexer *lexer, const 
                 return true;
             }
             // The scanner reads separators so that an escape starting a word stays in that word.
+            lexer->mark_end(lexer);
+            while (lexer->lookahead == ' ' || lexer->lookahead == '\t') {
+                advance(lexer);
+            }
+            // The body of a heredoc opened in the last word starts with the blanks ending its line.
+            if (heredoc_body_start_is_valid && (lexer->lookahead == '\n' || lexer->lookahead == '\r')) {
+                lexer->result_symbol = HEREDOC_BODY_START;
+                scanner->open_heredocs.contents[0].started = true;
+                return true;
+            }
             while (is_ascii_space(lexer->lookahead)) {
                 advance(lexer);
             }
