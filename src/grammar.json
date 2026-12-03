@@ -16694,6 +16694,10 @@
                 {
                   "type": "SYMBOL",
                   "name": "_capture_block_operand"
+                },
+                {
+                  "type": "SYMBOL",
+                  "name": "_open_capture_operand"
                 }
               ]
             }

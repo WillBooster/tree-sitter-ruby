@@ -1854,7 +1854,10 @@ module.exports = grammar({
     _capture_defined: ($) =>
       prec(
         PREC.DEFINED,
-        seq(field('operator', 'defined?'), field('operand', choice($._arg, $.begin, $._capture_block_operand)))
+        seq(
+          field('operator', 'defined?'),
+          field('operand', choice($._arg, $.begin, $._capture_block_operand, $._open_capture_operand))
+        )
       ),
 
     call_with_block: ($) =>
