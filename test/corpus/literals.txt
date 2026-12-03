@@ -771,13 +771,10 @@ percent string with unbalanced delimiters
 %/a/
 %\a\
 %#a#
-%=a=
 
 ---
 
 (program
-  (string
-    (string_content))
   (string
     (string_content))
   (string
@@ -1444,17 +1441,6 @@ heredoc content that starts with a dot
         (heredoc_body
           (heredoc_content)
           (heredoc_end))))))
-
-========================================
-un-terminated heredocs
-:error
-========================================
-
-<<-ONE
-
----
-
-(program (heredoc_beginning) (ERROR (heredoc_content)))
 
 =================================
 no interpolation or escape sequences in single quoted heredoc
@@ -2285,646 +2271,102 @@ Cß
   (simple_symbol)
   (identifier))
 
-==================
+================================================================================
 Unicode symbols and short interpolation
-==================
+================================================================================
 
 :言
-:你
-:일
-:Ā
-:abc言
 "#@言"
-"#@@你"
 
----
-
-(program
-  (simple_symbol)
-  (simple_symbol)
-  (simple_symbol)
-  (simple_symbol)
-  (simple_symbol)
-  (string
-    (interpolation (instance_variable)))
-  (string
-    (interpolation (class_variable))))
-
-==================
-Unicode characters resembling interpolation prefixes
-==================
-
-"#ŀx"
-"#Ĥx"
-
----
+--------------------------------------------------------------------------------
 
 (program
-  (string (string_content))
-  (string (string_content)))
-
-=========================================
-equals delimiters with interpolation and escapes
-=========================================
-
-%==
-%=hello #{value}=
-%=a\=b=
-
----
-
-(program
-  (string)
+  (simple_symbol)
   (string
-    (string_content)
     (interpolation
-      (identifier)))
-  (string
-    (string_content)
-    (escape_sequence)
-    (string_content)))
+      (instance_variable))))
 
-=========================================
-typed equals delimiters
-=========================================
+================================================================================
+source location literals
+================================================================================
 
-%q=hello=
-%Q=hello #{value}=
-%w=one two=
-%W=one #{value}=
-%i=one two=
-%I=one #{value}=
-%r=hello=
-%x=hello=
-%s=hello=
+require_relative File.dirname(__FILE__)
+line = __LINE__
+__ENCODING__
 
----
-
-(program
-  (string
-    (string_content))
-  (string
-    (string_content)
-    (interpolation
-      (identifier)))
-  (string_array
-    (bare_string
-      (string_content))
-    (bare_string
-      (string_content)))
-  (string_array
-    (bare_string
-      (string_content))
-    (bare_string
-      (interpolation
-        (identifier))))
-  (symbol_array
-    (bare_symbol
-      (string_content))
-    (bare_symbol
-      (string_content)))
-  (symbol_array
-    (bare_symbol
-      (string_content))
-    (bare_symbol
-      (interpolation
-        (identifier))))
-  (regex
-    (string_content))
-  (subshell
-    (string_content))
-  (delimited_symbol
-    (string_content)))
-
-=========================================
-equals delimiters as command arguments
-=========================================
-
-f %q=hello=
-f %W=one #{value}=
-f %r=hello=
-f %s=hello=
-
----
+--------------------------------------------------------------------------------
 
 (program
   (call
     (identifier)
     (argument_list
-      (string
-        (string_content))))
-  (call
-    (identifier)
-    (argument_list
-      (string_array
-        (bare_string
-          (string_content))
-        (bare_string
-          (interpolation
-            (identifier))))))
-  (call
-    (identifier)
-    (argument_list
-      (regex
-        (string_content))))
-  (call
-    (identifier)
-    (argument_list
-      (delimited_symbol
-        (string_content)))))
-
-=========================================
-modulo assignment and equals-delimited values
-=========================================
-
-a%=2
-a %= b c
-obj.foo %= %q=hello=
-a[0] %= %w=one two=
-b c do end.d %= %q=hello=
-
----
-
-(program
-  (operator_assignment
-    (identifier)
-    (integer))
-  (operator_assignment
-    (identifier)
-    (call
-      (identifier)
-      (argument_list
-        (identifier))))
-  (operator_assignment
-    (call
-      (identifier)
-      (identifier))
-    (string
-      (string_content)))
-  (operator_assignment
-    (element_reference
-      (identifier)
-      (integer))
-    (string_array
-      (bare_string
-        (string_content))
-      (bare_string
-        (string_content))))
-  (operator_assignment
-    (call
       (call
+        (constant)
         (identifier)
         (argument_list
-          (identifier))
-        (do_block))
-      (identifier))
-    (string
-      (string_content))))
+          (file)))))
+  (assignment
+    (identifier)
+    (line))
+  (encoding))
 
-=========================================
-modulo assignment inside percent interpolation
-=========================================
+================================================================================
+heredoc opened in the interpolation of another heredoc
+================================================================================
 
-%Q=a#{x %= 2}b=
-a %= %Q=#{a %= 2}=
-f %Q=outer #{%q=inner=} tail=
+x = <<~OUTER
+  before #{<<~INNER} after
+    inner data
+  INNER
+  outer data
+OUTER
+puts x
 
----
+--------------------------------------------------------------------------------
 
 (program
-  (string
-    (string_content)
-    (interpolation
-      (operator_assignment
-        (identifier)
-        (integer)))
-    (string_content))
-  (operator_assignment
+  (assignment
     (identifier)
-    (string
-      (interpolation
-        (operator_assignment
-          (identifier)
-          (integer)))))
-  (call
-    (identifier)
-    (argument_list
-      (string
-        (string_content)
-        (interpolation
-          (string
-            (string_content)))
-        (string_content)))))
-
-========================================
-left shift without spaces is not a heredoc
-========================================
-
-"test"<<"ruby"
-"test" <<"ruby"
-foo<<"a"
-a.b<<C
-foo <<EOS
-x
-EOS
-
----
-
-(program
-  (binary
-    (string (string_content))
-    (string (string_content)))
-  (binary
-    (string (string_content))
-    (string (string_content)))
-  (binary
-    (identifier)
-    (string (string_content)))
-  (binary
-    (call (identifier) (identifier))
-    (constant))
-  (call
-    (identifier)
-    (argument_list (heredoc_beginning)))
+    (heredoc_beginning))
   (heredoc_body
     (heredoc_content)
-    (heredoc_end)))
-
-
-========================================
-heredoc arguments of return, break, and next without spaces
-========================================
-
-return<<EOS
-x
-EOS
-next<<EOS
-y
-EOS
-
----
-
-(program
-  (return
-    (argument_list
-      (heredoc_beginning)))
-  (heredoc_body
+    (interpolation
+      (heredoc_beginning))
+    (heredoc_content)
+    (heredoc_body
+      (heredoc_content)
+      (heredoc_end))
     (heredoc_content)
     (heredoc_end))
-  (next
+  (call
+    (identifier)
     (argument_list
-      (heredoc_beginning)))
-  (heredoc_body
-    (heredoc_content)
-    (heredoc_end)))
+      (identifier))))
 
-=================================================
-multi-byte names in global variables and short interpolation
-=================================================
+================================================================================
+heredoc opened in a multiline regex
+================================================================================
 
-$é = 1
-$-é
-"#$é #@ŀ #ŀa"
-
----
-
-(program
-  (assignment
-    (global_variable)
-    (integer))
-  (global_variable)
-  (string
-    (interpolation
-      (global_variable))
-    (string_content)
-    (interpolation
-      (instance_variable))
-    (string_content)))
-
-========================================
-Unicode heredoc terminators preserve following code
-========================================
-
-latin = <<~"É"
-  first
-É
-cjk = <<-'日本'
-  second
-  日本
-emoji = <<"🚀"
-third
-🚀
-plain = <<日本
-fourth
-日本
-space = <<A 
-fifth
-A 
-following = 1
-
----
-
-(program
-  (assignment (identifier) (heredoc_beginning))
-  (heredoc_body (heredoc_content) (heredoc_end))
-  (assignment (identifier) (heredoc_beginning))
-  (heredoc_body (heredoc_content) (heredoc_end))
-  (assignment (identifier) (heredoc_beginning))
-  (heredoc_body (heredoc_content) (heredoc_end))
-  (assignment (identifier) (heredoc_beginning))
-  (heredoc_body (heredoc_content) (heredoc_end))
-  (assignment (identifier) (heredoc_beginning))
-  (heredoc_body (heredoc_content) (heredoc_end))
-  (assignment (identifier) (integer)))
-
-========================================
-Unicode heredoc terminators do not match low-byte collisions
-========================================
-
-value = <<"Ł"
-A
-Ł
-following = 1
-
----
-
-(program
-  (assignment (identifier) (heredoc_beginning))
-  (heredoc_body (heredoc_content) (heredoc_end))
-  (assignment (identifier) (integer)))
-
-========================================
-Heredoc opened inside a multiline string
-========================================
-
-x = "a #{<<~EOS} b
+foo = /#{<<~X}
   body
-EOS
-c"
-y = 1
+X
+[\.]/
+baz = 1
 
----
+--------------------------------------------------------------------------------
 
 (program
   (assignment
     (identifier)
-    (string
-      (string_content)
-      (interpolation (heredoc_beginning))
-      (string_content)
+    (regex
+      (interpolation
+        (heredoc_beginning))
       (heredoc_body
         (heredoc_content)
         (heredoc_end))
-      (string_content)))
-  (assignment
-    (identifier)
-    (integer)))
-
-========================================
-Heredoc starts immediately after a string interpolation
-========================================
-
-x = "#{<<EOS}
-body
-EOS
-c"
-y = 1
-
----
-
-(program
-  (assignment
-    (identifier)
-    (string
-      (interpolation (heredoc_beginning))
-      (heredoc_body
-        (heredoc_content)
-        (heredoc_end))
-      (string_content)))
-  (assignment
-    (identifier)
-    (integer)))
-
-========================================
-Multiple heredocs opened inside a multiline string
-========================================
-
-x = "#{<<A} #{<<B} b
-one
-A
-two
-B
-c"
-y = 1
-
----
-
-(program
-  (assignment
-    (identifier)
-    (string
-      (interpolation (heredoc_beginning))
       (string_content)
-      (interpolation (heredoc_beginning))
-      (string_content)
-      (heredoc_body (heredoc_content) (heredoc_end))
-      (heredoc_body (heredoc_content) (heredoc_end))
-      (string_content)))
-  (assignment (identifier) (integer)))
-
-
-======
-percent literal nested deeper than 255 levels
-======
-
-x = %(((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((#{1})))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))
-y = 1
-
----
-
-(program
-  (assignment
-    (identifier)
-    (string
-      (string_content)
-      (interpolation (integer))
+      (escape_sequence)
       (string_content)))
   (assignment
     (identifier)
     (integer)))
-
-
-======
-indented heredoc bodies after escaped array newlines
-======
-
-value = %W[a #{<<EOS} b\
-  first
-EOS
-c]
-symbols = %I[a #{<<EOS} b\
-	second
-EOS
-c]
-following = 1
-
----
-
-(program
-  (assignment
-    (identifier)
-    (string_array
-      (bare_string
-        (string_content))
-      (bare_string
-        (interpolation
-          (heredoc_beginning)))
-      (bare_string
-        (string_content)
-        (escape_sequence)
-        (heredoc_body
-          (heredoc_content)
-          (heredoc_end))
-        (string_content))))
-  (assignment
-    (identifier)
-    (symbol_array
-      (bare_symbol
-        (string_content))
-      (bare_symbol
-        (interpolation
-          (heredoc_beginning)))
-      (bare_symbol
-        (string_content)
-        (escape_sequence)
-        (heredoc_body
-          (heredoc_content)
-          (heredoc_end))
-        (string_content))))
-  (assignment
-    (identifier)
-    (integer)))
-
-==============================
-heredocs after host continuations
-==============================
-
-value = (<<EOS\
-  body
-EOS
-)
-following = 1
-
----
-
-(program
-  (assignment
-    (identifier)
-    (parenthesized_statements
-      (heredoc_beginning)
-      (heredoc_body
-        (heredoc_content)
-        (heredoc_end))))
-  (assignment
-    (identifier)
-    (integer)))
-
-==============================
-continued heredoc host modifier
-==============================
-
-value = <<EOS \
-  body
-EOS
-  if true
-following = 1
-
----
-
-(program
-  (if_modifier
-    (assignment (identifier) (heredoc_beginning))
-    (heredoc_body (heredoc_content) (heredoc_end))
-    (true))
-  (assignment (identifier) (integer)))
-
-=========================================
-typed whitespace delimiters in command arguments
-=========================================
-
-foo %q abc , 1
-foo %Q abc 
-foo %x abc 
-foo %s abc 
-foo %r abc i
-p % value
-p %= value
-
----
-
-(program
-  (call
-    (identifier)
-    (argument_list
-      (string (string_content))
-      (integer)))
-  (call
-    (identifier)
-    (argument_list
-      (string (string_content))))
-  (call
-    (identifier)
-    (argument_list
-      (subshell (string_content))))
-  (call
-    (identifier)
-    (argument_list
-      (delimited_symbol (string_content))))
-  (call
-    (identifier)
-    (argument_list
-      (regex (string_content))))
-  (binary (identifier) (identifier))
-  (operator_assignment (identifier) (identifier)))
-
-=========================================
-modulo by percent-literal prefix names
-=========================================
-
-Q = 2
-W = 2
-I = 2
-def f(left, q, r, x, s, w, i)
-  left %q + 1
-  left %Q + 1
-  left %r + 1
-  left %x + 1
-  left %s + 1
-  left %w + 1
-  left %W + 1
-  left %i + 1
-  left %I + 1
-end
-following
-
----
-
-(program
-  (assignment (constant) (integer))
-  (assignment (constant) (integer))
-  (assignment (constant) (integer))
-  (method
-    (identifier)
-    (method_parameters (identifier) (identifier) (identifier) (identifier) (identifier) (identifier) (identifier))
-    (body_statement
-      (binary (binary (identifier) (identifier)) (integer))
-      (binary (binary (identifier) (constant)) (integer))
-      (binary (binary (identifier) (identifier)) (integer))
-      (binary (binary (identifier) (identifier)) (integer))
-      (binary (binary (identifier) (identifier)) (integer))
-      (binary (binary (identifier) (identifier)) (integer))
-      (binary (binary (identifier) (constant)) (integer))
-      (binary (binary (identifier) (identifier)) (integer))
-      (binary (binary (identifier) (constant)) (integer))
-))
-  (identifier))

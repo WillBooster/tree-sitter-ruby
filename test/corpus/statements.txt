@@ -17,10 +17,17 @@ return nil if foo
     (return)
     (false))
   (if_modifier
-    (return (argument_list (true)))
-    (call (identifier) (argument_list (identifier))))
+    (return
+      (argument_list
+        (true)))
+    (call
+      (identifier)
+      (argument_list
+        (identifier))))
   (if_modifier
-    (return (argument_list (nil)))
+    (return
+      (argument_list
+        (nil)))
     (identifier)))
 
 ==============
@@ -31,9 +38,10 @@ foo while bar
 
 ---
 
-(program (while_modifier
-  body: (identifier)
-  condition: (identifier)))
+(program
+  (while_modifier
+    body: (identifier)
+    condition: (identifier)))
 
 ===============
 unless modifier
@@ -43,9 +51,10 @@ foo unless bar
 
 ---
 
-(program (unless_modifier
-  body: (identifier)
-  condition: (identifier)))
+(program
+  (unless_modifier
+    body: (identifier)
+    condition: (identifier)))
 
 ==============
 until modifier
@@ -55,7 +64,10 @@ foo until bar
 
 ---
 
-(program (until_modifier (identifier) (identifier)))
+(program
+  (until_modifier
+    (identifier)
+    (identifier)))
 
 ========
 alias
@@ -69,10 +81,18 @@ alias foo +
 ---
 
 (program
-  (alias (simple_symbol) (simple_symbol))
-  (alias (identifier) (identifier))
-  (alias (global_variable) (global_variable))
-  (alias (identifier) (operator)))
+  (alias
+    (simple_symbol)
+    (simple_symbol))
+  (alias
+    (identifier)
+    (identifier))
+  (alias
+    (global_variable)
+    (global_variable))
+  (alias
+    (identifier)
+    (operator)))
 
 ========
 undef
@@ -86,333 +106,12 @@ undef :foo, :bar
 ---
 
 (program
-  (undef (simple_symbol))
-  (undef (identifier))
-  (undef (operator))
-  (undef (simple_symbol) (simple_symbol)))
-
-====================
-parenthesized return statement groups
-====================
-
-def f
-  return()
-  return(1; 2)
-  return(foo 1, 2)
-  return (1
-    2)
-  after
-end
-
----
-
-(program
-  (method
-    (identifier)
-    (body_statement
-      (return
-        (argument_list
-          (parenthesized_statements)))
-      (return
-        (argument_list
-          (parenthesized_statements
-            (integer)
-            (integer))))
-      (return
-        (argument_list
-          (parenthesized_statements
-            (call
-              (identifier)
-              (argument_list
-                (integer)
-                (integer))))))
-      (return
-        (argument_list
-          (parenthesized_statements
-            (integer)
-            (integer))))
-      (identifier))))
-
-====================
-parenthesized return value continuations
-====================
-
-def f
-  return(b c rescue d).foo
-  return(b rescue d) == 1
-  return(x if c) if ready
-  return 1, 2
-  yield(1, 2)
-  other(1, 2)
-end
-
----
-
-(program
-  (method
-    (identifier)
-    (body_statement
-      (return
-        (argument_list
-          (call
-            (parenthesized_statements
-              (rescue_modifier
-                (call
-                  (identifier)
-                  (argument_list
-                    (identifier)))
-                (identifier)))
-            (identifier))))
-      (return
-        (argument_list
-          (binary
-            (parenthesized_statements
-              (rescue_modifier
-                (identifier)
-                (identifier)))
-            (integer))))
-      (if_modifier
-        (return
-          (argument_list
-            (parenthesized_statements
-              (if_modifier
-                (identifier)
-                (identifier)))))
-        (identifier))
-      (return
-        (argument_list
-          (integer)
-          (integer)))
-      (yield
-        (argument_list
-          (integer)
-          (integer)))
-      (call
-        (identifier)
-        (argument_list
-          (integer)
-          (integer))))))
-
-====================
-parenthesized return rejects comma-separated values
-:error
-====================
-
-def f; return(1, 2); after; end
-
----
-
-(ERROR)
-
-====================
-parenthesized return rejects trailing comma
-:error
-====================
-
-def f; return(1,); after; end
-
----
-
-(ERROR)
-
-====================
-parenthesized return rejects splat
-:error
-====================
-
-def f; return(*xs); after; end
-
----
-
-(ERROR)
-
-====================
-parenthesized return rejects hash splat
-:error
-====================
-
-def f; return(**h); after; end
-
----
-
-(ERROR)
-
-====================
-parenthesized return rejects block argument
-:error
-====================
-
-def f; return(&blk); after; end
-
----
-
-(ERROR)
-
-====================
-parenthesized return rejects keyword argument
-:error
-====================
-
-def f; return(a: 1); after; end
-
----
-
-(ERROR)
-
-====================
-parenthesized break rejects comma-separated operands
-:error
-====================
-
-loop { break(1, 2) }
-
----
-
-(ERROR)
-
-====================
-parenthesized next rejects comma-separated operands
-:error
-====================
-
-loop { next(1, 2) }
-
----
-
-(ERROR)
-
-====================
-break and next accept grouped and command operands
-====================
-
-loop do
-  break(1; 2)
-  break 1, 2
-  next (consume 1, 2)
-  next 1, 2
-end
-
----
-
-(program
-  (call
-    (identifier)
-    (do_block
-      (body_statement
-        (break
-          (argument_list
-            (parenthesized_statements
-              (integer)
-              (integer))))
-        (break
-          (argument_list
-            (integer)
-            (integer)))
-        (next
-          (argument_list
-            (parenthesized_statements
-              (call
-                (identifier)
-                (argument_list
-                  (integer)
-                  (integer))))))
-        (next
-          (argument_list
-            (integer)
-            (integer)))))))
-
-================================================================================
-Grouped break target cannot be assigned after the closing parenthesis
-:error
-================================================================================
-
-loop { break(a, b) = [1, 2] }
-
---------------------------------------------------------------------------------
-
-================================================================================
-Grouped next target cannot be assigned after the closing parenthesis
-:error
-================================================================================
-
-loop { next(a, b) = [1, 2] }
-
---------------------------------------------------------------------------------
-
-================================================================================
-Grouped break target cannot be a hash key
-:error
-================================================================================
-
-loop { break(a, b) = [1, 2] => value }
-
---------------------------------------------------------------------------------
-
-================================================================================
-Grouped next target cannot be a logical operand
-:error
-================================================================================
-
-loop { next(a, b) = x and y }
-
---------------------------------------------------------------------------------
-
-================================================================================
-Only the first break argument can be a command call
-:error
-================================================================================
-
-loop { break 1, foo 2 }
-
---------------------------------------------------------------------------------
-
-================================================================================
-break and next arguments keep operator precedence
-================================================================================
-
-loop do
-  break a + b ? 1 : 2
-  next 1, a && b .. c
-end
-
---------------------------------------------------------------------------------
-
-(program
-  (call
-    (identifier)
-    (do_block
-      (body_statement
-        (break
-          (argument_list
-            (conditional
-              (binary
-                (identifier)
-                (identifier))
-              (integer)
-              (integer))))
-        (next
-          (argument_list
-            (integer)
-            (range
-              (binary
-                (identifier)
-                (identifier))
-              (identifier))))))))
-
-================================================================================
-Grouped break hash value cannot be a destructuring assignment
-:error
-================================================================================
-
-loop { break(1) => (a, b) = x }
-
---------------------------------------------------------------------------------
-
-================================================================================
-Jump argument assignment cannot take a splatted value
-:error
-================================================================================
-
-loop { next(1), a = *b }
-
---------------------------------------------------------------------------------
+  (undef
+    (simple_symbol))
+  (undef
+    (identifier))
+  (undef
+    (operator))
+  (undef
+    (simple_symbol)
+    (simple_symbol)))

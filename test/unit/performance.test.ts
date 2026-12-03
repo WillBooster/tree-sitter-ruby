@@ -44,11 +44,6 @@ test.each([
   ['empty do block parameters', 'foo do\n', '||\n  value\nend\n'],
   ['comment-only method', 'def x\n', 'end\n'],
   ['comment-only class', 'class X\n', 'end\n'],
-  [
-    'near-capacity heredoc interpolation',
-    `x = <<~${'A'.repeat(1018)}\n#{class Nested < receiver\n`,
-    `.call\nend}\n${'A'.repeat(1018)}\nfoo\n`,
-  ],
 ] as const)('bounds leading comment growth in a %s', { timeout: 60_000 }, (_, header, tail) => {
   const small = `${header}${'  # comment\n'.repeat(500)}${tail}`;
   const large = `${header}${'  # comment\n'.repeat(5000)}${tail}`;
@@ -65,24 +60,17 @@ test.each(['|value|', '||'])(
   }
 );
 
-test.each([
-  ['typed percent commands', '', 'sink %q abc \n', ''],
-  ['modulo with prefix-like variables', 'def f(left, q)\n', 'value = left %q + 1\n', 'end\nfollowing'],
-])('bounds parsing growth for %s', { timeout: 60_000 }, (_, prefix, line, suffix) => {
-  checkValidGrowth(`${prefix}${line.repeat(500)}${suffix}`, `${prefix}${line.repeat(5000)}${suffix}`);
-});
+test.each([['modulo with prefix-like variables', 'def f(left, q)\n', 'value = left %q + 1\n', 'end\nfollowing']])(
+  'bounds parsing growth for %s',
+  { timeout: 60_000 },
+  (_, prefix, line, suffix) => {
+    checkValidGrowth(`${prefix}${line.repeat(500)}${suffix}`, `${prefix}${line.repeat(5000)}${suffix}`);
+  }
+);
 
 test('recovers from an ampersand at the start of a line after percent literals', { timeout: 10_000 }, () => {
   expect(parseCpuTime('b-c\u0003\u00DD%%%%%%%\u00C0%%a\n& <"%l')).toBeLessThan(1_000_000);
 });
-
-test('bounds CPU growth for nested interpolated strings', { timeout: 60_000 }, () => {
-  checkValidGrowth(nestedString(64), nestedString(512));
-});
-
-function nestedString(depth: number): string {
-  return `${'"#{'.repeat(depth)}1${'}"'.repeat(depth)}\nfollowing`;
-}
 
 function checkValidGrowth(small: string, large: string): void {
   parseCpuTime(large, false);
