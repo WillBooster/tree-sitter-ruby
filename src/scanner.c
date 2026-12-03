@@ -243,6 +243,7 @@ static const char *const CLAUSE_KEYWORDS[] = {"else", "elsif", "rescue", "ensure
 static inline bool advance_within(TSLexer *lexer, unsigned *budget);
 static inline bool advance_within_peek(TSLexer *lexer, unsigned *budget);
 static inline bool rest_of_line_closes(TSLexer *lexer, bool endless);
+static inline bool scan_assignment(Scanner *scanner, TSLexer *lexer, uint32_t column);
 
 // Ruby separates tokens and percent-array words with ASCII whitespace only, whatever the C locale says.
 static inline bool is_ascii_space(int32_t c) { return c == ' ' || (c >= '\t' && c <= '\r'); }
@@ -294,6 +295,7 @@ static inline bool scan_line_start_locals(Scanner *scanner, TSLexer *lexer) {
     // Instance, class and global variables are operands wherever they appear.
     if (variable) {
         mark_operand_before_gap(scanner, lexer);
+        scan_assignment(scanner, lexer, line_start.column);
         return false;
     }
     if (lexer->lookahead == '?' || lexer->lookahead == '!') {
@@ -333,6 +335,16 @@ static inline bool scan_line_start_locals(Scanner *scanner, TSLexer *lexer) {
             advance(lexer);
         }
     }
+    if (scan_assignment(scanner, lexer, line_start.column)) {
+        bind_local(scanner, hash, line_start.column);
+    }
+    return false;
+}
+
+// Reads an assignment operator after the target of a line starting at `column` and returns whether it was one; a value
+// starting with `if`, `case`, `begin` or a loop (`x = if ...`) opens a statement whose clauses and `end` sit at that
+// column.
+static inline bool scan_assignment(Scanner *scanner, TSLexer *lexer, uint32_t column) {
     char operator[4] = {0};
     size_t operator_length = 0;
     while (operator_length < 3 && lexer->lookahead != 0 && strchr("+-*/%|&^<>", lexer->lookahead) != NULL) {
@@ -343,26 +355,21 @@ static inline bool scan_line_start_locals(Scanner *scanner, TSLexer *lexer) {
         return false;
     }
     advance(lexer);
-    static const char *const ASSIGNMENT_OPERATORS[] = {"", "+", "-", "*", "/", "%", "**", "|", "&", "^", "<<", ">>", "||", "&&"};
-    for (size_t i = 0; i < sizeof(ASSIGNMENT_OPERATORS) / sizeof(ASSIGNMENT_OPERATORS[0]); i++) {
-        if (strcmp(operator, ASSIGNMENT_OPERATORS[i]) == 0) {
-            if (operator_length > 0 || (lexer->lookahead != '=' && lexer->lookahead != '~' && lexer->lookahead != '>')) {
-                bind_local(scanner, hash, line_start.column);
-                // `name = if ...` opens a statement whose clauses and `end` sit at the assignment's column.
-                while (lexer->lookahead == ' ' || lexer->lookahead == '\t') {
-                    advance(lexer);
-                }
-                char value[7] = {0};
-                size_t value_length = 0;
-                scan_local_name(lexer, value, sizeof(value), &value_length);
-                if (is_one_of(value, STATEMENT_OPENERS) && !rest_of_line_closes(lexer, false)) {
-                    push_opener(scanner, line_start.column, false);
-                }
-            }
-            return false;
-        }
+    static const char *const ASSIGNMENT_OPERATORS[] = {"", "+", "-", "*", "/", "%", "**", "|", "&", "^", "<<", ">>", "||", "&&", NULL};
+    if (!is_one_of(operator, ASSIGNMENT_OPERATORS) ||
+        (operator_length == 0 && (lexer->lookahead == '=' || lexer->lookahead == '~' || lexer->lookahead == '>'))) {
+        return false;
     }
-    return false;
+    while (lexer->lookahead == ' ' || lexer->lookahead == '\t') {
+        advance(lexer);
+    }
+    char value[7] = {0};
+    size_t value_length = 0;
+    scan_local_name(lexer, value, sizeof(value), &value_length);
+    if (is_one_of(value, STATEMENT_OPENERS) && !rest_of_line_closes(lexer, false)) {
+        push_opener(scanner, column, false);
+    }
+    return true;
 }
 
 // Reads an identifier, returning its hash and keeping its first characters in `word`.
