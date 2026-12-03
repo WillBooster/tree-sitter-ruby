@@ -3856,7 +3856,7 @@
     },
     "match_pattern": {
       "type": "PREC",
-      "value": 100,
+      "value": 14,
       "content": {
         "type": "SEQ",
         "members": [
@@ -3885,7 +3885,7 @@
     },
     "test_pattern": {
       "type": "PREC",
-      "value": 100,
+      "value": 14,
       "content": {
         "type": "SEQ",
         "members": [

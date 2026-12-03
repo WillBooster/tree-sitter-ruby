@@ -577,9 +577,11 @@ module.exports = grammar({
         $._arg
       ),
 
-    match_pattern: ($) => prec(100, seq(field('value', $._arg), '=>', field('pattern', $._pattern_top_expr_body))),
+    match_pattern: ($) =>
+      prec(PREC.ASSIGN - 1, seq(field('value', $._arg), '=>', field('pattern', $._pattern_top_expr_body))),
 
-    test_pattern: ($) => prec(100, seq(field('value', $._arg), 'in', field('pattern', $._pattern_top_expr_body))),
+    test_pattern: ($) =>
+      prec(PREC.ASSIGN - 1, seq(field('value', $._arg), 'in', field('pattern', $._pattern_top_expr_body))),
 
     _arg: ($) =>
       choice(
