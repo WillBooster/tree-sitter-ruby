@@ -406,6 +406,17 @@ static inline bool scan_symbol_identifier(TSLexer *lexer) {
         }
     } else if (lexer->lookahead == '$') {
         advance(lexer);
+        // Punctuation globals (`:$:`, `:$'`) and option globals (`:$-w`) are complete after one more character.
+        if (lexer->lookahead == '-') {
+            advance(lexer);
+            advance(lexer);
+            return true;
+        }
+        if (lexer->lookahead > 0 && lexer->lookahead < 0x80 &&
+            strchr("!@&`'+~=/\\,;.<>*$?:\"", lexer->lookahead) != NULL) {
+            advance(lexer);
+            return true;
+        }
     }
 
     if (is_iden_char(lexer->lookahead)) {
@@ -829,6 +840,7 @@ static inline bool scan_heredoc_content(Scanner *scanner, TSLexer *lexer) {
                     return true;
                 }
                 has_content = true;
+                lexer->mark_end(lexer);
             } else if (lexer->lookahead == '\r' || lexer->lookahead == '\n') {
                 if (lexer->lookahead == '\r') {
                     advance(lexer);
