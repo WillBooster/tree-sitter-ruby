@@ -236,7 +236,9 @@ static inline bool scan_whitespace(Scanner *scanner, TSLexer *lexer, const bool 
                         // Ruby 4.0 continues a line before one starting with `||`, `and`, or `or`.
                         if (!scan_leading_logical_operator(lexer)) {
                             lexer->result_symbol = LINE_BREAK;
+                            return true;
                         }
+                        return false;
                     } else if (lexer->lookahead != '.' && lexer->lookahead != '&' && lexer->lookahead != '#') {
                         lexer->result_symbol = LINE_BREAK;
                     } else if (lexer->lookahead == '.') {
@@ -446,6 +448,10 @@ static inline bool scan_open_delimiter(Scanner *scanner, TSLexer *lexer, Literal
             return true;
 
         case '%':
+            // As in Ruby, `%` after an operand that takes no arguments (`"%{a}" %{a: 1}`) is the modulo operator.
+            if (valid_symbols[FORWARD_SLASH] && !valid_symbols[SPLAT_STAR]) {
+                return false;
+            }
             advance(lexer);
 
             switch (lexer->lookahead) {
@@ -570,6 +576,7 @@ static inline bool scan_open_delimiter(Scanner *scanner, TSLexer *lexer, Literal
                     if (valid_symbols[FORWARD_SLASH]) {
                         return false;
                     }
+                    literal->open_delimiter = literal->close_delimiter = lexer->lookahead;
                     break;
 
                 case '|':
@@ -752,6 +759,7 @@ static inline bool scan_heredoc_content(Scanner *scanner, TSLexer *lexer) {
                 if (scan_short_interpolation(lexer, has_content, HEREDOC_CONTENT)) {
                     return true;
                 }
+                has_content = true;
             } else if (lexer->lookahead == '\r' || lexer->lookahead == '\n') {
                 if (lexer->lookahead == '\r') {
                     advance(lexer);
