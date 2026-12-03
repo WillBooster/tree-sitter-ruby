@@ -63,6 +63,8 @@ typedef struct {
     bool end_word_indentation_allowed;
     bool allows_interpolation;
     bool started;
+    // The body scan stopped before an interpolation or escape, so its next token cannot start a terminator line.
+    bool mid_line;
 } Heredoc;
 
 typedef struct {
@@ -117,7 +119,7 @@ static inline unsigned serialize(Scanner *scanner, char *buffer) {
         }
         buffer[size++] = (char)heredoc->end_word_indentation_allowed;
         buffer[size++] = (char)heredoc->allows_interpolation;
-        buffer[size++] = (char)heredoc->started;
+        buffer[size++] = (char)(heredoc->started | heredoc->mid_line << 1);
         buffer[size++] = (char)heredoc->word.size;
         memcpy(&buffer[size], heredoc->word.contents, heredoc->word.size);
         size += heredoc->word.size;
@@ -151,7 +153,8 @@ static inline void deserialize(Scanner *scanner, const char *buffer, unsigned le
         Heredoc heredoc = {0};
         heredoc.end_word_indentation_allowed = buffer[size++];
         heredoc.allows_interpolation = buffer[size++];
-        heredoc.started = buffer[size++];
+        heredoc.started = buffer[size] & 1;
+        heredoc.mid_line = (buffer[size++] >> 1) & 1;
 
         heredoc.word = (String)array_new();
         uint8_t word_length = buffer[size++];
@@ -810,8 +813,9 @@ static inline bool scan_short_interpolation(TSLexer *lexer, const bool has_conte
 static inline bool scan_heredoc_content(Scanner *scanner, TSLexer *lexer) {
     Heredoc *heredoc = array_get(&scanner->open_heredocs, 0);
     size_t position_in_word = 0;
-    bool look_for_heredoc_end = true;
+    bool look_for_heredoc_end = !heredoc->mid_line;
     bool has_content = false;
+    heredoc->mid_line = false;
 
     for (;;) {
         if (position_in_word == heredoc->word.size) {
@@ -829,7 +833,9 @@ static inline bool scan_heredoc_content(Scanner *scanner, TSLexer *lexer) {
                 return true;
             }
             has_content = true;
+            lexer->mark_end(lexer);
             position_in_word = 0;
+            look_for_heredoc_end = false;
         }
 
         if (lexer->eof(lexer)) {
@@ -846,10 +852,16 @@ static inline bool scan_heredoc_content(Scanner *scanner, TSLexer *lexer) {
             advance(lexer);
             position_in_word += length;
         } else {
+            // A matched prefix of the label is body text.
+            if (position_in_word > 0) {
+                has_content = true;
+                lexer->mark_end(lexer);
+            }
             position_in_word = 0;
             look_for_heredoc_end = false;
 
             if (heredoc->allows_interpolation && lexer->lookahead == '\\') {
+                heredoc->mid_line = true;
                 if (has_content) {
                     lexer->result_symbol = HEREDOC_CONTENT;
                     return true;
@@ -861,6 +873,7 @@ static inline bool scan_heredoc_content(Scanner *scanner, TSLexer *lexer) {
                 lexer->mark_end(lexer);
                 advance(lexer);
                 if (lexer->lookahead == '{') {
+                    heredoc->mid_line = true;
                     if (has_content) {
                         lexer->result_symbol = HEREDOC_CONTENT;
                         return true;
@@ -868,6 +881,7 @@ static inline bool scan_heredoc_content(Scanner *scanner, TSLexer *lexer) {
                     return false;
                 }
                 if (scan_short_interpolation(lexer, has_content, HEREDOC_CONTENT)) {
+                    heredoc->mid_line = true;
                     return true;
                 }
                 has_content = true;

@@ -119,7 +119,7 @@ end
 def %(a)
 end
 
-def ..(a)
+def <=>(a)
 end
 
 def !~(a)

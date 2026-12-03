@@ -879,7 +879,6 @@ module.exports = grammar({
 
     operator: () =>
       choice(
-        '..',
         '|',
         '^',
         '&',
