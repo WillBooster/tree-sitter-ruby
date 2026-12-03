@@ -51,6 +51,9 @@ typedef enum {
     LOCAL_VARIABLE,
     PARAMETER_BINDING,
     LAMBDA_BRACE,
+    IMAGINARY_SUFFIX,
+    RATIONAL_SUFFIX,
+    RATIONAL_IMAGINARY_SUFFIX,
 
     NONE
 } TokenType;
@@ -1267,6 +1270,22 @@ static inline bool scan(Scanner *scanner, TSLexer *lexer, const bool *valid_symb
         if ((valid_symbols[HEREDOC_CONTENT] || valid_symbols[HEREDOC_BODY_END]) && scanner->open_heredocs.size > 0) {
             return scan_heredoc_content(scanner, lexer);
         }
+    }
+
+    if (!error_recovery &&
+        ((lexer->lookahead == 'i' && valid_symbols[IMAGINARY_SUFFIX]) ||
+         (lexer->lookahead == 'r' && valid_symbols[RATIONAL_SUFFIX]))) {
+        TokenType suffix = lexer->lookahead == 'i' ? IMAGINARY_SUFFIX : RATIONAL_SUFFIX;
+        advance(lexer);
+        if (suffix == RATIONAL_SUFFIX && lexer->lookahead == 'i' && valid_symbols[RATIONAL_IMAGINARY_SUFFIX]) {
+            advance(lexer);
+            suffix = RATIONAL_IMAGINARY_SUFFIX;
+        }
+        if (is_iden_char(lexer->lookahead)) {
+            return false;
+        }
+        lexer->result_symbol = suffix;
+        return true;
     }
 
     // Whitespace

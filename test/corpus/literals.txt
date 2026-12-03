@@ -2370,3 +2370,20 @@ baz = 1
   (assignment
     (identifier)
     (integer)))
+
+============================
+Numeric suffixes beside modifier keywords
+============================
+
+1if true
+1rescue 2
+1r if true
+1ri rescue 2
+
+---
+
+(program
+  (if_modifier (integer) (true))
+  (rescue_modifier (integer) (integer))
+  (if_modifier (rational (integer)) (true))
+  (rescue_modifier (complex (rational (integer))) (integer)))

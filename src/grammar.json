@@ -2744,8 +2744,12 @@
                 {
                   "type": "ALIAS",
                   "content": {
-                    "type": "SYMBOL",
-                    "name": "identifier"
+                    "type": "RESERVED",
+                    "content": {
+                      "type": "SYMBOL",
+                      "name": "identifier"
+                    },
+                    "context_name": "name"
                   },
                   "named": true,
                   "value": "hash_key_symbol"
@@ -4483,8 +4487,12 @@
               "type": "CHOICE",
               "members": [
                 {
-                  "type": "SYMBOL",
-                  "name": "identifier"
+                  "type": "RESERVED",
+                  "content": {
+                    "type": "SYMBOL",
+                    "name": "identifier"
+                  },
+                  "context_name": "name"
                 },
                 {
                   "type": "SYMBOL",
@@ -4741,8 +4749,12 @@
             "type": "CHOICE",
             "members": [
               {
-                "type": "SYMBOL",
-                "name": "identifier"
+                "type": "RESERVED",
+                "content": {
+                  "type": "SYMBOL",
+                  "name": "identifier"
+                },
+                "context_name": "name"
               },
               {
                 "type": "SYMBOL",
@@ -7524,8 +7536,12 @@
       "type": "CHOICE",
       "members": [
         {
-          "type": "SYMBOL",
-          "name": "identifier"
+          "type": "RESERVED",
+          "content": {
+            "type": "SYMBOL",
+            "name": "identifier"
+          },
+          "context_name": "name"
         },
         {
           "type": "SYMBOL",
@@ -7602,8 +7618,12 @@
             "type": "CHOICE",
             "members": [
               {
-                "type": "SYMBOL",
-                "name": "identifier"
+                "type": "RESERVED",
+                "content": {
+                  "type": "SYMBOL",
+                  "name": "identifier"
+                },
+                "context_name": "name"
               },
               {
                 "type": "ALIAS",
@@ -7789,11 +7809,13 @@
               "name": "_int_or_float"
             },
             {
-              "type": "IMMEDIATE_TOKEN",
+              "type": "ALIAS",
               "content": {
-                "type": "STRING",
-                "value": "i"
-              }
+                "type": "SYMBOL",
+                "name": "_imaginary_suffix"
+              },
+              "named": false,
+              "value": "i"
             }
           ]
         },
@@ -7810,11 +7832,13 @@
               "value": "rational"
             },
             {
-              "type": "IMMEDIATE_TOKEN",
+              "type": "ALIAS",
               "content": {
-                "type": "STRING",
-                "value": "ri"
-              }
+                "type": "SYMBOL",
+                "name": "_rational_imaginary_suffix"
+              },
+              "named": false,
+              "value": "ri"
             }
           ]
         }
@@ -7828,11 +7852,13 @@
           "name": "_int_or_float"
         },
         {
-          "type": "IMMEDIATE_TOKEN",
+          "type": "ALIAS",
           "content": {
-            "type": "STRING",
-            "value": "r"
-          }
+            "type": "SYMBOL",
+            "name": "_rational_suffix"
+          },
+          "named": false,
+          "value": "r"
         }
       ]
     },
@@ -8804,8 +8830,12 @@
                     {
                       "type": "ALIAS",
                       "content": {
-                        "type": "SYMBOL",
-                        "name": "identifier"
+                        "type": "RESERVED",
+                        "content": {
+                          "type": "SYMBOL",
+                          "name": "identifier"
+                        },
+                        "context_name": "name"
                       },
                       "named": true,
                       "value": "hash_key_symbol"
@@ -9511,6 +9541,18 @@
     {
       "type": "SYMBOL",
       "name": "_lambda_brace"
+    },
+    {
+      "type": "SYMBOL",
+      "name": "_imaginary_suffix"
+    },
+    {
+      "type": "SYMBOL",
+      "name": "_rational_suffix"
+    },
+    {
+      "type": "SYMBOL",
+      "name": "_rational_imaginary_suffix"
     }
   ],
   "inline": [
@@ -9533,5 +9575,45 @@
     "_pattern_primitive",
     "_pattern_constant"
   ],
-  "reserved": {}
+  "reserved": {
+    "global": [
+      {
+        "type": "STRING",
+        "value": "do"
+      },
+      {
+        "type": "STRING",
+        "value": "else"
+      },
+      {
+        "type": "STRING",
+        "value": "elsif"
+      },
+      {
+        "type": "STRING",
+        "value": "end"
+      },
+      {
+        "type": "STRING",
+        "value": "ensure"
+      },
+      {
+        "type": "STRING",
+        "value": "in"
+      },
+      {
+        "type": "STRING",
+        "value": "rescue"
+      },
+      {
+        "type": "STRING",
+        "value": "then"
+      },
+      {
+        "type": "STRING",
+        "value": "when"
+      }
+    ],
+    "name": []
+  }
 }

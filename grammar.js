@@ -1,7 +1,7 @@
 // @ts-check
 
 /** @import { ChoiceRule, DSL, Rule, RuleOrLiteral, SeqRule } from '@willbooster/web-tree-sitter/dsl' */
-const { alias, choice, field, grammar, optional, prec, repeat, repeat1, seq, token } =
+const { alias, choice, field, grammar, optional, prec, repeat, repeat1, reserved, seq, token } =
   /** @type {typeof globalThis & DSL} */ (globalThis);
 
 const PREC = {
@@ -93,11 +93,18 @@ module.exports = grammar({
     $._local_variable,
     $._parameter_binding,
     $._lambda_brace,
+    $._imaginary_suffix,
+    $._rational_suffix,
+    $._rational_imaginary_suffix,
   ],
 
   extras: ($) => [$.comment, $.heredoc_body, /\s/, /\\\r?\n/],
 
   word: ($) => $.identifier,
+  reserved: {
+    global: () => ['do', 'else', 'elsif', 'end', 'ensure', 'in', 'rescue', 'then', 'when'],
+    name: () => [],
+  },
 
   supertypes: ($) => [
     $._statement,
@@ -428,7 +435,7 @@ module.exports = grammar({
           field(
             'key',
             choice(
-              alias($.identifier, $.hash_key_symbol),
+              alias(reserved('name', $.identifier), $.hash_key_symbol),
               alias($.constant, $.hash_key_symbol),
               alias($.identifier_suffix, $.hash_key_symbol),
               alias($.constant_suffix, $.hash_key_symbol),
@@ -703,7 +710,7 @@ module.exports = grammar({
         seq(
           field('receiver', $._primary),
           field('operator', $._call_operator),
-          field('method', choice($.identifier, $.operator, $.constant, $._function_identifier))
+          field('method', choice(reserved('name', $.identifier), $.operator, $.constant, $._function_identifier))
         )
       ),
 
@@ -739,7 +746,7 @@ module.exports = grammar({
           )
         ),
         field('operator', $._call_operator),
-        field('method', choice($.identifier, $._function_identifier, $.operator, $.constant))
+        field('method', choice(reserved('name', $.identifier), $._function_identifier, $.operator, $.constant))
       ),
 
     // A call chained on a block-bearing command (`expect(x).to receive(:y) do ... end.and_return(1, 2)`) takes arguments,
@@ -1021,7 +1028,7 @@ module.exports = grammar({
 
     _method_name: ($) =>
       choice(
-        $.identifier,
+        reserved('name', $.identifier),
         $._function_identifier,
         $.constant,
         $.setter,
@@ -1040,7 +1047,7 @@ module.exports = grammar({
         field(
           'name',
           choice(
-            $.identifier,
+            reserved('name', $.identifier),
             alias($.constant, $.identifier),
             alias($.self, $.identifier),
             alias($.super, $.identifier)
@@ -1079,10 +1086,10 @@ module.exports = grammar({
     float: () => /\d(_?\d)*(\.\d)?(_?\d)*([eE][\+-]?\d(_?\d)*)?/,
     complex: ($) =>
       choice(
-        seq($._int_or_float, token.immediate('i')),
-        seq(alias($._int_or_float, $.rational), token.immediate('ri'))
+        seq($._int_or_float, alias($._imaginary_suffix, 'i')),
+        seq(alias($._int_or_float, $.rational), alias($._rational_imaginary_suffix, 'ri'))
       ),
-    rational: ($) => seq($._int_or_float, token.immediate('r')),
+    rational: ($) => seq($._int_or_float, alias($._rational_suffix, 'r')),
     super: () => 'super',
     self: () => 'self',
     true: () => 'true',
@@ -1182,7 +1189,7 @@ module.exports = grammar({
               'key',
               choice(
                 $.hash_key_symbol,
-                alias($.identifier, $.hash_key_symbol),
+                alias(reserved('name', $.identifier), $.hash_key_symbol),
                 alias($.constant, $.hash_key_symbol),
                 alias($.identifier_suffix, $.hash_key_symbol),
                 alias($.constant_suffix, $.hash_key_symbol)
