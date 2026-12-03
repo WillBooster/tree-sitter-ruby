@@ -225,6 +225,7 @@ module.exports = grammar({
     [$._command_value, $._argument_command_value, $._yield_value],
     [$._jump_assignment, $.assignment],
     [$._jump_binary, $.binary],
+    [$._jump_range, $.range],
     [$._argument_command_value, $._chained_match_pattern, $._yield_value],
     [$._argument_command_value, $._yield_value, $.pair],
     [$._argument_command_value, $._yield_value],
@@ -1173,12 +1174,25 @@ module.exports = grammar({
         strongUnaryExpression(choice($._arg, $._strong_regexp_operand), choice(alias($._unary_minus, '-'), '+'))
       ),
 
-    _arg: ($) => ordinaryArgument($, $.assignment, $.binary),
+    _arg: ($) =>
+      ordinaryArgument($, { assignment: $.assignment, binary: $.binary, conditional: $.conditional, range: $.range }),
 
     _jump_arg: ($) =>
-      prec(1, ordinaryArgument($, alias($._jump_assignment, $.assignment), alias($._jump_binary, $.binary))),
+      prec(
+        1,
+        ordinaryArgument($, {
+          assignment: alias($._jump_assignment, $.assignment),
+          binary: alias($._jump_binary, $.binary),
+          conditional: alias($._jump_conditional, $.conditional),
+          range: alias($._jump_range, $.range),
+        })
+      ),
 
     _jump_binary: ($) => choice(binaryExpression($, $._jump_arg), $._capture_match),
+
+    _jump_conditional: ($) => conditionalExpression($, $._jump_arg),
+
+    _jump_range: ($) => rangeExpression($, $._jump_arg, true),
 
     _unary_minus_pow: ($) =>
       seq(field('operator', alias($._unary_minus_num, '-')), field('operand', alias($._pow, $.binary))),
@@ -2770,11 +2784,12 @@ function hashPair($, key) {
 }
 
 /**
+ * The rules that start with an operand are parameters, so that a copy of `_arg` can restrict its leftmost operand.
+ *
  * @param {GrammarSymbols<string>} $
- * @param {RuleOrLiteral} assignment
- * @param {RuleOrLiteral} binary
+ * @param {{assignment: RuleOrLiteral, binary: RuleOrLiteral, conditional: RuleOrLiteral, range: RuleOrLiteral}} rules
  */
-function ordinaryArgument($, assignment, binary) {
+function ordinaryArgument($, { assignment, binary, conditional, range }) {
   return choice(
     alias($._unary_minus_pow, $.unary),
     $._primary,
@@ -2782,8 +2797,8 @@ function ordinaryArgument($, assignment, binary) {
     alias($._endless_singleton_method, $.singleton_method),
     assignment,
     $.operator_assignment,
-    $.conditional,
-    $.range,
+    conditional,
+    range,
     binary,
     $.unary
   );

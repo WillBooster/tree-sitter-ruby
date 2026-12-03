@@ -365,3 +365,36 @@ Only the first break argument can be a command call
 loop { break 1, foo 2 }
 
 --------------------------------------------------------------------------------
+
+================================================================================
+break and next arguments keep operator precedence
+================================================================================
+
+loop do
+  break a + b ? 1 : 2
+  next 1, a && b .. c
+end
+
+--------------------------------------------------------------------------------
+
+(program
+  (call
+    (identifier)
+    (do_block
+      (body_statement
+        (break
+          (argument_list
+            (conditional
+              (binary
+                (identifier)
+                (identifier))
+              (integer)
+              (integer))))
+        (next
+          (argument_list
+            (integer)
+            (range
+              (binary
+                (identifier)
+                (identifier))
+              (identifier))))))))

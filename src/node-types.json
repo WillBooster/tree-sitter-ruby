@@ -1592,10 +1592,6 @@
             "named": true
           },
           {
-            "type": "call",
-            "named": true
-          },
-          {
             "type": "element_reference",
             "named": true
           },
@@ -3188,10 +3184,6 @@
           },
           {
             "type": "_pattern_primitive",
-            "named": true
-          },
-          {
-            "type": "call",
             "named": true
           },
           {
