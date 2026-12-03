@@ -2244,7 +2244,7 @@ module.exports = grammar({
 
     pair: ($) => hashPair($, $._arg),
 
-    _jump_pair: ($) => hashPair($, $._jump_arg),
+    _jump_pair: ($) => hashPair($, $._jump_arg, $._jump_arg),
 
     lambda: ($) =>
       seq(
@@ -2743,14 +2743,15 @@ function callExpression($, primary, member, allowDoBlock = true) {
 /**
  * @param {GrammarSymbols<string>} $
  * @param {RuleOrLiteral} key the key before `=>`
+ * @param {RuleOrLiteral} value
  */
-function hashPair($, key) {
+function hashPair($, key, value = $._arg) {
   return prec.dynamic(
     3,
     prec.right(
       choice(
-        seq(field('key', key), '=>', field('value', $._arg)),
-        seq(field('key', choice($.string)), token.immediate(':'), field('value', $._arg)),
+        seq(field('key', key), '=>', field('value', value)),
+        seq(field('key', choice($.string)), token.immediate(':'), field('value', value)),
         seq(
           field(
             'key',
@@ -2764,7 +2765,7 @@ function hashPair($, key) {
           ),
           token.immediate(':'),
           choice(
-            field('value', optional($._arg)),
+            field('value', optional(value)),
             // This alternative never matches, because '_no_line_break' tokens do not exist.
             // The purpose is give a hint to the scanner that it should not produce any line-break
             // terminators at this point.
