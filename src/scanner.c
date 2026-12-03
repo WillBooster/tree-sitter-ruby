@@ -921,6 +921,7 @@ typedef Array(int32_t) RegexpPattern;
 static bool regexp_starts_interpolation(TSLexer *lexer, const Literal *literal, RegexpPattern *pattern);
 static void record_regexp_match(Scanner *scanner, TSLexer *lexer, const RegexpPattern *pattern, bool extended);
 static bool skip_operand_gap(TSLexer *lexer);
+static bool target_list_reaches_assignment(TSLexer *lexer);
 static SpacedLiteralEnd skip_spaced_percent_literal(Scanner *scanner, TSLexer *lexer, const Literal *literal, RegexpPattern *pattern, bool *interpolated);
 static bool starts_symbol_operand(TSLexer *lexer);
 static bool scan_command_continuation_keyword(TSLexer *lexer);
@@ -2094,8 +2095,10 @@ static bool scan_assignment_target(Scanner *scanner, TSLexer *lexer, const bool 
     bool next_target = valid_symbols[NEXT_TARGET];
     if ((first_target || next_target) && (lexer->lookahead == ',' ||
         (next_target && (lexer->lookahead == ')' || lexer->lookahead == 'i')))) {
-        uint32_t previous = next_target ? scanner->locals.targets : 0;
-        scanner->locals.targets = intern_local_node(&scanner->locals, TARGET_LIST, previous, name);
+        if (target_list_reaches_assignment(lexer)) {
+            uint32_t previous = next_target ? scanner->locals.targets : 0;
+            scanner->locals.targets = intern_local_node(&scanner->locals, TARGET_LIST, previous, name);
+        }
         lexer->result_symbol = WORD_IDENTIFIER;
         return true;
     }
@@ -2104,6 +2107,95 @@ static bool scan_assignment_target(Scanner *scanner, TSLexer *lexer, const bool 
         record_local_binding(&scanner->locals, name);
         lexer->result_symbol = lexer->lookahead == ',' && valid_symbols[LOCAL_IDENTIFIER] ? WORD_IDENTIFIER : BINDING_IDENTIFIER;
         return true;
+    }
+    return false;
+}
+
+// Speculative target tokens are valid wherever a target list could start, so a name is staged only when the rest of a
+// list follows it up to the list's `=` or `in`; otherwise a later list's commit would bind it. The bound keeps the lookahead
+// linear; a longer list is left unbound.
+static bool target_list_reaches_assignment(TSLexer *lexer) {
+    enum { AFTER_TARGET, EXPECT_TARGET, EXPECT_NAME } state = AFTER_TARGET;
+    int depth = 0;
+    for (unsigned budget = 1024; budget > 0 && !at_eof(lexer); budget--) {
+        int32_t c = lexer->lookahead;
+        if (is_horizontal_whitespace(c)) {
+            advance(lexer);
+            continue;
+        }
+        if (c == '\n' || c == '#') {
+            if (c == '#') {
+                while (!at_eof(lexer) && lexer->lookahead != '\n') advance(lexer);
+            } else {
+                advance(lexer);
+            }
+            continue;
+        }
+        if (state == EXPECT_NAME || (state == EXPECT_TARGET && (is_symbol_word_start(c) || c == '@' || c == '$'))) {
+            while (lexer->lookahead == '@' || lexer->lookahead == '$') advance(lexer);
+            if (!is_symbol_word_start(lexer->lookahead)) return false;
+            while (is_symbol_word_character(lexer->lookahead)) advance(lexer);
+            state = AFTER_TARGET;
+            continue;
+        }
+        if (state == EXPECT_TARGET) {
+            if (c == '(') {
+                depth++;
+            } else if (c == '*') {
+                advance(lexer);
+                while (is_horizontal_whitespace(lexer->lookahead)) advance(lexer);
+                int32_t next = lexer->lookahead;
+                state = is_symbol_word_start(next) || next == '@' || next == '$' ? EXPECT_NAME : AFTER_TARGET;
+                continue;
+            } else {
+                return false;
+            }
+            advance(lexer);
+            continue;
+        }
+        switch (c) {
+            case ',':
+                state = EXPECT_TARGET;
+                break;
+            case ')':
+                depth--;
+                break;
+            case '.':
+                state = EXPECT_NAME;
+                break;
+            case '&':
+                advance(lexer);
+                if (lexer->lookahead != '.') return false;
+                state = EXPECT_NAME;
+                break;
+            case ':':
+                advance(lexer);
+                if (lexer->lookahead != ':') return false;
+                state = EXPECT_NAME;
+                break;
+            case '[': {
+                int brackets = 0;
+                do {
+                    if (lexer->lookahead == '[') brackets++;
+                    if (lexer->lookahead == ']') brackets--;
+                    advance(lexer);
+                } while (brackets > 0 && !at_eof(lexer) && --budget > 0);
+                continue;
+            }
+            case '=':
+                if (depth > 0) return false;
+                advance(lexer);
+                return lexer->lookahead != '=' && lexer->lookahead != '~' && lexer->lookahead != '>';
+            case 'i':
+                if (depth > 0) return false;
+                advance(lexer);
+                if (lexer->lookahead != 'n') return false;
+                advance(lexer);
+                return !is_symbol_word_character(lexer->lookahead);
+            default:
+                return false;
+        }
+        advance(lexer);
     }
     return false;
 }
