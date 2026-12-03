@@ -287,8 +287,9 @@ static inline bool scan_line_start_locals(Scanner *scanner, TSLexer *lexer) {
     } else {
         enter_line(scanner, line_start.column, "", first);
     }
-    if (strcmp(word, "def") != 0 && strcmp(word, "class") != 0 && strcmp(word, "module") != 0 &&
-        line_opens_block(lexer)) {
+    // The `do` of a loop header and a block in a condition open no scope at this line's column.
+    static const char *const NON_BLOCK_LINES[] = {"def", "class", "module", "if", "unless", "elsif", "while", "until", "for", "case", "when", NULL};
+    if (!is_one_of(word, NON_BLOCK_LINES) && line_opens_block(lexer)) {
         push_opener(scanner, line_start.column);
     }
     return false;

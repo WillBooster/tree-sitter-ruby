@@ -296,7 +296,7 @@ module.exports = grammar({
       seq('for', field('pattern', choice($._lhs, $.left_assignment_list)), field('value', $.in), field('body', $.do)),
 
     in: ($) => seq('in', $._arg),
-    do: ($) => seq(choice('do', $._terminator), optional($._statements), 'end'),
+    do: ($) => seq(choice(seq('do', optional($._terminator)), $._terminator), optional($._statements), 'end'),
 
     case: ($) =>
       seq(
