@@ -794,7 +794,11 @@ module.exports = grammar({
       const begin = field('begin', $._arg);
       const end = field('end', $._arg);
       const operator = field('operator', choice('..', '...'));
-      return prec.right(PREC.RANGE, choice(seq(begin, operator, end), seq(operator, end), seq(begin, operator)));
+      // `_no_line_break` never matches; it tells the scanner that the end may follow on the next line.
+      return prec.right(
+        PREC.RANGE,
+        choice(seq(begin, operator, optional(choice(end, $._no_line_break))), seq(operator, end))
+      );
     },
 
     binary: ($) => {
@@ -969,7 +973,14 @@ module.exports = grammar({
     instance_variable: () => token(seq('@', ALPHA_CHAR, IDENTIFIER_CHARS)),
     class_variable: () => token(seq('@@', ALPHA_CHAR, IDENTIFIER_CHARS)),
 
-    global_variable: () => /\$(-[a-zA-Z0-9_]|[!@&`'+~=/\\,;.<>*$?:"]|[0-9]+|[a-zA-Z_][a-zA-Z0-9_]*)/,
+    global_variable: () =>
+      token(
+        choice(
+          /\$(-[a-zA-Z0-9_]|[!@&`'+~=/\\,;.<>*$?:"]|[0-9]+)/,
+          seq('$-', /[^\u0000-\u007F]/),
+          seq('$', ALPHA_CHAR, IDENTIFIER_CHARS)
+        )
+      ),
 
     chained_string: ($) => seq($.string, repeat1($.string)),
 
@@ -1062,10 +1073,18 @@ module.exports = grammar({
         '->',
         field(
           'parameters',
-          optional(choice(alias($.parameters, $.lambda_parameters), alias($.bare_parameters, $.lambda_parameters)))
+          optional(
+            choice(
+              alias($._parenthesized_lambda_parameters, $.lambda_parameters),
+              alias($.bare_parameters, $.lambda_parameters)
+            )
+          )
         ),
         field('body', choice($.block, $.do_block))
       ),
+
+    _parenthesized_lambda_parameters: ($) =>
+      seq('(', commaSep($._formal_parameter), optional(seq(';', sep1(field('locals', $.identifier), ','))), ')'),
 
     empty_statement: () => prec(-1, ';'),
 
