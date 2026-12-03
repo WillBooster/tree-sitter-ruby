@@ -896,8 +896,20 @@ module.exports = grammar({
 
     command_unary: ($) => unaryExpression(choice(alias($._unary_minus, '-'), alias($._unary_plus, '+')), $._expression),
 
+    // `not` binds tightly only to adjacent parentheses: `not (a).b` negates `(a).b`.
     parenthesized_unary: ($) =>
-      prec(PREC.CALL, seq(field('operator', choice('defined?', 'not')), field('operand', $.parenthesized_statements))),
+      prec(
+        PREC.CALL,
+        choice(
+          seq(field('operator', 'defined?'), field('operand', $.parenthesized_statements)),
+          seq(
+            field('operator', 'not'),
+            field('operand', alias($._adjacent_parenthesized_statements, $.parenthesized_statements))
+          )
+        )
+      ),
+
+    _adjacent_parenthesized_statements: ($) => seq(token.immediate('('), optional($._statements), ')'),
 
     unary_literal: ($) =>
       prec.right(
