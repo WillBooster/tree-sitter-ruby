@@ -74,16 +74,16 @@ typedef struct {
     bool has_leading_whitespace;
     Array(Literal) literal_stack;
     Array(Heredoc) open_heredocs;
-    // Hashes of the latest local names, newest first. Only an assignment starting a line (`name = ...`, `name += ...`)
-    // and the parenthesized parameters of a `def` starting a line bind names, and the scope of that `def`, `class` or
+    // Hashes of the latest local names, newest first, with the column of the line that bound each. Only an assignment
+    // starting a line (`name = ...`, `name += ...`) and the parenthesized parameters of a `def` starting a line bind
+    // names; a line starting left of a name's column ends its block or definition and drops it, and a `def`, `class` or
     // `module` starts without the enclosing names.
     uint8_t local_count;
     uint32_t locals[MAX_LOCALS];
+    uint8_t local_columns[MAX_LOCALS];
     // 1 + the byte offset after a bound name or a variable that starts a line and is followed by a gap, so that the
     // operator after it is binary (`items <<item`, `total -1`, `@buf <<"x"`); 0 otherwise.
     uint32_t local_operand_offset;
-    // 1 + the column of the `def`, `class` or `module` that started the current local scope; 0 at the top level.
-    uint8_t scope_column;
 } Scanner;
 
 const char NON_IDENTIFIER_CHARS[] = {
@@ -106,7 +106,6 @@ static inline void reset(Scanner *scanner) {
     array_delete(&scanner->open_heredocs);
     scanner->local_count = 0;
     scanner->local_operand_offset = 0;
-    scanner->scope_column = 0;
 }
 
 static inline unsigned serialize(Scanner *scanner, char *buffer) {
@@ -143,16 +142,17 @@ static inline unsigned serialize(Scanner *scanner, char *buffer) {
         size += heredoc->word.size;
     }
 
-    if (scanner->local_count > 0 || scanner->local_operand_offset > 0 || scanner->scope_column > 0) {
-        if (size + 6 + sizeof(uint32_t) * scanner->local_count > TREE_SITTER_SERIALIZATION_BUFFER_SIZE) {
+    if (scanner->local_count > 0 || scanner->local_operand_offset > 0) {
+        if (size + 5 + 5 * scanner->local_count > TREE_SITTER_SERIALIZATION_BUFFER_SIZE) {
             return size;
         }
         buffer[size++] = (char)scanner->local_count;
         memcpy(&buffer[size], scanner->locals, sizeof(uint32_t) * scanner->local_count);
         size += sizeof(uint32_t) * scanner->local_count;
+        memcpy(&buffer[size], scanner->local_columns, scanner->local_count);
+        size += scanner->local_count;
         memcpy(&buffer[size], &scanner->local_operand_offset, sizeof(uint32_t));
         size += sizeof(uint32_t);
-        buffer[size++] = (char)scanner->scope_column;
     }
 
     return size;
@@ -201,9 +201,10 @@ static inline void deserialize(Scanner *scanner, const char *buffer, unsigned le
         scanner->local_count = (uint8_t)buffer[size++];
         memcpy(scanner->locals, &buffer[size], sizeof(uint32_t) * scanner->local_count);
         size += sizeof(uint32_t) * scanner->local_count;
+        memcpy(scanner->local_columns, &buffer[size], scanner->local_count);
+        size += scanner->local_count;
         memcpy(&scanner->local_operand_offset, &buffer[size], sizeof(uint32_t));
         size += sizeof(uint32_t);
-        scanner->scope_column = (uint8_t)buffer[size++];
     }
 
     assert(size == length);
@@ -217,10 +218,11 @@ static inline bool is_at_line_start(const TSLexer *lexer) {
     return position.column == 0;
 }
 static inline uint32_t scan_local_name(TSLexer *lexer, char *word, size_t capacity, size_t *length);
-static inline void scan_scope_keyword(Scanner *scanner, TSLexer *lexer, const char *word, size_t length);
+static inline void scan_scope_keyword(Scanner *scanner, TSLexer *lexer, const char *word, uint32_t column);
 static inline bool is_local(const Scanner *scanner, uint32_t hash);
 static inline void mark_operand_before_gap(Scanner *scanner, TSLexer *lexer);
-static inline void bind_local(Scanner *scanner, uint32_t hash);
+static inline void bind_local(Scanner *scanner, uint32_t hash, uint32_t column);
+static inline void drop_locals_right_of(Scanner *scanner, uint32_t column);
 
 // Ruby separates tokens and percent-array words with ASCII whitespace only, whatever the C locale says.
 static inline bool is_ascii_space(int32_t c) { return c == ' ' || (c >= '\t' && c <= '\r'); }
@@ -249,10 +251,13 @@ static inline bool scan_suffixed_word_rest(TSLexer *lexer, const bool *valid_sym
 }
 
 // Reads past the end of a LINE_BREAK the name that starts the next line and returns whether it is `and` or `or`, which
-// continue the previous line (Ruby 4.0). Otherwise it binds the name when an assignment follows, starts a scope at a
-// definition (binding its parenthesized parameters) and ends it at the matching `end`, and marks a bound name followed
-// by a gap as an operand for the next scan.
+// continue the previous line (Ruby 4.0). Otherwise it drops the names bound right of the line's column, binds the name
+// when an assignment follows, starts a scope at a definition (binding its parenthesized parameters), and marks a bound
+// name or a variable followed by a gap as an operand for the next scan.
 static inline bool scan_line_start_locals(Scanner *scanner, TSLexer *lexer) {
+    TSLexerPosition line_start;
+    lexer->get_position(lexer, &line_start);
+    drop_locals_right_of(scanner, line_start.column);
     int32_t first = lexer->lookahead;
     bool variable = first == '@' || first == '$';
     if (variable) {
@@ -276,9 +281,8 @@ static inline bool scan_line_start_locals(Scanner *scanner, TSLexer *lexer) {
     if (strcmp(word, "and") == 0 || strcmp(word, "or") == 0) {
         return true;
     }
-    if (strcmp(word, "def") == 0 || strcmp(word, "class") == 0 || strcmp(word, "module") == 0 ||
-        strcmp(word, "end") == 0) {
-        scan_scope_keyword(scanner, lexer, word, length);
+    if (strcmp(word, "def") == 0 || strcmp(word, "class") == 0 || strcmp(word, "module") == 0) {
+        scan_scope_keyword(scanner, lexer, word, line_start.column);
         return false;
     }
     bool bound = is_local(scanner, hash);
@@ -303,7 +307,7 @@ static inline bool scan_line_start_locals(Scanner *scanner, TSLexer *lexer) {
     for (size_t i = 0; i < sizeof(ASSIGNMENT_OPERATORS) / sizeof(ASSIGNMENT_OPERATORS[0]); i++) {
         if (strcmp(operator, ASSIGNMENT_OPERATORS[i]) == 0) {
             if (operator_length > 0 || (lexer->lookahead != '=' && lexer->lookahead != '~' && lexer->lookahead != '>')) {
-                bind_local(scanner, hash);
+                bind_local(scanner, hash, line_start.column);
             }
             return false;
         }
@@ -325,21 +329,10 @@ static inline uint32_t scan_local_name(TSLexer *lexer, char *word, size_t capaci
     return hash;
 }
 
-// `def`, `class` and `module` start a scope without the enclosing names, and an `end` at or left of the column where the
-// latest one started ends it; the enclosing names are not restored.
-static inline void scan_scope_keyword(Scanner *scanner, TSLexer *lexer, const char *word, size_t length) {
-    TSLexerPosition position;
-    lexer->get_position(lexer, &position);
-    uint32_t column = position.column - (uint32_t)length;
-    if (strcmp(word, "end") == 0) {
-        if (scanner->scope_column > 0 && column + 1 <= scanner->scope_column) {
-            scanner->local_count = 0;
-            scanner->scope_column = 0;
-        }
-        return;
-    }
+// `def`, `class` and `module` start a scope without the enclosing names; a `def` binds its parameters for its body,
+// which lies right of its column.
+static inline void scan_scope_keyword(Scanner *scanner, TSLexer *lexer, const char *word, uint32_t column) {
     scanner->local_count = 0;
-    scanner->scope_column = column < UINT8_MAX ? (uint8_t)(column + 1) : UINT8_MAX;
     if (strcmp(word, "def") != 0) {
         return;
     }
@@ -358,7 +351,7 @@ static inline void scan_scope_keyword(Scanner *scanner, TSLexer *lexer, const ch
         char name[1] = {0};
         size_t name_length = 0;
         if (lexer->lookahead == '_' || (lexer->lookahead >= 'a' && lexer->lookahead <= 'z') || lexer->lookahead > 0x7f) {
-            bind_local(scanner, scan_local_name(lexer, name, sizeof(name), &name_length));
+            bind_local(scanner, scan_local_name(lexer, name, sizeof(name), &name_length), column + 1);
         }
         // Skip a default value, which may span lines and hold quoted delimiters.
         unsigned depth = 0;
@@ -409,15 +402,29 @@ static inline bool is_local(const Scanner *scanner, uint32_t hash) {
     return false;
 }
 
-static inline void bind_local(Scanner *scanner, uint32_t hash) {
+static inline void bind_local(Scanner *scanner, uint32_t hash, uint32_t column) {
     if (is_local(scanner, hash)) {
         return;
     }
     memmove(&scanner->locals[1], &scanner->locals[0], sizeof(uint32_t) * (MAX_LOCALS - 1));
+    memmove(&scanner->local_columns[1], &scanner->local_columns[0], MAX_LOCALS - 1);
     scanner->locals[0] = hash;
+    scanner->local_columns[0] = column < UINT8_MAX ? (uint8_t)column : UINT8_MAX;
     if (scanner->local_count < MAX_LOCALS) {
         scanner->local_count++;
     }
+}
+
+static inline void drop_locals_right_of(Scanner *scanner, uint32_t column) {
+    uint8_t kept = 0;
+    for (uint8_t i = 0; i < scanner->local_count; i++) {
+        if (scanner->local_columns[i] <= column) {
+            scanner->locals[kept] = scanner->locals[i];
+            scanner->local_columns[kept] = scanner->local_columns[i];
+            kept++;
+        }
+    }
+    scanner->local_count = kept;
 }
 
 static inline bool scan_clause_keyword(TSLexer *lexer) {
