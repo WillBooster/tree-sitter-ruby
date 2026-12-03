@@ -453,8 +453,17 @@ static inline bool scan_symbol_identifier(TSLexer *lexer) {
             advance(lexer);
             return true;
         }
+        if (iswdigit(lexer->lookahead)) {
+            while (iswdigit(lexer->lookahead)) {
+                advance(lexer);
+            }
+            return true;
+        }
     }
 
+    if (iswdigit(lexer->lookahead)) {
+        return false;
+    }
     if (!is_iden_char(lexer->lookahead)) {
         return scan_operator(lexer);
     }
