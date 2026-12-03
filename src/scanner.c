@@ -1024,7 +1024,11 @@ static inline bool scan_literal_content(Scanner *scanner, TSLexer *lexer) {
                 return false;
             }
             advance(lexer);
+            bool escaped_cr = lexer->lookahead == '\r';
             advance(lexer);
+            if (escaped_cr && lexer->lookahead == '\n') {
+                advance(lexer);
+            }
 
         } else if (lexer->eof(lexer)) {
             advance(lexer);
