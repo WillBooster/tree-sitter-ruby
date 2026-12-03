@@ -6952,15 +6952,15 @@
             "type": "SEQ",
             "members": [
               {
-                "type": "CHOICE",
+                "type": "SEQ",
                 "members": [
                   {
-                    "type": "SEQ",
-                    "members": [
-                      {
-                        "type": "FIELD",
-                        "name": "value",
-                        "content": {
+                    "type": "FIELD",
+                    "name": "value",
+                    "content": {
+                      "type": "CHOICE",
+                      "members": [
+                        {
                           "type": "CHOICE",
                           "members": [
                             {
@@ -7062,21 +7062,8 @@
                               "value": "yield"
                             }
                           ]
-                        }
-                      },
-                      {
-                        "type": "STRING",
-                        "value": "=>"
-                      }
-                    ]
-                  },
-                  {
-                    "type": "SEQ",
-                    "members": [
-                      {
-                        "type": "FIELD",
-                        "name": "value",
-                        "content": {
+                        },
+                        {
                           "type": "CHOICE",
                           "members": [
                             {
@@ -7099,16 +7086,12 @@
                             }
                           ]
                         }
-                      },
-                      {
-                        "type": "STRING",
-                        "value": "=>"
-                      },
-                      {
-                        "type": "SYMBOL",
-                        "name": "_leave_scope"
-                      }
-                    ]
+                      ]
+                    }
+                  },
+                  {
+                    "type": "STRING",
+                    "value": "=>"
                   }
                 ]
               },
@@ -7242,15 +7225,15 @@
         "type": "SEQ",
         "members": [
           {
-            "type": "CHOICE",
+            "type": "SEQ",
             "members": [
               {
-                "type": "SEQ",
-                "members": [
-                  {
-                    "type": "FIELD",
-                    "name": "value",
-                    "content": {
+                "type": "FIELD",
+                "name": "value",
+                "content": {
+                  "type": "CHOICE",
+                  "members": [
+                    {
                       "type": "CHOICE",
                       "members": [
                         {
@@ -7390,21 +7373,8 @@
                           "name": "rescue_modifier"
                         }
                       ]
-                    }
-                  },
-                  {
-                    "type": "STRING",
-                    "value": "in"
-                  }
-                ]
-              },
-              {
-                "type": "SEQ",
-                "members": [
-                  {
-                    "type": "FIELD",
-                    "name": "value",
-                    "content": {
+                    },
+                    {
                       "type": "CHOICE",
                       "members": [
                         {
@@ -7427,16 +7397,12 @@
                         }
                       ]
                     }
-                  },
-                  {
-                    "type": "STRING",
-                    "value": "in"
-                  },
-                  {
-                    "type": "SYMBOL",
-                    "name": "_leave_scope"
-                  }
-                ]
+                  ]
+                }
+              },
+              {
+                "type": "STRING",
+                "value": "in"
               }
             ]
           },
@@ -7461,15 +7427,15 @@
           "type": "SEQ",
           "members": [
             {
-              "type": "CHOICE",
+              "type": "SEQ",
               "members": [
                 {
-                  "type": "SEQ",
-                  "members": [
-                    {
-                      "type": "FIELD",
-                      "name": "value",
-                      "content": {
+                  "type": "FIELD",
+                  "name": "value",
+                  "content": {
+                    "type": "CHOICE",
+                    "members": [
+                      {
                         "type": "CHOICE",
                         "members": [
                           {
@@ -7580,21 +7546,8 @@
                             "value": "call"
                           }
                         ]
-                      }
-                    },
-                    {
-                      "type": "STRING",
-                      "value": "in"
-                    }
-                  ]
-                },
-                {
-                  "type": "SEQ",
-                  "members": [
-                    {
-                      "type": "FIELD",
-                      "name": "value",
-                      "content": {
+                      },
+                      {
                         "type": "CHOICE",
                         "members": [
                           {
@@ -7617,16 +7570,12 @@
                           }
                         ]
                       }
-                    },
-                    {
-                      "type": "STRING",
-                      "value": "in"
-                    },
-                    {
-                      "type": "SYMBOL",
-                      "name": "_leave_scope"
-                    }
-                  ]
+                    ]
+                  }
+                },
+                {
+                  "type": "STRING",
+                  "value": "in"
                 }
               ]
             },
@@ -11512,15 +11461,15 @@
           "type": "SEQ",
           "members": [
             {
-              "type": "CHOICE",
+              "type": "SEQ",
               "members": [
                 {
-                  "type": "SEQ",
-                  "members": [
-                    {
-                      "type": "FIELD",
-                      "name": "value",
-                      "content": {
+                  "type": "FIELD",
+                  "name": "value",
+                  "content": {
+                    "type": "CHOICE",
+                    "members": [
+                      {
                         "type": "CHOICE",
                         "members": [
                           {
@@ -11551,21 +11500,8 @@
                             "value": "yield"
                           }
                         ]
-                      }
-                    },
-                    {
-                      "type": "STRING",
-                      "value": "in"
-                    }
-                  ]
-                },
-                {
-                  "type": "SEQ",
-                  "members": [
-                    {
-                      "type": "FIELD",
-                      "name": "value",
-                      "content": {
+                      },
+                      {
                         "type": "CHOICE",
                         "members": [
                           {
@@ -11588,16 +11524,12 @@
                           }
                         ]
                       }
-                    },
-                    {
-                      "type": "STRING",
-                      "value": "in"
-                    },
-                    {
-                      "type": "SYMBOL",
-                      "name": "_leave_scope"
-                    }
-                  ]
+                    ]
+                  }
+                },
+                {
+                  "type": "STRING",
+                  "value": "in"
                 }
               ]
             },
@@ -12612,10 +12544,6 @@
             {
               "type": "STRING",
               "value": "=>"
-            },
-            {
-              "type": "SYMBOL",
-              "name": "_leave_scope"
             },
             {
               "type": "FIELD",

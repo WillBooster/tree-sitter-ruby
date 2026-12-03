@@ -148,6 +148,7 @@ test.each<[string, string[], string[]]>([
   ['(a, (b, c)) = values; a <<""; b <<""; c <<""', ['a <<""', 'b <<""', 'c <<""'], []],
   ['for a, b in values; end; a <<""; b <<""', ['a <<""', 'b <<""'], []],
   ['for x in /(?<out>a)/ =~ [1]; out <<""; end', ['/(?<out>a)/ =~ [1]', 'out <<""'], []],
+  ['def g(outer); def f(out) = yield 1 in result; outer <<""; end', ['outer <<""'], []],
   ['foo def f(out) = puts(1) do\n  out <<""\nbody\n\n\nend', [], ['<<""']],
   ['value => {out:}; out <<""', ['out <<""'], []],
   ['puts a, b = 1; a <<""\nbody\n\n', [], ['<<""']],

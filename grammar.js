@@ -1560,7 +1560,6 @@ module.exports = grammar({
               choice(alias($._command_method, $.method), alias($._command_singleton_method, $.singleton_method))
             ),
             '=>',
-            $._leave_scope,
             field('value', $._arg)
           )
         )
@@ -2633,7 +2632,7 @@ function commandValue($, allowAssignment) {
  * @param {string} operator
  */
 function commandPatternSubject($, ordinary, method, operator) {
-  return choice(seq(field('value', ordinary), operator), seq(field('value', method), operator, $._leave_scope));
+  return seq(field('value', choice(ordinary, method)), operator);
 }
 
 /** @param {GrammarSymbols<string>} $ */
