@@ -312,7 +312,7 @@ enum { MAX_KEYWORD_LENGTH = 8 };
 // Whether `word` is a lowercase reserved word, which never names a local (`if /= "no"$/ =~ x`).
 static inline bool is_keyword(const char *word) {
     static const char *const KEYWORDS[] = {
-        "alias", "and",  "begin",  "break",  "case",  "class", "def",   "defined", "do",   "else",  "elsif",
+        "alias", "and",  "begin",  "break",  "case",  "class", "def",   "do",   "else",  "elsif",
         "end",   "ensure", "false", "for",   "if",    "in",    "module", "next",   "nil",  "not",   "or",
         "redo",  "rescue", "retry", "return", "self", "super", "then",  "true",   "undef", "unless", "until",
         "when",  "while", "yield",
