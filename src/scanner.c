@@ -1138,12 +1138,26 @@ static inline bool scan_heredoc_content(Scanner *scanner, TSLexer *lexer) {
     }
 }
 
-static inline bool scan_literal_content(Scanner *scanner, TSLexer *lexer) {
+static inline bool scan_literal_content(Scanner *scanner, TSLexer *lexer, const bool *valid_symbols) {
     Literal *literal = array_back(&scanner->literal_stack);
+    // A heredoc opened in this literal (`/#{<<~X}`) starts its body at the end of the opener's line, before the rest
+    // of the literal.
+    bool heredoc_body_start_is_valid = scanner->open_heredocs.size > 0 && !scanner->open_heredocs.contents[0].started &&
+                                       valid_symbols[HEREDOC_BODY_START];
     bool has_content = false;
     bool stop_on_space = literal->type == SYMBOL_ARRAY_START || literal->type == STRING_ARRAY_START;
 
     for (;;) {
+        if (heredoc_body_start_is_valid && (lexer->lookahead == '\n' || lexer->lookahead == '\r')) {
+            lexer->mark_end(lexer);
+            if (has_content) {
+                lexer->result_symbol = STRING_CONTENT;
+            } else {
+                lexer->result_symbol = HEREDOC_BODY_START;
+                scanner->open_heredocs.contents[0].started = true;
+            }
+            return true;
+        }
         if (stop_on_space && is_ascii_space(lexer->lookahead)) {
             if (has_content) {
                 lexer->mark_end(lexer);
@@ -1238,7 +1252,7 @@ static inline bool scan(Scanner *scanner, TSLexer *lexer, const bool *valid_symb
     // Contents of literals, which match any character except for some close delimiter
     if (!valid_symbols[STRING_START]) {
         if ((valid_symbols[STRING_CONTENT] || valid_symbols[STRING_END]) && scanner->literal_stack.size > 0) {
-            return scan_literal_content(scanner, lexer);
+            return scan_literal_content(scanner, lexer, valid_symbols);
         }
         if ((valid_symbols[HEREDOC_CONTENT] || valid_symbols[HEREDOC_BODY_END]) && scanner->open_heredocs.size > 0) {
             return scan_heredoc_content(scanner, lexer);

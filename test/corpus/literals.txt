@@ -2342,3 +2342,31 @@ puts x
     (identifier)
     (argument_list
       (identifier))))
+
+================================================================================
+heredoc opened in a multiline regex
+================================================================================
+
+foo = /#{<<~X}
+  body
+X
+[\.]/
+baz = 1
+
+--------------------------------------------------------------------------------
+
+(program
+  (assignment
+    (identifier)
+    (regex
+      (interpolation
+        (heredoc_beginning))
+      (heredoc_body
+        (heredoc_content)
+        (heredoc_end))
+      (string_content)
+      (escape_sequence)
+      (string_content)))
+  (assignment
+    (identifier)
+    (integer)))
