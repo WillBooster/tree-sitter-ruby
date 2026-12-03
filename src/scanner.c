@@ -464,15 +464,17 @@ static inline bool scan_symbol_identifier(TSLexer *lexer) {
     while (is_iden_char(lexer->lookahead)) {
         advance(lexer);
     }
+    lexer->mark_end(lexer);
 
+    // A suffix is part of the name unless it starts an operator (`:a!=b`, `:a==b`, `:a=>b`).
     if (lexer->lookahead == '?' || lexer->lookahead == '!') {
         advance(lexer);
-    }
-
-    if (lexer->lookahead == '=') {
-        lexer->mark_end(lexer);
+        if (lexer->lookahead != '=' && lexer->lookahead != '~') {
+            lexer->mark_end(lexer);
+        }
+    } else if (lexer->lookahead == '=') {
         advance(lexer);
-        if (lexer->lookahead != '>') {
+        if (lexer->lookahead != '>' && lexer->lookahead != '=' && lexer->lookahead != '~') {
             lexer->mark_end(lexer);
         }
     }
