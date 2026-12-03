@@ -369,13 +369,36 @@
           "type": "FIELD",
           "name": "body",
           "content": {
-            "type": "ALIAS",
-            "content": {
-              "type": "SYMBOL",
-              "name": "_endless_command"
-            },
-            "named": true,
-            "value": "call"
+            "type": "CHOICE",
+            "members": [
+              {
+                "type": "ALIAS",
+                "content": {
+                  "type": "SYMBOL",
+                  "name": "_endless_command"
+                },
+                "named": true,
+                "value": "call"
+              },
+              {
+                "type": "ALIAS",
+                "content": {
+                  "type": "SYMBOL",
+                  "name": "return_command"
+                },
+                "named": true,
+                "value": "return"
+              },
+              {
+                "type": "ALIAS",
+                "content": {
+                  "type": "SYMBOL",
+                  "name": "yield_command"
+                },
+                "named": true,
+                "value": "yield"
+              }
+            ]
           }
         }
       ]

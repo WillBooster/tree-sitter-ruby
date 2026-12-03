@@ -157,7 +157,10 @@ module.exports = grammar({
         field('name', $._method_name),
         optional(field('parameters', alias($.parameters, $.method_parameters))),
         '=',
-        field('body', alias($._endless_command, $.call))
+        field(
+          'body',
+          choice(alias($._endless_command, $.call), alias($.return_command, $.return), alias($.yield_command, $.yield))
+        )
       ),
 
     _endless_command: ($) =>
