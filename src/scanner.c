@@ -372,7 +372,7 @@ static inline bool scan_assignment(Scanner *scanner, TSLexer *lexer, uint32_t co
     return true;
 }
 
-// Reads an identifier, returning its hash and keeping its first characters in `word`.
+// Reads an identifier, returning its hash and keeping it in `word` when it fits (keywords do), or leaving `word` empty.
 static inline uint32_t scan_local_name(TSLexer *lexer, char *word, size_t capacity, size_t *length) {
     uint32_t hash = 2166136261u;
     while (is_iden_char(lexer->lookahead)) {
@@ -382,6 +382,9 @@ static inline uint32_t scan_local_name(TSLexer *lexer, char *word, size_t capaci
         }
         (*length)++;
         advance(lexer);
+    }
+    if (*length > capacity - 1) {
+        word[0] = '\0';
     }
     return hash;
 }
