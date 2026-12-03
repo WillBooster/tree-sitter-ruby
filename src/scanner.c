@@ -169,6 +169,9 @@ static inline void deserialize(Scanner *scanner, const char *buffer, unsigned le
 }
 
 static inline bool is_iden_char(int32_t c);
+
+// Ruby separates tokens and percent-array words with ASCII whitespace only, whatever the C locale says.
+static inline bool is_ascii_space(int32_t c) { return c == ' ' || (c >= '\t' && c <= '\r'); }
 static inline bool scan_line_comment(TSLexer *lexer);
 
 static inline bool scan_leading_logical_operator(TSLexer *lexer) {
@@ -282,7 +285,7 @@ static inline bool scan_whitespace(Scanner *scanner, TSLexer *lexer, const bool 
                 if (lexer->lookahead == '\r') {
                     skip(scanner, lexer);
                 }
-                if (iswspace(lexer->lookahead)) {
+                if (is_ascii_space(lexer->lookahead)) {
                     skip(scanner, lexer);
                 } else {
                     return false;
@@ -944,7 +947,7 @@ static inline bool scan_literal_content(Scanner *scanner, TSLexer *lexer) {
     bool stop_on_space = literal->type == SYMBOL_ARRAY_START || literal->type == STRING_ARRAY_START;
 
     for (;;) {
-        if (stop_on_space && iswspace(lexer->lookahead)) {
+        if (stop_on_space && is_ascii_space(lexer->lookahead)) {
             if (has_content) {
                 lexer->mark_end(lexer);
                 lexer->result_symbol = STRING_CONTENT;
@@ -1054,7 +1057,7 @@ static inline bool scan(Scanner *scanner, TSLexer *lexer, const bool *valid_symb
                 advance(lexer);
                 // Whitespace after `&` makes it a binary operator only where one can follow an operand.
                 if (lexer->lookahead != '&' && lexer->lookahead != '.' && lexer->lookahead != '=' &&
-                    (!iswspace(lexer->lookahead) || !valid_symbols[BINARY_STAR])) {
+                    (!is_ascii_space(lexer->lookahead) || !valid_symbols[BINARY_STAR])) {
                     lexer->result_symbol = BLOCK_AMPERSAND;
                     return true;
                 }
@@ -1091,7 +1094,7 @@ static inline bool scan(Scanner *scanner, TSLexer *lexer, const bool *valid_symb
                             lexer->result_symbol = BINARY_STAR_STAR;
                             return true;
                         }
-                        if (valid_symbols[HASH_SPLAT_STAR_STAR] && !iswspace(lexer->lookahead)) {
+                        if (valid_symbols[HASH_SPLAT_STAR_STAR] && !is_ascii_space(lexer->lookahead)) {
                             lexer->result_symbol = HASH_SPLAT_STAR_STAR;
                             return true;
                         }
@@ -1111,7 +1114,7 @@ static inline bool scan(Scanner *scanner, TSLexer *lexer, const bool *valid_symb
                     lexer->result_symbol = BINARY_STAR;
                     return true;
                 }
-                if (valid_symbols[SPLAT_STAR] && !iswspace(lexer->lookahead)) {
+                if (valid_symbols[SPLAT_STAR] && !is_ascii_space(lexer->lookahead)) {
                     lexer->result_symbol = SPLAT_STAR;
                     return true;
                 }
@@ -1137,7 +1140,7 @@ static inline bool scan(Scanner *scanner, TSLexer *lexer, const bool *valid_symb
                         lexer->result_symbol = UNARY_MINUS_NUM;
                         return true;
                     }
-                    if (valid_symbols[UNARY_MINUS] && scanner->has_leading_whitespace && !iswspace(lexer->lookahead)) {
+                    if (valid_symbols[UNARY_MINUS] && scanner->has_leading_whitespace && !is_ascii_space(lexer->lookahead)) {
                         lexer->result_symbol = UNARY_MINUS;
                     } else if (valid_symbols[BINARY_MINUS]) {
                         lexer->result_symbol = BINARY_MINUS;
@@ -1156,7 +1159,7 @@ static inline bool scan(Scanner *scanner, TSLexer *lexer, const bool *valid_symb
                 if (lexer->lookahead == '=') {
                     return false;
                 }
-                if (valid_symbols[UNARY_PLUS] && scanner->has_leading_whitespace && !iswspace(lexer->lookahead)) {
+                if (valid_symbols[UNARY_PLUS] && scanner->has_leading_whitespace && !is_ascii_space(lexer->lookahead)) {
                     lexer->result_symbol = UNARY_PLUS;
                 } else if (valid_symbols[BINARY_PLUS]) {
                     lexer->result_symbol = BINARY_PLUS;
