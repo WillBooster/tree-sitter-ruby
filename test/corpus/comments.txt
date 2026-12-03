@@ -113,3 +113,21 @@ comment
 
 (program
   (comment))
+
+================================================================================
+embedded document mentioning its end marker inside a line
+================================================================================
+
+=begin
+  "=end" ends only a line starting with it
+=end
+puts :ok
+
+--------------------------------------------------------------------------------
+
+(program
+  (comment)
+  (call
+    (identifier)
+    (argument_list
+      (simple_symbol))))

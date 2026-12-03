@@ -7452,6 +7452,15 @@
                 "type": "ALIAS",
                 "content": {
                   "type": "SYMBOL",
+                  "name": "constant"
+                },
+                "named": true,
+                "value": "identifier"
+              },
+              {
+                "type": "ALIAS",
+                "content": {
+                  "type": "SYMBOL",
                   "name": "self"
                 },
                 "named": true,
@@ -7575,30 +7584,13 @@
                     {
                       "type": "REPEAT",
                       "content": {
-                        "type": "CHOICE",
-                        "members": [
-                          {
-                            "type": "PATTERN",
-                            "value": "[^=]"
-                          },
-                          {
-                            "type": "PATTERN",
-                            "value": "=[^e]"
-                          },
-                          {
-                            "type": "PATTERN",
-                            "value": "=e[^n]"
-                          },
-                          {
-                            "type": "PATTERN",
-                            "value": "=en[^d]"
-                          }
-                        ]
+                        "type": "PATTERN",
+                        "value": "([^=\\r\\n].*|=|=[^e\\r\\n].*|=e|=e[^n\\r\\n].*|=en|=en[^d\\r\\n].*)?\\r?\\n"
                       }
                     },
                     {
                       "type": "PATTERN",
-                      "value": "[\\s*]*=end.*"
+                      "value": "=end.*"
                     }
                   ]
                 }

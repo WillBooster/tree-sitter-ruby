@@ -862,12 +862,10 @@ static inline void push_heredoc_word_char(String *word, int32_t c) {
     }
 }
 
-// Returns whether the label is quoted, which lets it be empty. Where `<<` can also be a shift (`buf <<"<p> a"`), a quoted
-// label holding whitespace or angle brackets, which real labels (`EOS`, `end;`) do not, is text instead.
-static inline bool scan_heredoc_word(TSLexer *lexer, Heredoc *heredoc, bool word_only) {
+// Returns whether the label is quoted, which lets it be empty.
+static inline bool scan_heredoc_word(TSLexer *lexer, Heredoc *heredoc) {
     String word = array_new();
     int32_t quote = 0;
-    bool plain = true;
 
     switch (lexer->lookahead) {
         case '\'':
@@ -876,7 +874,6 @@ static inline bool scan_heredoc_word(TSLexer *lexer, Heredoc *heredoc, bool word
             quote = lexer->lookahead;
             advance(lexer);
             while (lexer->lookahead != quote && !lexer->eof(lexer)) {
-                plain = plain && !is_ascii_space(lexer->lookahead) && lexer->lookahead != '<' && lexer->lookahead != '>';
                 push_heredoc_word_char(&word, lexer->lookahead);
                 advance(lexer);
             }
@@ -895,10 +892,6 @@ static inline bool scan_heredoc_word(TSLexer *lexer, Heredoc *heredoc, bool word
             break;
     }
 
-    if (word_only && !plain) {
-        word.size = 0;
-        quote = 0;
-    }
     heredoc->word = word;
     heredoc->allows_interpolation = quote != '\'';
     return quote != 0;
@@ -943,7 +936,11 @@ static inline bool scan_short_interpolation(TSLexer *lexer, const bool has_conte
 }
 
 static inline bool scan_heredoc_content(Scanner *scanner, TSLexer *lexer) {
-    Heredoc *heredoc = array_get(&scanner->open_heredocs, 0);
+    uint32_t index = 0;
+    while (index + 1 < scanner->open_heredocs.size && !array_get(&scanner->open_heredocs, index)->started) {
+        index++;
+    }
+    Heredoc *heredoc = array_get(&scanner->open_heredocs, index);
     size_t position_in_word = 0;
     bool look_for_heredoc_end = !heredoc->mid_line;
     bool has_content = false;
@@ -961,7 +958,7 @@ static inline bool scan_heredoc_content(Scanner *scanner, TSLexer *lexer) {
                     lexer->result_symbol = HEREDOC_CONTENT;
                 } else {
                     array_delete(&heredoc->word);
-                    array_erase(&scanner->open_heredocs, 0);
+                    array_erase(&scanner->open_heredocs, index);
                     lexer->result_symbol = HEREDOC_BODY_END;
                 }
                 return true;
@@ -1021,6 +1018,16 @@ static inline bool scan_heredoc_content(Scanner *scanner, TSLexer *lexer) {
                 has_content = true;
                 lexer->mark_end(lexer);
             } else if (lexer->lookahead == '\r' || lexer->lookahead == '\n') {
+                // The body of a heredoc opened on this line of the body starts at its end.
+                if (index > 0) {
+                    if (has_content) {
+                        lexer->result_symbol = HEREDOC_CONTENT;
+                        return true;
+                    }
+                    array_get(&scanner->open_heredocs, 0)->started = true;
+                    lexer->result_symbol = HEREDOC_BODY_START;
+                    return true;
+                }
                 if (lexer->lookahead == '\r') {
                     advance(lexer);
                     if (lexer->lookahead == '\n') {
@@ -1399,12 +1406,18 @@ static inline bool scan(Scanner *scanner, TSLexer *lexer, const bool *valid_symb
                 heredoc.end_word_indentation_allowed = true;
             }
 
-            bool quoted = scan_heredoc_word(lexer, &heredoc, valid_symbols[BINARY_STAR]);
+            bool quoted = scan_heredoc_word(lexer, &heredoc);
             if (heredoc.word.size == 0 && !quoted) {
                 array_delete(&heredoc.word);
                 return false;
             }
-            array_push(&scanner->open_heredocs, heredoc);
+            // A heredoc opened in the interpolation of a body being read (`#{<<~INNER}`) starts its body on the next line of
+            // that body, before the rest of it.
+            if (scanner->open_heredocs.size > 0 && array_get(&scanner->open_heredocs, 0)->started) {
+                array_insert(&scanner->open_heredocs, 0, heredoc);
+            } else {
+                array_push(&scanner->open_heredocs, heredoc);
+            }
             lexer->result_symbol = HEREDOC_START;
             return true;
         }

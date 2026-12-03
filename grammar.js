@@ -987,7 +987,15 @@ module.exports = grammar({
 
     setter: ($) =>
       seq(
-        field('name', choice($.identifier, alias($.self, $.identifier), alias($.super, $.identifier))),
+        field(
+          'name',
+          choice(
+            $.identifier,
+            alias($.constant, $.identifier),
+            alias($.self, $.identifier),
+            alias($.super, $.identifier)
+          )
+        ),
         token.immediate('=')
       ),
 
@@ -1004,7 +1012,12 @@ module.exports = grammar({
             PREC.COMMENT,
             choice(
               seq('#', /.*/),
-              seq(/=begin.*\r?\n/, repeat(choice(/[^=]/, /=[^e]/, /=e[^n]/, /=en[^d]/)), /[\s*]*=end.*/)
+              // An embedded document ends only at a line starting with `=end`.
+              seq(
+                /=begin.*\r?\n/,
+                repeat(/([^=\r\n].*|=|=[^e\r\n].*|=e|=e[^n\r\n].*|=en|=en[^d\r\n].*)?\r?\n/),
+                /=end.*/
+              )
             )
           )
         )
