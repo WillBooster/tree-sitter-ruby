@@ -2959,3 +2959,34 @@ valid = d
         (identifier))
       (identifier))
     (identifier)))
+
+================================================================================
+operators after a local variable assigned at a line start
+================================================================================
+
+require "set"
+items = []
+items <<item
+total = 1
+total -1
+
+--------------------------------------------------------------------------------
+
+(program
+  (call
+    (identifier)
+    (argument_list
+      (string
+        (string_content))))
+  (assignment
+    (identifier)
+    (array))
+  (binary
+    (identifier)
+    (identifier))
+  (assignment
+    (identifier)
+    (integer))
+  (binary
+    (identifier)
+    (integer)))

@@ -68,10 +68,19 @@ typedef struct {
     bool mid_line;
 } Heredoc;
 
+enum { MAX_LOCALS = 4 };
+
 typedef struct {
     bool has_leading_whitespace;
     Array(Literal) literal_stack;
     Array(Heredoc) open_heredocs;
+    // Hashes of the latest local names assigned at a line start (`name = ...`, `name += ...`), newest first. Only such
+    // lines bind names, and a line starting with `def`, `class` or `module` clears them.
+    uint8_t local_count;
+    uint32_t locals[MAX_LOCALS];
+    // 1 + the column after a bound name that starts a line and is followed by a gap, so that the operator after it is
+    // binary (`items <<item`, `total -1`); 0 otherwise.
+    uint16_t local_operand_column;
 } Scanner;
 
 const char NON_IDENTIFIER_CHARS[] = {
@@ -92,6 +101,8 @@ static inline void reset(Scanner *scanner) {
         array_delete(&array_get(&scanner->open_heredocs, i)->word);
     }
     array_delete(&scanner->open_heredocs);
+    scanner->local_count = 0;
+    scanner->local_operand_column = 0;
 }
 
 static inline unsigned serialize(Scanner *scanner, char *buffer) {
@@ -126,6 +137,17 @@ static inline unsigned serialize(Scanner *scanner, char *buffer) {
             memcpy(&buffer[size], heredoc->word.contents, heredoc->word.size);
         }
         size += heredoc->word.size;
+    }
+
+    if (scanner->local_count > 0 || scanner->local_operand_column > 0) {
+        if (size + 3 + sizeof(uint32_t) * scanner->local_count > TREE_SITTER_SERIALIZATION_BUFFER_SIZE) {
+            return size;
+        }
+        buffer[size++] = (char)scanner->local_count;
+        memcpy(&buffer[size], scanner->locals, sizeof(uint32_t) * scanner->local_count);
+        size += sizeof(uint32_t) * scanner->local_count;
+        memcpy(&buffer[size], &scanner->local_operand_column, sizeof(uint16_t));
+        size += sizeof(uint16_t);
     }
 
     return size;
@@ -170,6 +192,14 @@ static inline void deserialize(Scanner *scanner, const char *buffer, unsigned le
         array_push(&scanner->open_heredocs, heredoc);
     }
 
+    if (size < length) {
+        scanner->local_count = (uint8_t)buffer[size++];
+        memcpy(scanner->locals, &buffer[size], sizeof(uint32_t) * scanner->local_count);
+        size += sizeof(uint32_t) * scanner->local_count;
+        memcpy(&scanner->local_operand_column, &buffer[size], sizeof(uint16_t));
+        size += sizeof(uint16_t);
+    }
+
     assert(size == length);
 }
 
@@ -209,6 +239,65 @@ static inline bool scan_suffixed_word_rest(TSLexer *lexer, const bool *valid_sym
         return lexer->lookahead != '=';
     }
     return false;
+}
+
+// Reads past the end of a LINE_BREAK the name that starts the next line: it binds the name when an assignment follows,
+// clears the bindings at a definition, and marks a bound name followed by a gap as an operand for the next scan.
+static inline void scan_line_start_locals(Scanner *scanner, TSLexer *lexer) {
+    int32_t first = lexer->lookahead;
+    if (!(first == '_' || (first >= 'a' && first <= 'z') || first > 0x7f)) {
+        return;
+    }
+    uint32_t hash = 2166136261u;
+    char word[7] = {0};
+    size_t length = 0;
+    while (is_iden_char(lexer->lookahead)) {
+        hash = (hash ^ (uint32_t)lexer->lookahead) * 16777619u;
+        if (length < sizeof(word) - 1) {
+            word[length] = (char)lexer->lookahead;
+        }
+        length++;
+        advance(lexer);
+    }
+    if (lexer->lookahead == '?' || lexer->lookahead == '!') {
+        return;
+    }
+    if (strcmp(word, "def") == 0 || strcmp(word, "class") == 0 || strcmp(word, "module") == 0) {
+        scanner->local_count = 0;
+        return;
+    }
+    unsigned gap = 0;
+    while (lexer->lookahead == ' ' || lexer->lookahead == '\t') {
+        gap++;
+        advance(lexer);
+    }
+    bool bound = false;
+    for (uint8_t i = 0; i < scanner->local_count; i++) {
+        bound = bound || scanner->locals[i] == hash;
+    }
+    if (bound && gap > 0 && strchr("<+-*&%/[", lexer->lookahead) != NULL && lexer->lookahead != 0) {
+        uint32_t column = lexer->get_column(lexer) - gap;
+        scanner->local_operand_column = column < UINT16_MAX ? (uint16_t)(column + 1) : 0;
+    }
+    unsigned operator_length = 0;
+    while (operator_length < 3 && lexer->lookahead != 0 && strchr("+-*/%|&^<>", lexer->lookahead) != NULL) {
+        operator_length++;
+        advance(lexer);
+    }
+    if (lexer->lookahead != '=') {
+        return;
+    }
+    advance(lexer);
+    if (operator_length == 0 && (lexer->lookahead == '=' || lexer->lookahead == '~' || lexer->lookahead == '>')) {
+        return;
+    }
+    if (!bound) {
+        memmove(&scanner->locals[1], &scanner->locals[0], sizeof(uint32_t) * (MAX_LOCALS - 1));
+        scanner->locals[0] = hash;
+        if (scanner->local_count < MAX_LOCALS) {
+            scanner->local_count++;
+        }
+    }
 }
 
 static inline bool scan_clause_keyword(TSLexer *lexer) {
@@ -316,6 +405,7 @@ static inline bool scan_whitespace(Scanner *scanner, TSLexer *lexer, const bool 
                         return false;
                     } else if (lexer->lookahead != '.' && lexer->lookahead != '&' && lexer->lookahead != '#') {
                         lexer->result_symbol = LINE_BREAK;
+                        scan_line_start_locals(scanner, lexer);
                     } else if (lexer->lookahead == '.') {
                         // Don't return LINE_BREAK for the call operator (`.`) but do return one for range
                         // operators
@@ -1048,6 +1138,11 @@ static inline bool scan(Scanner *scanner, TSLexer *lexer, const bool *valid_symb
         return false;
     }
     scanner->has_leading_whitespace = false;
+    bool after_local_operand = false;
+    if (scanner->local_operand_column > 0) {
+        after_local_operand = lexer->get_column(lexer) + 1 == scanner->local_operand_column;
+        scanner->local_operand_column = 0;
+    }
 
     // Contents of literals, which match any character except for some close delimiter
     if (!valid_symbols[STRING_START]) {
@@ -1066,6 +1161,10 @@ static inline bool scan(Scanner *scanner, TSLexer *lexer, const bool *valid_symb
     }
     if (lexer->result_symbol != NONE) {
         return true;
+    }
+    // After a local variable every ambiguous operator is binary, as when no gap precedes it.
+    if (after_local_operand) {
+        scanner->has_leading_whitespace = false;
     }
 
     switch (lexer->lookahead) {
