@@ -144,6 +144,8 @@ module.exports = grammar({
   reserved: { global: () => [], variables: () => ['in', 'ensure', 'rescue', 'else'], methodNames: () => [] },
 
   conflicts: ($) => [
+    [$.call_with_block, $._capture_block_binary],
+    [$.call_with_block, $._capture_block_receiver],
     [$._command_method, $._pattern_command_method],
     [$._command_singleton_method, $._pattern_command_singleton_method],
     [$._yield_method, $._pattern_yield_method],
@@ -1556,10 +1558,19 @@ module.exports = grammar({
         )
       ),
 
-    call_with_block: ($) => seq(field('call', $._arg), $._before_match_do, field('block', $.do_block)),
+    call_with_block: ($) =>
+      seq(
+        field(
+          'call',
+          choice($._arg, alias($._capture_block_member, $.call), alias($._capture_block_index, $.element_reference))
+        ),
+        $._before_match_do,
+        field('block', $.do_block)
+      ),
 
     _capture_block_operand: ($) => choice($._capture_block_receiver, alias($._capture_block_binary, $.binary)),
-    _capture_block_binary: ($) => binaryExpression($, $._capture_block_operand, $._arg, PREC.RELATIONAL),
+    _capture_block_binary: ($) =>
+      binaryExpression($, $._capture_block_operand, choice($._arg, $._capture_block_operand), PREC.RELATIONAL),
     _capture_block_receiver: ($) =>
       choice(
         $.call_with_block,

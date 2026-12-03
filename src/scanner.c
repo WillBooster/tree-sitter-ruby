@@ -1590,7 +1590,7 @@ static bool in_capture_match(const Scanner *scanner) {
     return scanner->locals.scope && is_match_scope(array_get(&scanner->locals.nodes, scanner->locals.scope - 1)->kind);
 }
 
-static bool newline_ends_expression(TSLexer *lexer, bool method_body) {
+static bool newline_ends_expression(TSLexer *lexer, bool method_body, bool operand_may_follow) {
     if (lexer->lookahead != '\n') return false;
     lexer->mark_end(lexer);
     do {
@@ -1598,6 +1598,14 @@ static bool newline_ends_expression(TSLexer *lexer, bool method_body) {
         if (lexer->lookahead != '#') break;
         scan_line_comment(lexer);
     } while (!at_eof(lexer));
+    if (operand_may_follow) {
+        if (at_eof(lexer) || lexer->lookahead == ')' || lexer->lookahead == ']' || lexer->lookahead == '}' ||
+            lexer->lookahead == ',' || lexer->lookahead == ';') return true;
+        if (!scan_word_text(lexer, "rescue") || !ends_keyword(lexer->lookahead)) return false;
+        if (lexer->lookahead != ':') return true;
+        advance(lexer);
+        return lexer->lookahead == ':';
+    }
     int32_t first = lexer->lookahead;
     if (first != '.' && first != '&' && first != '|') return true;
     advance(lexer);
@@ -1608,7 +1616,7 @@ static bool newline_ends_expression(TSLexer *lexer, bool method_body) {
 
 static bool ends_method_body(Scanner *scanner, TSLexer *lexer, const bool *valid_symbols, TokenType token) {
     switch (lexer->lookahead) {
-        case '\n': case '\r': return !valid_symbols[NO_LINE_BREAK] && !has_pending_heredoc_body(scanner, valid_symbols) && newline_ends_expression(lexer, true);
+        case '\n': case '\r': return !valid_symbols[NO_LINE_BREAK] && !has_pending_heredoc_body(scanner, valid_symbols) && newline_ends_expression(lexer, true, false);
         case ';': case ')': case ']': case '}': return true;
         case ',': return token == SIMPLE_ENDLESS_SCOPE_END;
         default: return at_eof(lexer);
@@ -1675,8 +1683,8 @@ static inline bool scan(Scanner *scanner, TSLexer *lexer, const bool *valid_symb
         TokenType end = valid_symbols[LEAVE_SCOPE] && in_capture_match(scanner) ? LEAVE_SCOPE : endless_scope_end_token(valid_symbols);
         if (end != NONE) {
             while (lexer->lookahead == '\r') skip(scanner, lexer);
-            if (lexer->lookahead == '\n' && !valid_symbols[NO_LINE_BREAK]) {
-                return newline_ends_expression(lexer, end != LEAVE_SCOPE) && emit_scope_end(scanner, lexer, end);
+            if (lexer->lookahead == '\n') {
+                return newline_ends_expression(lexer, end != LEAVE_SCOPE, valid_symbols[NO_LINE_BREAK]) && emit_scope_end(scanner, lexer, end);
             }
         }
     }
