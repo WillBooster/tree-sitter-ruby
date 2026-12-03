@@ -649,6 +649,10 @@ static inline bool scan_open_delimiter(Scanner *scanner, TSLexer *lexer, Literal
                     }
                     literal->type = STRING_START;
                     literal->allows_interpolation = true;
+                    // `%=` is the modulo assignment, so only a typed literal (`%r=a=`) takes `=` as its delimiter.
+                    if (lexer->lookahead == '=') {
+                        return false;
+                    }
                     break;
             }
 
@@ -701,11 +705,7 @@ static inline bool scan_open_delimiter(Scanner *scanner, TSLexer *lexer, Literal
                 case ']':
                 case '}':
                 case '>':
-                // TODO: Implement %= as external rule and re-enable = as a valid
-                // unbalanced delimiter. That will be necessary due to ambiguity
-                // between &= assignment operator and %=...= as string
-                // content delimiter.
-                // case '=':
+                case '=':
                 case '+':
                 case '-':
                 case '~':
