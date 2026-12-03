@@ -1738,9 +1738,9 @@ static bool scan_ampersand_tail(Scanner *scanner, TSLexer *lexer, const bool *va
 
 static inline bool scan(Scanner *scanner, TSLexer *lexer, const bool *valid_symbols) {
     scanner->has_leading_whitespace = false;
-    bool line_end_ahead = lexer->lookahead == '\r' || lexer->lookahead == '\n' ||
-        (is_horizontal_whitespace(lexer->lookahead) &&
-         !(scanner->open_heredocs.size > 0 && array_get(&scanner->open_heredocs, 0)->finished));
+    bool host_line_resumes = scanner->open_heredocs.size > 0 && array_get(&scanner->open_heredocs, 0)->finished;
+    bool line_end_ahead = !host_line_resumes && (lexer->lookahead == '\r' || lexer->lookahead == '\n' ||
+                                                 is_horizontal_whitespace(lexer->lookahead));
     if (line_end_ahead && !valid_symbols[STRING_CONTENT] && !has_pending_heredoc_body(scanner, valid_symbols) &&
         valid_symbols[LEAVE_SCOPE] && in_capture_match(scanner)) {
         while (lexer->lookahead == '\r' || is_horizontal_whitespace(lexer->lookahead)) skip(scanner, lexer);

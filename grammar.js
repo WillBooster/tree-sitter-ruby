@@ -2154,7 +2154,10 @@ module.exports = grammar({
             )
           )
         ),
-        field('body', choice(alias($._lambda_block, $.block), $.do_block)),
+        choice(
+          field('body', alias($._lambda_block, $.block)),
+          seq(optional($._publish_loop_match), field('body', $.do_block))
+        ),
         $._leave_scope
       ),
 
