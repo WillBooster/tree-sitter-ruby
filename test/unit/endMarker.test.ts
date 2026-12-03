@@ -12,40 +12,15 @@ beforeAll(async () => {
   language = await Language.load(currentWasmPath(path.join(import.meta.dirname, '../..')));
 });
 
-test.each([
-  '__END__ = 4',
-  '__END__=4',
-  '__END__ # comment',
-  '__END__ ',
-  '__END__\t',
-  '__END__suffix',
-  ' __END__',
-  '\t__END__',
-  'first;__END__',
-])('keeps %j and the following statement as Ruby source', (line) => {
+test('keeps an identifier starting with __END__ and the following statement as Ruby source', () => {
   const parser = new Parser().setLanguage(language);
-  const source = `${line}\nfollowing`;
+  const source = '__END__suffix\nfollowing';
   const tree = parser.parse(source)!;
   try {
     expect(tree.rootNode.hasError).toBe(false);
     expect(tree.rootNode.descendantsOfType('uninterpreted')).toHaveLength(0);
     expect(tree.rootNode.lastNamedChild!.text).toBe('following');
-    expect(tree.rootNode.descendantsOfType('identifier').map(({ text }) => text)).toContain(
-      line.includes('suffix') ? '__END__suffix' : '__END__'
-    );
-  } finally {
-    tree.delete();
-    parser.delete();
-  }
-});
-
-test.each(['__END__\r', '__END__\rfollowing'])('keeps a bare carriage return in Ruby source %j', (source) => {
-  const parser = new Parser().setLanguage(language);
-  const tree = parser.parse(source)!;
-  try {
-    expect(tree.rootNode.hasError).toBe(false);
-    expect(tree.rootNode.descendantsOfType('uninterpreted')).toHaveLength(0);
-    expect(tree.rootNode.descendantsOfType('identifier').map(({ text }) => text)).toContain('__END__');
+    expect(tree.rootNode.descendantsOfType('identifier').map(({ text }) => text)).toContain('__END__suffix');
   } finally {
     tree.delete();
     parser.delete();

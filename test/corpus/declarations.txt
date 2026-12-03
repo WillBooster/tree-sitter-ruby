@@ -14,9 +14,12 @@ end
 ---
 
 (program
-  (method (identifier))
-  (method (identifier))
-  (method (identifier)))
+  (method
+    (identifier))
+  (method
+    (identifier))
+  (method
+    (identifier)))
 
 =====================
 method with body
@@ -28,7 +31,11 @@ end
 
 ---
 
-(program (method (identifier) (body_statement (identifier))))
+(program
+  (method
+    (identifier)
+    (body_statement
+      (identifier))))
 
 =====================
 "end"-less method
@@ -44,18 +51,39 @@ def foo() = bar rescue (print "error")
 ---
 
 (program
-  (method name: (identifier) body: (identifier))
-  (method name: (identifier) parameters: (method_parameters) body: (identifier))
-  (method name: (identifier) parameters: (method_parameters (identifier)) body: (identifier))
-  (singleton_method object: (constant) name: (identifier) body: (identifier))
-  (singleton_method object: (constant) name: (identifier) parameters: (method_parameters (identifier)) body: (identifier))
-  (method name: (identifier) parameters: (method_parameters)
+  (method
+    name: (identifier)
+    body: (identifier))
+  (method
+    name: (identifier)
+    parameters: (method_parameters)
+    body: (identifier))
+  (method
+    name: (identifier)
+    parameters: (method_parameters
+      (identifier))
+    body: (identifier))
+  (singleton_method
+    object: (constant)
+    name: (identifier)
+    body: (identifier))
+  (singleton_method
+    object: (constant)
+    name: (identifier)
+    parameters: (method_parameters
+      (identifier))
+    body: (identifier))
+  (method
+    name: (identifier)
+    parameters: (method_parameters)
     body: (rescue_modifier
       body: (identifier)
-      handler: (parenthesized_statements (call method: (identifier) arguments: (argument_list (string (string_content)))))
-    )
-  )
-)
+      handler: (parenthesized_statements
+        (call
+          method: (identifier)
+          arguments: (argument_list
+            (string
+              (string_content))))))))
 
 ===========================
 method as attribute setter
@@ -66,7 +94,10 @@ end
 
 ---
 
-(program (method (setter (identifier))))
+(program
+  (method
+    (setter
+      (identifier))))
 
 ==============================
 method definition of operators
@@ -88,7 +119,7 @@ end
 def %(a)
 end
 
-def !@(a)
+def ..(a)
 end
 
 def !~(a)
@@ -97,13 +128,37 @@ end
 ---
 
 (program
-  (method (operator) (method_parameters (identifier)) (body_statement (string (string_content))))
-  (method (operator) (method_parameters (identifier)))
-  (method (operator) (method_parameters (identifier)))
-  (method (operator) (method_parameters (identifier)))
-  (method (operator) (method_parameters (identifier)))
-  (method (operator) (method_parameters (identifier)))
-  (method (operator) (method_parameters (identifier))))
+  (method
+    (operator)
+    (method_parameters
+      (identifier))
+    (body_statement
+      (string
+        (string_content))))
+  (method
+    (operator)
+    (method_parameters
+      (identifier)))
+  (method
+    (operator)
+    (method_parameters
+      (identifier)))
+  (method
+    (operator)
+    (method_parameters
+      (identifier)))
+  (method
+    (operator)
+    (method_parameters
+      (identifier)))
+  (method
+    (operator)
+    (method_parameters
+      (identifier)))
+  (method
+    (operator)
+    (method_parameters
+      (identifier))))
 
 ===================================================
 method with forward slash name and regex ambiguity
@@ -120,9 +175,19 @@ end
 ---
 
 (program
-  (call (identifier) (argument_list (regex (string_content))))
-  (method (operator) (method_parameters (identifier)))
-  (method (operator) (method_parameters (identifier))))
+  (call
+    (identifier)
+    (argument_list
+      (regex
+        (string_content))))
+  (method
+    (operator)
+    (method_parameters
+      (identifier)))
+  (method
+    (operator)
+    (method_parameters
+      (identifier))))
 
 
 ===========================
@@ -144,13 +209,28 @@ end
 ---
 
 (program
-  (method (identifier) (body_statement (super)))
   (method
     (identifier)
-    (body_statement (call (identifier) (identifier) (block (block_body (super))))))
+    (body_statement
+      (super)))
   (method
     (identifier)
-    (body_statement (call (super) (identifier) (argument_list (identifier) (identifier))))))
+    (body_statement
+      (call
+        (identifier)
+        (identifier)
+        (block
+          (block_body
+            (super))))))
+  (method
+    (identifier)
+    (body_statement
+      (call
+        (super)
+        (identifier)
+        (argument_list
+          (identifier)
+          (identifier))))))
 
 ===========================
 method with args
@@ -165,9 +245,18 @@ def foo(bar) end
 ---
 
 (program
-  (method (identifier) (method_parameters (identifier)))
-  (method (identifier) (method_parameters (identifier)))
-  (method (identifier) (method_parameters (identifier))))
+  (method
+    (identifier)
+    (method_parameters
+      (identifier)))
+  (method
+    (identifier)
+    (method_parameters
+      (identifier)))
+  (method
+    (identifier)
+    (method_parameters
+      (identifier))))
 
 ================================
 method with unparenthesized args
@@ -178,7 +267,11 @@ end
 
 ---
 
-(program (method (identifier) (method_parameters (identifier))))
+(program
+  (method
+    (identifier)
+    (method_parameters
+      (identifier))))
 
 =========================
 method with multiple args
@@ -189,7 +282,12 @@ end
 
 ---
 
-(program (method (identifier) (method_parameters (identifier) (identifier))))
+(program
+  (method
+    (identifier)
+    (method_parameters
+      (identifier)
+      (identifier))))
 
 =========================================
 method with multiple unparenthesized args
@@ -200,7 +298,12 @@ end
 
 ---
 
-(program (method (identifier) (method_parameters (identifier) (identifier))))
+(program
+  (method
+    (identifier)
+    (method_parameters
+      (identifier)
+      (identifier))))
 
 =========================================
 method with keyword parameters
@@ -212,10 +315,14 @@ end
 ---
 
 (program
-  (method (identifier)
+  (method
+    (identifier)
     (method_parameters
-      (keyword_parameter (identifier) (nil))
-      (keyword_parameter (identifier)))))
+      (keyword_parameter
+        (identifier)
+        (nil))
+      (keyword_parameter
+        (identifier)))))
 
 =========================================
 method with default parameters
@@ -230,10 +337,18 @@ end
 ---
 
 (program
-  (method (identifier)
-    (method_parameters (optional_parameter (identifier) (nil))))
-  (method (identifier)
-    (method_parameters (optional_parameter (identifier) (nil)))))
+  (method
+    (identifier)
+    (method_parameters
+      (optional_parameter
+        (identifier)
+        (nil))))
+  (method
+    (identifier)
+    (method_parameters
+      (optional_parameter
+        (identifier)
+        (nil)))))
 
 =========================================
 method with interesting params
@@ -286,26 +401,86 @@ end
 ---
 
 (program
-  (method (identifier) (method_parameters (splat_parameter (identifier))))
-  (method (identifier) (method_parameters (identifier) (splat_parameter (identifier))))
-  (method (identifier) (method_parameters (identifier) (splat_parameter (identifier)) (identifier)))
-  (method (identifier) (method_parameters (hash_splat_parameter (identifier))))
-  (method (identifier) (method_parameters (keyword_parameter (identifier)) (hash_splat_parameter)))
-  (method (identifier) (method_parameters (identifier) (hash_splat_nil)))
-  (method (identifier) (method_parameters (block_parameter (identifier))))
-  (method (identifier) (method_parameters (block_parameter)))
-  (method (identifier) (method_parameters (forward_parameter))
-    (body_statement (call (super) (argument_list (forward_argument))))
-  )
-  (method (identifier) (method_parameters (identifier) (identifier) (forward_parameter))
-    (body_statement (call (identifier) (argument_list (identifier) (forward_argument))))
-  )
-  (method (identifier) (method_parameters (forward_parameter))
-    (body_statement (integer))
-  )
-  (method (identifier) (body_statement (range (integer))))
-  (method (identifier) (body_statement (range (integer))))
-)
+  (method
+    (identifier)
+    (method_parameters
+      (splat_parameter
+        (identifier))))
+  (method
+    (identifier)
+    (method_parameters
+      (identifier)
+      (splat_parameter
+        (identifier))))
+  (method
+    (identifier)
+    (method_parameters
+      (identifier)
+      (splat_parameter
+        (identifier))
+      (identifier)))
+  (method
+    (identifier)
+    (method_parameters
+      (hash_splat_parameter
+        (identifier))))
+  (method
+    (identifier)
+    (method_parameters
+      (keyword_parameter
+        (identifier))
+      (hash_splat_parameter)))
+  (method
+    (identifier)
+    (method_parameters
+      (identifier)
+      (hash_splat_nil)))
+  (method
+    (identifier)
+    (method_parameters
+      (block_parameter
+        (identifier))))
+  (method
+    (identifier)
+    (method_parameters
+      (block_parameter)))
+  (method
+    (identifier)
+    (method_parameters
+      (forward_parameter))
+    (body_statement
+      (call
+        (super)
+        (argument_list
+          (forward_argument)))))
+  (method
+    (identifier)
+    (method_parameters
+      (identifier)
+      (identifier)
+      (forward_parameter))
+    (body_statement
+      (call
+        (identifier)
+        (argument_list
+          (identifier)
+          (forward_argument)))))
+  (method
+    (identifier)
+    (method_parameters
+      (forward_parameter))
+    (body_statement
+      (integer)))
+  (method
+    (identifier)
+    (body_statement
+      (range
+        (integer))))
+  (method
+    (identifier)
+    (body_statement
+      (range
+        (integer)))))
 
 =========================================
 singleton method
@@ -316,7 +491,10 @@ end
 
 ---
 
-(program (singleton_method (self) (identifier)))
+(program
+  (singleton_method
+    (self)
+    (identifier)))
 
 =========================================
 singleton method with body
@@ -328,7 +506,12 @@ end
 
 ---
 
-(program (singleton_method (self) (identifier) (body_statement (identifier))))
+(program
+  (singleton_method
+    (self)
+    (identifier)
+    (body_statement
+      (identifier))))
 
 
 =========================================
@@ -340,7 +523,12 @@ end
 
 ---
 
-(program (singleton_method (self) (identifier) (method_parameters (identifier))))
+(program
+  (singleton_method
+    (self)
+    (identifier)
+    (method_parameters
+      (identifier))))
 
 =========================================
 singleton method with un-parenthesized arg
@@ -351,7 +539,12 @@ end
 
 ---
 
-(program (singleton_method (self) (identifier) (method_parameters (identifier))))
+(program
+  (singleton_method
+    (self)
+    (identifier)
+    (method_parameters
+      (identifier))))
 
 =========================================
 singleton method with args
@@ -362,7 +555,13 @@ end
 
 ---
 
-(program (singleton_method (self) (identifier) (method_parameters (identifier) (identifier))))
+(program
+  (singleton_method
+    (self)
+    (identifier)
+    (method_parameters
+      (identifier)
+      (identifier))))
 
 
 =========================================
@@ -374,7 +573,13 @@ end
 
 ---
 
-(program (singleton_method (self) (identifier) (method_parameters (identifier) (identifier))))
+(program
+  (singleton_method
+    (self)
+    (identifier)
+    (method_parameters
+      (identifier)
+      (identifier))))
 
 ===========
 empty class
@@ -397,11 +602,21 @@ end
 ---
 
 (program
-  (class (constant))
-  (class (constant))
-  (class (scope_resolution (constant) (constant)))
-  (class (scope_resolution (scope_resolution (constant)) (constant)))
-  (class (constant)))
+  (class
+    (constant))
+  (class
+    (constant))
+  (class
+    (scope_resolution
+      (constant)
+      (constant)))
+  (class
+    (scope_resolution
+      (scope_resolution
+        (constant))
+      (constant)))
+  (class
+    (constant)))
 
 ==============
 empty subclass
@@ -412,7 +627,11 @@ end
 
 ---
 
-(program (class (constant) (superclass (constant))))
+(program
+  (class
+    (constant)
+    (superclass
+      (constant))))
 
 ==================================
 empty subclass of namespaced class
@@ -432,13 +651,25 @@ end
 (program
   (class
     (constant)
-    (superclass (scope_resolution (constant) (constant))))
+    (superclass
+      (scope_resolution
+        (constant)
+        (constant))))
   (class
     (constant)
-    (superclass (scope_resolution (constant))))
+    (superclass
+      (scope_resolution
+        (constant))))
   (class
     (constant)
-    (superclass (call (scope_resolution (constant) (constant)) (identifier) (argument_list (identifier))))))
+    (superclass
+      (call
+        (scope_resolution
+          (constant)
+          (constant))
+        (identifier)
+        (argument_list
+          (identifier))))))
 
 =======================================
 one-line class/module def without ;
@@ -472,14 +703,16 @@ end
 
 ---
 
-(program (class
-  name: (constant)
-  superclass: (superclass (call
-    receiver: (constant)
-    method: (identifier)
-    arguments: (argument_list
-      (simple_symbol)
-      (simple_symbol))))))
+(program
+  (class
+    name: (constant)
+    superclass: (superclass
+      (call
+        receiver: (constant)
+        method: (identifier)
+        arguments: (argument_list
+          (simple_symbol)
+          (simple_symbol))))))
 
 ===============
 class with body
@@ -492,7 +725,12 @@ end
 
 ---
 
-(program (class (constant) (body_statement (method (identifier)))))
+(program
+  (class
+    (constant)
+    (body_statement
+      (method
+        (identifier)))))
 
 ====================
 class with operators
@@ -525,7 +763,13 @@ end
 
 ---
 
-(program (class (scope_resolution (call (identifier) (argument_list)) (constant))))
+(program
+  (class
+    (scope_resolution
+      (call
+        (identifier)
+        (argument_list))
+      (constant))))
 
 ===============
 singleton class
@@ -546,10 +790,16 @@ end
 ---
 
 (program
-  (singleton_class (self))
-  (singleton_class (self))
-  (singleton_class (constant))
-  (singleton_class (scope_resolution (constant) (constant))))
+  (singleton_class
+    (self))
+  (singleton_class
+    (self))
+  (singleton_class
+    (constant))
+  (singleton_class
+    (scope_resolution
+      (constant)
+      (constant))))
 
 
 ============
@@ -565,8 +815,12 @@ end
 ---
 
 (program
-  (module (constant))
-  (module (scope_resolution (constant) (constant))))
+  (module
+    (constant))
+  (module
+    (scope_resolution
+      (constant)
+      (constant))))
 
 ================
 module with body
@@ -579,7 +833,12 @@ end
 
 ---
 
-(program (module (constant) (body_statement (method (identifier)))))
+(program
+  (module
+    (constant)
+    (body_statement
+      (method
+        (identifier)))))
 
 ========================
 module without semicolon
@@ -589,7 +848,9 @@ module Foo end
 
 ---
 
-(program (module (constant)))
+(program
+  (module
+    (constant)))
 
 =======
 __END__
@@ -604,7 +865,9 @@ d
 
 ---
 
-(program (identifier) (uninterpreted))
+(program
+  (identifier)
+  (uninterpreted))
 
 ========================================
 __END__ followed by a comment
@@ -616,7 +879,9 @@ __END__
 
 ---
 
-(program (identifier) (uninterpreted))
+(program
+  (identifier)
+  (uninterpreted))
 
 ========================================
 __END__ at end of file, without new line
@@ -626,7 +891,9 @@ word
 __END__
 ---
 
-(program (identifier) (uninterpreted))
+(program
+  (identifier)
+  (uninterpreted))
 
 ==============================
 module with class with methods
@@ -650,22 +917,37 @@ end
 
 ---
 
-(program (module (constant)
-  (body_statement
-    (class (constant) (superclass (constant))
-      (body_statement
-        (call (identifier) (argument_list
+(program
+  (module
+    (constant)
+    (body_statement
+      (class
+        (constant)
+        (superclass
+          (constant))
+        (body_statement
           (call
-            (call
-              (scope_resolution (constant) (constant))
-              (identifier))
-            (identifier))))
-
-      (call (identifier) (argument_list (simple_symbol)))
-
-      (comment)
-      (method (identifier) (body_statement (identifier)))
-      (singleton_method (self) (identifier)))))))
+            (identifier)
+            (argument_list
+              (call
+                (call
+                  (scope_resolution
+                    (constant)
+                    (constant))
+                  (identifier))
+                (identifier))))
+          (call
+            (identifier)
+            (argument_list
+              (simple_symbol)))
+          (comment)
+          (method
+            (identifier)
+            (body_statement
+              (identifier)))
+          (singleton_method
+            (self)
+            (identifier)))))))
 
 
 ===========
@@ -678,7 +960,8 @@ BEGIN {
 
 ---
 
-(program (begin_block))
+(program
+  (begin_block))
 
 ===========
 BEGIN block
@@ -692,7 +975,11 @@ bar
 
 ---
 
-(program (identifier) (begin_block (identifier)) (identifier))
+(program
+  (identifier)
+  (begin_block
+    (identifier))
+  (identifier))
 
 ===========
 empty END block
@@ -704,7 +991,8 @@ END {
 
 ---
 
-(program (end_block))
+(program
+  (end_block))
 
 ===========
 END block
@@ -718,4 +1006,21 @@ bar
 
 ---
 
-(program (identifier) (end_block (identifier)) (identifier))
+(program
+  (identifier)
+  (end_block
+    (identifier))
+  (identifier))
+
+================================================================================
+method definition of the bang operator
+================================================================================
+
+def !@
+end
+
+--------------------------------------------------------------------------------
+
+(program
+  (method
+    (operator)))

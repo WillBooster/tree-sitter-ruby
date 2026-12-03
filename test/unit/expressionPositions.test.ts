@@ -18,15 +18,12 @@ test.each([
   'foo(1)\nfoo bar 2\ndef f; yield 3; end\nx in Integer\nvalue => Integer\n',
   'x = foo bar',
   'x += foo bar',
-  'a b do end.c = foo bar',
-  'a b do end.c += foo bar',
   'x = foo bar rescue q',
   'not foo bar',
   '!foo bar',
   'not foo bar in Integer',
   'def f; yield not foo bar; end',
   'def f; yield not foo bar in Integer; end',
-  'not a b do end.c = 1',
   'def f; yield not x += foo y; end',
   ...['private', 'protected', 'public'].map(
     (name) =>

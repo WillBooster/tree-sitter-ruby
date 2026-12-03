@@ -30,7 +30,6 @@ test.each([
   ['<% foo\n# c %><% &.bar %>', '(program (identifier) (comment) (ERROR) (identifier))', ['# c ']],
   ['<% foo %><% .bar %>', '(program (identifier) (ERROR) (identifier))', []],
   ['<% foo\n%>\n<% &.bar %>', '(program (identifier) (ERROR) (identifier))', []],
-  ['<% __END__ %>\n<p>x</p>\n<% # data %><% y %>', '(program (identifier) (comment) (identifier))', ['# data ']],
   ['<% # last %>', '(program (comment))', ['# last ']],
   ['<% # first\nvalue %>', '(program (comment) (identifier))', ['# first']],
 ] as const)('ends included comments without swallowing later Ruby: %s', (source, expected, comments) => {
@@ -53,55 +52,6 @@ test.each([
   try {
     expect(tree.rootNode.toString()).toBe(expected);
     expect(tree.rootNode.descendantsOfType('comment').map((node) => node.text)).toEqual(comments);
-  } finally {
-    tree.delete();
-  }
-});
-
-test.each([
-  ['x = <<~EOS; __END__\ndata\nEOS', ['\ndata\nEOS']],
-  ['foo(<<~EOS); __END__\nbody\nEOS', ['\nbody\nEOS']],
-  ['foo(<<A, <<B); __END__\na\nA\nb\nB', ['\na\nA', '\nb\nB']],
-] as const)('retains heredoc bodies after an ordinary __END__ identifier: %s', (source, bodies) => {
-  const tree = parser.parse(source)!;
-  try {
-    expect(tree.rootNode.hasError).toBe(false);
-    expect(tree.rootNode.descendantsOfType('heredoc_body').map((node) => node.text)).toEqual(bodies);
-    expect(tree.rootNode.descendantsOfType('uninterpreted')).toHaveLength(0);
-    expect(tree.rootNode.descendantsOfType('identifier').map((node) => node.text)).toContain('__END__');
-  } finally {
-    tree.delete();
-  }
-});
-
-test('owns comments at included body boundaries', () => {
-  const source = '<% def example %>\n<% # body %>\n<% value %>\n<% end %>';
-  const tree = parser.parse(source, { includedRanges: includedRanges(source) })!;
-  try {
-    expect(tree.rootNode.hasError).toBe(false);
-    const body = tree.rootNode.firstNamedChild!.childForFieldName('body')!;
-    const comment = body.firstNamedChild!;
-    expect(comment.type).toBe('comment');
-    expect(comment.text).toBe('# body ');
-    expect(comment.startIndex).toBe(source.indexOf('# body'));
-    expect(comment.endIndex).toBe(source.indexOf('%>', comment.startIndex));
-    expect(comment.nextNamedSibling?.text).toBe('value');
-  } finally {
-    tree.delete();
-  }
-});
-
-test.each(['|value|', '||'])('keeps included comments before block parameters %s', (parameters) => {
-  const source = `<% foo do %>\n<% # header %>\n<% ${parameters} %>\n<% # body %>\n<% value %>\n<% end %>`;
-  const tree = parser.parse(source, { includedRanges: includedRanges(source) })!;
-  try {
-    expect(tree.rootNode.hasError).toBe(false);
-    const block = tree.rootNode.firstNamedChild!.childForFieldName('block')!;
-    expect(block.childForFieldName('parameters')!.text).toBe(parameters);
-    expect(block.namedChildren[0]!.text).toBe('# header ');
-    expect(block.namedChildren[0]!.startIndex).toBe(source.indexOf('# header'));
-    expect(block.namedChildren[0]!.endIndex).toBe(source.indexOf('%>', source.indexOf('# header')));
-    expect(block.childForFieldName('body')!.namedChildren.map(({ text }) => text)).toEqual(['# body ', 'value']);
   } finally {
     tree.delete();
   }

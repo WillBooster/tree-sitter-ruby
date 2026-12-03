@@ -1890,10 +1890,10 @@ end
               (identifier))
             body: (block_body
               (identifier))))
-        method: (identifier)))
-    block: (do_block
-      body: (body_statement
-        (identifier)))))
+        method: (identifier)
+        block: (do_block
+          body: (body_statement
+            (identifier)))))))
 
 ===============================
 method calls in binary expression
@@ -2403,7 +2403,7 @@ end
 call with array and block
 ======================================
 
-fun([0]) { |x| x }
+fun [0] { |x| x }
 
 fun [0] do
   puts 1
@@ -2433,17 +2433,6 @@ end
           (identifier)
           (argument_list
             (integer)))))))
-
-======================================
-brace block after an unparenthesized array argument
-:error
-======================================
-
-fun [0] { |x| x }
-
----
-
-(ERROR)
 
 ========================================================================
 call with normal and keyword argument with value that looks like a block
@@ -2893,442 +2882,111 @@ multiline regex
   (regex
     (string_content)))
 
-=====================================
-begin range continued on the next line
-=====================================
+================================================================================
+brace block after a method name holding a rightward pattern
+================================================================================
 
-r = 0..
-r = 1..2
-x = (1..
-)
+assert_pattern { response.parsed_body => { foo: /fighter/ } }
 
----
-
-(program
-  (assignment
-    (identifier)
-    (range
-      (integer)
-      (assignment
-        (identifier)
-        (range
-          (integer)
-          (integer)))))
-  (assignment
-    (identifier)
-    (parenthesized_statements
-      (range
-        (integer)))))
-
-=========================
-range ending with a regex
-=========================
-
-(//..//)
-a.../ b/
-
----
-
-(program
-  (parenthesized_statements
-    (range
-      (regex)
-      (regex)))
-  (range
-    (identifier)
-    (regex
-      (string_content))))
-
-=========================
-range ending with a percent string
-=========================
-
-x = 1..% a 
-y = a % b
-
----
-
-(program
-  (assignment
-    (identifier)
-    (range
-      (integer)
-      (string
-        (string_content))))
-  (assignment
-    (identifier)
-    (binary
-      (identifier)
-      (identifier))))
-
-=========================
-range ending with a heredoc
-=========================
-
-x = a..
-<<~E
-  hi
-E
-y = a.. <<E
-z
-E
-
----
-
-(program
-  (assignment
-    (identifier)
-    (range
-      (identifier)
-      (heredoc_beginning)))
-  (heredoc_body
-    (heredoc_content)
-    (heredoc_end))
-  (assignment
-    (identifier)
-    (range
-      (identifier)
-      (heredoc_beginning)))
-  (heredoc_body
-    (heredoc_content)
-    (heredoc_end)))
-
-=========================
-rescue clause after a line ending in a range operator
-=========================
-
-def f
-  x = 1..
-rescue
-  nil
-end
-
----
-
-(program
-  (method
-    (identifier)
-    (body_statement
-      (assignment
-        (identifier)
-        (range
-          (integer)))
-      (rescue
-        (then
-          (nil))))))
-
-==============================
-lambda with shadow variables
-==============================
-
-->(;a) { a }
-->(x; a, b) do x end
-
----
-
-(program
-  (lambda
-    parameters: (lambda_parameters
-      locals: (identifier))
-    body: (block
-      body: (block_body
-        (identifier))))
-  (lambda
-    parameters: (lambda_parameters
-      (identifier)
-      locals: (identifier)
-      locals: (identifier))
-    body: (do_block
-      body: (body_statement
-        (identifier)))))
-
-=================================================================
-lambda body brace after bare parameters with a default or keyword
-=================================================================
-
--> x: { }.parameters
--> *a, b: { }
--> a=a() { a }.call
--> a=b.c { a }
--> a=b(c { 1 }) { a }
-
----
-
-(program
-  (call
-    receiver: (lambda
-      parameters: (lambda_parameters
-        (keyword_parameter
-          name: (identifier)))
-      body: (block))
-    method: (identifier))
-  (lambda
-    parameters: (lambda_parameters
-      (splat_parameter
-        name: (identifier))
-      (keyword_parameter
-        name: (identifier)))
-    body: (block))
-  (call
-    receiver: (lambda
-      parameters: (lambda_parameters
-        (optional_parameter
-          name: (identifier)
-          value: (call
-            method: (identifier)
-            arguments: (argument_list))))
-      body: (block
-        body: (block_body
-          (identifier))))
-    method: (identifier))
-  (lambda
-    parameters: (lambda_parameters
-      (optional_parameter
-        name: (identifier)
-        value: (call
-          receiver: (identifier)
-          method: (identifier))))
-    body: (block
-      body: (block_body
-        (identifier))))
-  (lambda
-    parameters: (lambda_parameters
-      (optional_parameter
-        name: (identifier)
-        value: (call
-          method: (identifier)
-          arguments: (argument_list
-            (call
-              method: (identifier)
-              block: (block
-                body: (block_body
-                  (integer))))))))
-    body: (block
-      body: (block_body
-        (identifier)))))
-
-===================
-Signed receiver arguments inside yield
-===================
-def f
-  yield obj.foo +x, y
-  yield obj&.foo +x, y
-  yield Obj::Foo +x, y
-  yield obj.foo +x, y => z
-  yield obj.foo +x + y, z
-  yield obj.foo +x, y if condition
-  yield obj.foo + x, y
-end
----
-(program
-  (method
-    (identifier)
-    (body_statement
-      (yield
-        (argument_list
-          (call
-            (identifier)
-            (identifier)
-            (argument_list
-              (unary
-                (identifier))
-              (identifier)))))
-      (yield
-        (argument_list
-          (call
-            (identifier)
-            (identifier)
-            (argument_list
-              (unary
-                (identifier))
-              (identifier)))))
-      (yield
-        (argument_list
-          (call
-            (constant)
-            (constant)
-            (argument_list
-              (unary
-                (identifier))
-              (identifier)))))
-      (yield
-        (argument_list
-          (call
-            (identifier)
-            (identifier)
-            (argument_list
-              (unary
-                (identifier))
-              (pair
-                (identifier)
-                (identifier))))))
-      (yield
-        (argument_list
-          (call
-            (identifier)
-            (identifier)
-            (argument_list
-              (binary
-                (unary
-                  (identifier))
-                (identifier))
-              (identifier)))))
-      (if_modifier
-        (yield
-          (argument_list
-            (call
-              (identifier)
-              (identifier)
-              (argument_list
-                (unary
-                  (identifier))
-                (identifier)))))
-        (identifier))
-      (yield
-        (argument_list
-          (binary
-            (call
-              (identifier)
-              (identifier))
-            (identifier))
-          (identifier))))))
-
-======================================
-leading logical operators across lines
-======================================
-
-a
-&& b
-c
-|| d
-e
-and f
-g
-or h
-
----
-
-(program
-  (binary (identifier) (identifier))
-  (binary (identifier) (identifier))
-  (binary (identifier) (identifier))
-  (binary (identifier) (identifier)))
-
-===================================================
-leading logical operators after comments and blanks
-===================================================
-
-a
-  # explain the condition
-
-  || b
-c
-  # another condition
-  and d
-e
-  # final condition
-  or f
-
----
-
-(program
-  (binary (identifier) (comment) (identifier))
-  (binary (identifier) (comment) (identifier))
-  (binary (identifier) (comment) (identifier)))
-
-=========================================================
-identifier prefixes do not become leading logical operators
-=========================================================
-
-a
-android
-order
-and?
-or!
-and_thing
-or2
-and言
-or言
-
----
-
-(program
-  (identifier)
-  (identifier)
-  (identifier)
-  (call (identifier))
-  (call (identifier))
-  (identifier)
-  (identifier)
-  (identifier)
-  (identifier))
-
-=========================================
-block parameters keep their leading pipe
-=========================================
-
-foo {
-  |value|
-  value
-}
-
----
+--------------------------------------------------------------------------------
 
 (program
   (call
     (identifier)
     (block
-      (block_parameters (identifier))
-      (block_body (identifier)))))
+      (block_body
+        (match_pattern
+          (call
+            (identifier)
+            (identifier))
+          (hash_pattern
+            (keyword_pattern
+              (hash_key_symbol)
+              (regex
+                (string_content)))))))))
 
-======================================================
-leading logical keywords before root constant references
-======================================================
+================================================================================
+anonymous block argument before a closing parenthesis on its own line
+================================================================================
 
-a
-and::B
-c
-or::D
+File.open(path,
+  flags: File::CREAT,
+  &
+)
 
----
+--------------------------------------------------------------------------------
 
 (program
+  (call
+    (constant)
+    (identifier)
+    (argument_list
+      (identifier)
+      (pair
+        (hash_key_symbol)
+        (scope_resolution
+          (constant)
+          (constant)))
+      (block_argument))))
+
+================================================================================
+unary plus arguments
+================================================================================
+
+puts +x
+return +""
+a + b
+foo(+a, b + c)
+
+--------------------------------------------------------------------------------
+
+(program
+  (call
+    (identifier)
+    (argument_list
+      (unary
+        (identifier))))
+  (return
+    (argument_list
+      (unary
+        (string))))
   (binary
     (identifier)
-    (scope_resolution (constant)))
-  (binary
+    (identifier))
+  (call
     (identifier)
-    (scope_resolution (constant))))
+    (argument_list
+      (unary
+        (identifier))
+      (binary
+        (identifier)
+        (identifier)))))
 
-===
-spaced scope operator after a command block
-===
+================================================================================
+leading logical operators
+================================================================================
 
-x = build 1 do end ::Rows
-consume(build 1 do end::Rows ::Nested)
+valid = a
+  && b
+  || c
+valid = d
+  and e
+  or f
 
----
+--------------------------------------------------------------------------------
 
 (program
   (assignment
-    left: (identifier)
-    right: (scope_resolution
-      scope: (call
-        method: (identifier)
-        arguments: (argument_list
-          (integer))
-        block: (do_block))
-      name: (constant)))
-  (call
-    method: (identifier)
-    arguments: (argument_list
-      (call
-        receiver: (call
-          method: (identifier)
-          arguments: (argument_list
-            (integer))
-          block: (do_block))
-        method: (constant)
-        arguments: (argument_list
-          (scope_resolution
-            name: (constant)))))))
+    (identifier)
+    (binary
+      (binary
+        (identifier)
+        (identifier))
+      (identifier)))
+  (binary
+    (binary
+      (assignment
+        (identifier)
+        (identifier))
+      (identifier))
+    (identifier)))

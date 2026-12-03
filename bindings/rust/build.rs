@@ -24,8 +24,6 @@ fn main() {
     let scanner_path = src_dir.join("scanner.c");
     if scanner_path.exists() {
         c_config.file(&scanner_path);
-        println!("cargo:rerun-if-changed=src/local_scope.h");
-        println!("cargo:rerun-if-changed=src/regexp_captures.h");
         println!("cargo:rerun-if-changed={}", scanner_path.to_str().unwrap());
     }
 
