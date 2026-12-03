@@ -7849,8 +7849,8 @@
           "type": "CHOICE",
           "members": [
             {
-              "type": "PATTERN",
-              "value": "\\s+"
+              "type": "SYMBOL",
+              "name": "_word_separator"
             },
             {
               "type": "BLANK"
@@ -7878,8 +7878,8 @@
                     "type": "SEQ",
                     "members": [
                       {
-                        "type": "PATTERN",
-                        "value": "\\s+"
+                        "type": "SYMBOL",
+                        "name": "_word_separator"
                       },
                       {
                         "type": "ALIAS",
@@ -7904,8 +7904,8 @@
           "type": "CHOICE",
           "members": [
             {
-              "type": "PATTERN",
-              "value": "\\s+"
+              "type": "SYMBOL",
+              "name": "_word_separator"
             },
             {
               "type": "BLANK"
@@ -7939,8 +7939,8 @@
           "type": "CHOICE",
           "members": [
             {
-              "type": "PATTERN",
-              "value": "\\s+"
+              "type": "SYMBOL",
+              "name": "_word_separator"
             },
             {
               "type": "BLANK"
@@ -7968,8 +7968,8 @@
                     "type": "SEQ",
                     "members": [
                       {
-                        "type": "PATTERN",
-                        "value": "\\s+"
+                        "type": "SYMBOL",
+                        "name": "_word_separator"
                       },
                       {
                         "type": "ALIAS",
@@ -7994,8 +7994,8 @@
           "type": "CHOICE",
           "members": [
             {
-              "type": "PATTERN",
-              "value": "\\s+"
+              "type": "SYMBOL",
+              "name": "_word_separator"
             },
             {
               "type": "BLANK"
@@ -8884,6 +8884,10 @@
     {
       "type": "SYMBOL",
       "name": "_uninterpreted"
+    },
+    {
+      "type": "SYMBOL",
+      "name": "_word_separator"
     }
   ],
   "inline": [

@@ -44,6 +44,7 @@ typedef enum {
     BINARY_PLUS,
     LINE_COMMENT,
     UNINTERPRETED,
+    WORD_SEPARATOR,
 
     NONE
 } TokenType;
@@ -968,7 +969,13 @@ static inline bool scan_literal_content(Scanner *scanner, TSLexer *lexer) {
                 lexer->result_symbol = STRING_CONTENT;
                 return true;
             }
-            return false;
+            // The scanner reads separators so that an escape starting a word stays in that word.
+            while (is_ascii_space(lexer->lookahead)) {
+                advance(lexer);
+            }
+            lexer->mark_end(lexer);
+            lexer->result_symbol = WORD_SEPARATOR;
+            return true;
         }
         if (lexer->lookahead == literal->close_delimiter) {
             lexer->mark_end(lexer);
