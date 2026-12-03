@@ -374,15 +374,6 @@ static inline bool scan_operator(TSLexer *lexer) {
             }
             return true;
 
-        // ..
-        case '.':
-            advance(lexer);
-            if (lexer->lookahead == '.') {
-                advance(lexer);
-                return true;
-            }
-            return false;
-
         // &, ^, |, /, %`
         case '&':
         case '^':
@@ -488,8 +479,8 @@ static inline SpecialGlobal scan_special_global_name(TSLexer *lexer) {
     return SPECIAL_GLOBAL;
 }
 
-// A suffix is part of the name unless it starts an operator (`:a!=b`, `:a=~b`, `:a=>b`). `:a==b` keeps the setter name,
-// as `{:a==>1}` (`:a=` then `=>`) needs a lookahead of two characters past the end the scanner can mark.
+// A suffix is part of the name unless it starts an operator (`:a!=b`, `:a==b`, `:a=~b`, `:a=>b`); `{:a==>1}` is
+// `:a=` then `=>`.
 static inline void scan_symbol_name_suffix(TSLexer *lexer) {
     if (lexer->lookahead == '?' || lexer->lookahead == '!') {
         advance(lexer);
@@ -498,7 +489,14 @@ static inline void scan_symbol_name_suffix(TSLexer *lexer) {
         }
     } else if (lexer->lookahead == '=') {
         advance(lexer);
-        if (lexer->lookahead != '>' && lexer->lookahead != '~') {
+        if (lexer->lookahead == '=') {
+            TSLexerCheckpoint setter_end;
+            lexer->get_checkpoint(lexer, &setter_end);
+            advance(lexer);
+            if (lexer->lookahead == '>') {
+                lexer->mark_end_at(lexer, &setter_end);
+            }
+        } else if (lexer->lookahead != '>' && lexer->lookahead != '~') {
             lexer->mark_end(lexer);
         }
     }
@@ -553,8 +551,9 @@ static inline bool scan_open_delimiter(Scanner *scanner, TSLexer *lexer, Literal
             return true;
 
         case '%':
-            // As in Ruby, `%` after an operand that takes no arguments (`"%{a}" %{a: 1}`) is the modulo operator.
-            if (valid_symbols[FORWARD_SLASH] && !valid_symbols[SPLAT_STAR]) {
+            // As in Ruby, `%` after an operand that takes no arguments (`"%{a}" %{a: 1}`) or right after an operand (`n%(m)`)
+            // is the modulo operator.
+            if (valid_symbols[FORWARD_SLASH] && (!valid_symbols[SPLAT_STAR] || !scanner->has_leading_whitespace)) {
                 return false;
             }
             advance(lexer);
@@ -1050,7 +1049,8 @@ static inline bool scan(Scanner *scanner, TSLexer *lexer, const bool *valid_symb
             return false;
 
         case '&':
-            if (valid_symbols[BLOCK_AMPERSAND]) {
+            // As in Ruby, `&` right after an operand (`flags&mask`) is the bitwise operator.
+            if (valid_symbols[BLOCK_AMPERSAND] && (scanner->has_leading_whitespace || !valid_symbols[BINARY_STAR])) {
                 advance(lexer);
                 // Whitespace after `&` makes it a binary operator only where one can follow an operand.
                 if (lexer->lookahead != '&' && lexer->lookahead != '.' && lexer->lookahead != '=' &&
