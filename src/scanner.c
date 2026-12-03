@@ -329,7 +329,7 @@ static inline bool scan_operator(TSLexer *lexer) {
         // !, !=, !~
         case '!':
             advance(lexer);
-            if (lexer->lookahead == '=' || lexer->lookahead == '~') {
+            if (lexer->lookahead == '=' || lexer->lookahead == '~' || lexer->lookahead == '@') {
                 advance(lexer);
             }
             return true;
@@ -628,6 +628,38 @@ static inline bool scan_open_delimiter(Scanner *scanner, TSLexer *lexer, Literal
 
 static inline bool is_heredoc_word_char(int32_t c) { return c > 0x7f || iswalnum(c) || c == '_'; }
 
+static inline uint8_t encode_utf8(int32_t c, char bytes[4]) {
+    if (c < 0x80) {
+        bytes[0] = (char)c;
+        return 1;
+    }
+    if (c < 0x800) {
+        bytes[0] = (char)(0xc0 | (c >> 6));
+        bytes[1] = (char)(0x80 | (c & 0x3f));
+        return 2;
+    }
+    if (c < 0x10000) {
+        bytes[0] = (char)(0xe0 | (c >> 12));
+        bytes[1] = (char)(0x80 | ((c >> 6) & 0x3f));
+        bytes[2] = (char)(0x80 | (c & 0x3f));
+        return 3;
+    }
+    bytes[0] = (char)(0xf0 | (c >> 18));
+    bytes[1] = (char)(0x80 | ((c >> 12) & 0x3f));
+    bytes[2] = (char)(0x80 | ((c >> 6) & 0x3f));
+    bytes[3] = (char)(0x80 | (c & 0x3f));
+    return 4;
+}
+
+// Heredoc words are stored as UTF-8 so that a non-ASCII label is compared losslessly.
+static inline void push_heredoc_word_char(String *word, int32_t c) {
+    char bytes[4];
+    uint8_t length = encode_utf8(c, bytes);
+    for (uint8_t i = 0; i < length; i++) {
+        array_push(word, bytes[i]);
+    }
+}
+
 static inline void scan_heredoc_word(TSLexer *lexer, Heredoc *heredoc) {
     String word = array_new();
     int32_t quote = 0;
@@ -639,7 +671,7 @@ static inline void scan_heredoc_word(TSLexer *lexer, Heredoc *heredoc) {
             quote = lexer->lookahead;
             advance(lexer);
             while (lexer->lookahead != quote && !lexer->eof(lexer)) {
-                array_push(&word, lexer->lookahead);
+                push_heredoc_word_char(&word, lexer->lookahead);
                 advance(lexer);
             }
             advance(lexer);
@@ -647,10 +679,10 @@ static inline void scan_heredoc_word(TSLexer *lexer, Heredoc *heredoc) {
 
         default:
             if (is_heredoc_word_char(lexer->lookahead)) {
-                array_push(&word, lexer->lookahead);
+                push_heredoc_word_char(&word, lexer->lookahead);
                 advance(lexer);
                 while (is_heredoc_word_char(lexer->lookahead)) {
-                    array_push(&word, lexer->lookahead);
+                    push_heredoc_word_char(&word, lexer->lookahead);
                     advance(lexer);
                 }
             }
@@ -662,7 +694,7 @@ static inline void scan_heredoc_word(TSLexer *lexer, Heredoc *heredoc) {
 }
 
 static inline bool scan_short_interpolation(TSLexer *lexer, const bool has_content, const TSSymbol content_symbol) {
-    char start = (char)lexer->lookahead;
+    int32_t start = lexer->lookahead;
     if (start == '@' || start == '$') {
         if (has_content) {
             lexer->result_symbol = content_symbol;
@@ -672,7 +704,8 @@ static inline bool scan_short_interpolation(TSLexer *lexer, const bool has_conte
         advance(lexer);
         bool is_short_interpolation = false;
         if (start == '$') {
-            if (strchr("!@&`'+~=/\\,;.<>*$?:\"", lexer->lookahead) != NULL) {
+            if (lexer->lookahead > 0 && lexer->lookahead < 0x80 &&
+                strchr("!@&`'+~=/\\,;.<>*$?:\"", lexer->lookahead) != NULL) {
                 is_short_interpolation = true;
             } else {
                 if (lexer->lookahead == '-') {
@@ -730,10 +763,12 @@ static inline bool scan_heredoc_content(Scanner *scanner, TSLexer *lexer) {
             return has_content;
         }
 
-        // The word keeps the low byte of each character, as scan_heredoc_word stores it.
-        if ((char)lexer->lookahead == *array_get(&heredoc->word, position_in_word) && look_for_heredoc_end) {
+        char bytes[4];
+        uint8_t length = encode_utf8(lexer->lookahead, bytes);
+        if (look_for_heredoc_end && position_in_word + length <= heredoc->word.size &&
+            memcmp(bytes, array_get(&heredoc->word, position_in_word), length) == 0) {
             advance(lexer);
-            position_in_word++;
+            position_in_word += length;
         } else {
             position_in_word = 0;
             look_for_heredoc_end = false;
