@@ -26,10 +26,11 @@ bodies are parsed as code instead of aborting the process.
 
 ## Support Scope
 
-This fork maintains only full parsing: valid input yields a correct tree, and invalid input yields `ERROR` or `MISSING`
-nodes without crashing, hanging, or taking more than linear time. Incremental parsing and queries (highlights, locals,
-injections, tags) are not supported. Node types, field names, and the trees that error recovery produces may change;
-such changes are released as new major versions.
+This fork maintains only full parsing, optimized for binary size and parse speed: valid code as found in real-world
+projects yields a correct tree, other valid code yields a correct tree or one with `ERROR` or `MISSING` nodes, and any
+input parses without crashing, hanging, or taking more than linear time. Invalid input may parse without `ERROR` or
+`MISSING` nodes. Incremental parsing and queries (highlights, locals, injections, tags) are not supported. Node types,
+field names, and the trees that error recovery produces may change; such changes are released as new major versions.
 
 ## Usage
 
