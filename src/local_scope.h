@@ -4,7 +4,7 @@
 #include "tree_sitter/array.h"
 
 enum LocalNodeKind {
-    NAME_PREFIX, BINDING_BRANCH, SCOPE_FRAME, BLOCK_FRAME,
+    NAME_PREFIX, BINDING_BRANCH, SCOPE_FRAME, ENDLESS_FRAME, BLOCK_FRAME,
     SNAPSHOT_BYTE, TARGET_LIST, LOCAL_STATE, TARGET_STATE, OPERATOR_STATE, CAPTURE_LOCATION, CAPTURE_STATE, MATCH_SCOPE, BLOCK_MATCH_SCOPE
 };
 
@@ -98,7 +98,19 @@ static void enter_local_scope(LocalScopes *locals, bool inherit) {
     if (!inherit) locals->bindings = 0;
 }
 
-static void leave_local_scope(LocalScopes *locals) {
+static bool in_endless_scope(const LocalScopes *locals) {
+    return locals->scope && array_get(&locals->nodes, locals->scope - 1)->kind == ENDLESS_FRAME;
+}
+
+// The grammar has no token at the end of an endless body, so its scope stays open until the statement's terminator
+// or until an enclosing scope ends.
+static void open_endless_scope(LocalScopes *locals) {
+    if (!locals->scope) return;
+    LocalNode scope = *array_get(&locals->nodes, locals->scope - 1);
+    if (scope.kind == SCOPE_FRAME) locals->scope = intern_local_node(locals, ENDLESS_FRAME, scope.left, scope.right);
+}
+
+static void pop_local_scope(LocalScopes *locals) {
     if (!locals->scope) return;
     LocalNode scope = *array_get(&locals->nodes, locals->scope - 1);
     if (is_match_scope(scope.kind)) {
@@ -111,6 +123,15 @@ static void leave_local_scope(LocalScopes *locals) {
         locals->bindings = scope.right;
     }
     locals->scope = scope.left;
+}
+
+static void leave_endless_scopes(LocalScopes *locals) {
+    while (in_endless_scope(locals)) pop_local_scope(locals);
+}
+
+static void leave_local_scope(LocalScopes *locals) {
+    leave_endless_scopes(locals);
+    pop_local_scope(locals);
 }
 
 static uint32_t snapshot_local_state(LocalScopes *locals) {
