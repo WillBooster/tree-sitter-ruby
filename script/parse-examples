@@ -14,16 +14,39 @@ fi
 # Moving a pin requires running this script without --check to update the list. The checkouts under
 # examples/ belong to this script: local changes there are discarded so that the pinned files are parsed.
 # The hosts occasionally answer with a server error, so each fetch is retried in place.
+# Paths after the commit limit the checkout to them, and their blobs alone are downloaded.
 clone() {
-  local dir=examples/$1
-  if [[ $(git -C "$dir" rev-parse HEAD 2> /dev/null) != "$3" ]]; then
+  local dir=examples/$1 url=$2 commit=$3
+  shift 3
+  if [[ $(git -C "$dir" rev-parse HEAD 2> /dev/null) != "$commit" ||
+    $(git -C "$dir" sparse-checkout list 2> /dev/null) != "$(printf '%s\n' "$@")" ]]; then
     if [[ ! -d $dir/.git ]]; then
       rm -rf "$dir"
       git init -q "$dir"
     fi
+    # Points origin at the URL, keeping an existing origin and its promisor settings, which fetch the blobs of new
+    # sparse paths.
+    set_origin() {
+      local current
+      if ! current=$(git -C "$dir" config --get remote.origin.url); then
+        git -C "$dir" remote add origin "$url"
+      elif [[ $current != "$url" ]]; then
+        git -C "$dir" remote set-url origin "$url"
+      fi
+    }
+    local fetch=(fetch -q --depth=1) sparse=(disable)
+    if [[ $# -gt 0 ]]; then
+      fetch+=(--filter=blob:none)
+      sparse=(set --no-cone "$@")
+    fi
+    # Overlapping runs may contend on Git's locks, and changing the sparse paths of a blob-less checkout fetches the
+    # blobs they add, so these steps are retried with the fetch.
     local attempt
     for attempt in 1 2 3 4; do
-      if git -C "$dir" fetch -q --depth=1 "$2" "$3"; then
+      if set_origin &&
+        git -C "$dir" sparse-checkout "${sparse[@]}" &&
+        git -C "$dir" "${fetch[@]}" origin "$commit" &&
+        git -C "$dir" checkout -q -f --detach "$commit"; then
         break
       fi
       if [[ $attempt == 4 ]]; then
@@ -31,7 +54,6 @@ clone() {
       fi
       sleep $((attempt * 15))
     done
-    git -C "$dir" checkout -q -f --detach "$3"
   fi
   git -C "$dir" reset -q --hard
   git -C "$dir" clean -q -ffdx
@@ -42,7 +64,26 @@ cd "$(dirname "$0")/.."
 # than the sources, so this checkout's parser is compiled into a cache of its own.
 export TREE_SITTER_LIBDIR=$PWD/.tmp/tree-sitter-lib
 
-clone ruby_spec https://github.com/ruby/spec 0816047460cc5c4ca23d09794b48e8638a7047cc
+# Each line ends with the SPDX identifier of the repository's license. The repositories download in parallel because
+# each download waits mostly on the network.
+pids=()
+clone ruby_spec https://github.com/ruby/spec 0816047460cc5c4ca23d09794b48e8638a7047cc & # MIT
+pids+=($!)
+clone rails https://github.com/rails/rails 39650cbe2eb4881247baa6723c1345d9e8dd3dcd \
+  '/*/app/**/*.rb' '/*/lib/**/*.rb' & # MIT
+pids+=($!)
+# Redmine's generator templates are ERB rather than Ruby.
+clone redmine https://github.com/redmine/redmine 59a66ef0e9da8703a222157b6ebac6bfb44c48a0 \
+  '/app/**/*.rb' '/config/**/*.rb' '/db/**/*.rb' '/lib/**/*.rb' '!/lib/generators/*/templates/**' & # GPL-2.0-or-later
+pids+=($!)
+clone mastodon https://github.com/mastodon/mastodon 230877f62396a1fdc0b0f71fa6fd56a0f56e1ef8 \
+  '/app/**/*.rb' '/config/**/*.rb' '/lib/**/*.rb' & # AGPL-3.0
+pids+=($!)
+clone rubocop https://github.com/rubocop/rubocop 80a4d4353a2444ea4ed9bf9021566f71d5418710 '/lib/**/*.rb' & # MIT
+pids+=($!)
+for pid in "${pids[@]}"; do
+  wait "$pid"
+done
 
 files=$(mktemp)
 output=$(mktemp)
