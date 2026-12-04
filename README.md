@@ -27,9 +27,10 @@ bodies are parsed as code instead of aborting the process.
 ## Support Scope
 
 This fork maintains only full parsing, optimized for binary size and parse speed: valid code as found in real-world
-projects yields a correct tree, other valid code yields a correct tree or one with `ERROR` or `MISSING` nodes, and any
-input parses without crashing, hanging, or taking more than linear time. Invalid input may parse without `ERROR` or
-`MISSING` nodes. Incremental parsing and queries (highlights, locals, injections, tags) are not supported. Node types,
+projects yields a correct tree, rare valid syntax whose support would noticeably grow the parser may instead yield
+`ERROR` or `MISSING` nodes, and valid code never yields an incorrect tree without them. Any input parses without
+crashing, hanging, or taking more than linear time. Invalid input may parse without `ERROR` or `MISSING` nodes.
+Incremental parsing is not supported, and no queries (highlights, locals, injections, tags) are shipped. Node types,
 field names, and the trees that error recovery produces may change; such changes are released as new major versions.
 
 ## Usage
@@ -106,7 +107,7 @@ cargo test
 
 - `bun run test/ci-setup`: run once to install Chromium before `bun run test`.
 - `bun run build/ci`: run before `bun run test`, and commit `src/` after changing `grammar.js`, `tree-sitter.json`, `test/corpus/`, or tracked files in `examples/`. Stage added or removed `examples/` files with `git add -A examples` before generating so the profile sees them.
-- `script/parse-examples`: run without arguments to update `script/known-failures.txt` after a grammar or pin change alters which `ruby/spec` files fail to parse.
+- `script/parse-examples`: run without arguments to update `script/known-failures.txt` after a grammar or pin change alters which example files fail to parse.
 - `script/tree-sitter`: use for direct CLI commands such as `script/tree-sitter parse file.rb` so they run the `WillBooster/tree-sitter` version locked in `Cargo.lock`.
 
 ### References
