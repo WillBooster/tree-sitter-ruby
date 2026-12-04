@@ -51,6 +51,9 @@ typedef enum {
     LOCAL_VARIABLE,
     PARAMETER_BINDING,
     LAMBDA_BRACE,
+    IMAGINARY_SUFFIX,
+    RATIONAL_SUFFIX,
+    RATIONAL_IMAGINARY_SUFFIX,
 
     NONE
 } TokenType;
@@ -1247,6 +1250,20 @@ static inline bool scan_literal_content(Scanner *scanner, TSLexer *lexer, const 
     }
 }
 
+static inline bool scan_numeric_suffix(TSLexer *lexer, const bool *valid_symbols) {
+    TokenType suffix = lexer->lookahead == 'i' ? IMAGINARY_SUFFIX : RATIONAL_SUFFIX;
+    advance(lexer);
+    if (suffix == RATIONAL_SUFFIX && !lexer->is_at_included_range_start(lexer) && lexer->lookahead == 'i') {
+        suffix = RATIONAL_IMAGINARY_SUFFIX;
+        advance(lexer);
+    }
+    if (!valid_symbols[suffix] || (!lexer->is_at_included_range_start(lexer) && is_iden_char(lexer->lookahead))) {
+        return false;
+    }
+    lexer->result_symbol = suffix;
+    return true;
+}
+
 static inline bool scan(Scanner *scanner, TSLexer *lexer, const bool *valid_symbols) {
     bool raw_data = valid_symbols[UNINTERPRETED] && !valid_symbols[STRING_START];
     if (raw_data && scanner->open_heredocs.size == 0 && scanner->literal_stack.size == 0) {
@@ -1267,6 +1284,12 @@ static inline bool scan(Scanner *scanner, TSLexer *lexer, const bool *valid_symb
         if ((valid_symbols[HEREDOC_CONTENT] || valid_symbols[HEREDOC_BODY_END]) && scanner->open_heredocs.size > 0) {
             return scan_heredoc_content(scanner, lexer);
         }
+    }
+
+    if (!error_recovery && !lexer->is_at_included_range_start(lexer) &&
+        ((lexer->lookahead == 'i' && valid_symbols[IMAGINARY_SUFFIX]) ||
+         (lexer->lookahead == 'r' && (valid_symbols[RATIONAL_SUFFIX] || valid_symbols[RATIONAL_IMAGINARY_SUFFIX])))) {
+        return scan_numeric_suffix(lexer, valid_symbols);
     }
 
     // Whitespace
