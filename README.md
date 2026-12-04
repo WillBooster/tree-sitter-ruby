@@ -35,7 +35,7 @@ field names, and the trees that error recovery produces may change; such changes
 ## Usage
 
 The npm package ships `tree-sitter-ruby.wasm` for
-[@willbooster/web-tree-sitter](https://www.npmjs.com/package/@willbooster/web-tree-sitter) 26.2.1, which runs in Node.js,
+[@willbooster/web-tree-sitter](https://www.npmjs.com/package/@willbooster/web-tree-sitter) 27.0.0, which runs in Node.js,
 Bun, browsers, and Cloudflare Workers.
 
 In Node.js and Bun, load the grammar from its path:
@@ -79,11 +79,11 @@ parser.setLanguage(await Language.load(ruby));
 The package also ships the node types in `src/node-types.json`.
 
 In Rust, depend on the [crate](https://crates.io/crates/willbooster-tree-sitter-ruby) and on
-[willbooster-tree-sitter](https://crates.io/crates/willbooster-tree-sitter) 26.2.1, the runtime this package is tested and
+[willbooster-tree-sitter](https://crates.io/crates/willbooster-tree-sitter) 27.0.0, the runtime this package is tested and
 fuzzed with:
 
 ```sh
-cargo add willbooster-tree-sitter@26.2.1 --rename tree-sitter
+cargo add willbooster-tree-sitter@27.0.0 --rename tree-sitter
 cargo add willbooster-tree-sitter-ruby --rename tree-sitter-ruby
 ```
 
