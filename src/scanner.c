@@ -314,7 +314,7 @@ enum { MAX_KEYWORD_LENGTH = 8 };
 
 // Whether `word` is a lowercase reserved word, which never names a local (`if /= "no"$/ =~ x`).
 static inline bool is_keyword(const char *word) {
-    static const char *const KEYWORDS[] = {
+    static const char KEYWORDS[][MAX_KEYWORD_LENGTH + 1] = {
         "alias", "and",  "begin",  "break",  "case",  "class", "def",   "do",   "else",  "elsif",
         "end",   "ensure", "false", "for",   "if",    "in",    "module", "next",   "nil",  "not",   "or",
         "redo",  "rescue", "retry", "return", "self", "super", "then",  "true",   "undef", "unless", "until",
@@ -356,7 +356,7 @@ static inline bool scan_assignment(TSLexer *lexer) {
         return false;
     }
     advance(lexer);
-    static const char *const ASSIGNMENT_OPERATORS[] = {"", "+", "-", "*", "/", "%", "**", "|", "&", "^", "<<", ">>", "||", "&&"};
+    static const char ASSIGNMENT_OPERATORS[][4] = {"", "+", "-", "*", "/", "%", "**", "|", "&", "^", "<<", ">>", "||", "&&"};
     for (size_t i = 0; i < sizeof(ASSIGNMENT_OPERATORS) / sizeof(ASSIGNMENT_OPERATORS[0]); i++) {
         if (strcmp(operator, ASSIGNMENT_OPERATORS[i]) == 0) {
             return operator_length > 0 || (lexer->lookahead != '=' && lexer->lookahead != '~' && lexer->lookahead != '>');
@@ -384,7 +384,7 @@ static inline bool scan_local_variable(Scanner *scanner, TSLexer *lexer, uint32_
 }
 
 static inline bool scan_clause_keyword(TSLexer *lexer) {
-    static const char *const KEYWORDS[] = {"rescue", "ensure", "else", "elsif", "end", "when", "in"};
+    static const char KEYWORDS[][7] = {"rescue", "ensure", "else", "elsif", "end", "when", "in"};
     char word[7] = {0};
     size_t length = 0;
     while (length < sizeof(word) - 1 && lexer->lookahead >= 'a' && lexer->lookahead <= 'z') {
