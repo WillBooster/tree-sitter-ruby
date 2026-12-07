@@ -54,14 +54,7 @@ while IFS= read -r grammar; do
   profile="$workspace/$name.json"
   script/tree-sitter profile --grammar-path "$grammar" --output "$profile" "${training[@]}"
   # The error and start states require dense rows. Sparse rows for the other states shrink the Wasm.
-  node - "$profile" <<'JS'
-const fs = require('node:fs');
-const path = process.argv[2];
-const profile = JSON.parse(fs.readFileSync(path, 'utf8'));
-profile.max_dense_states = 2;
-fs.writeFileSync(path, JSON.stringify(profile));
-JS
-  script/tree-sitter generate "$grammar/grammar.js" --profile "$profile"
+  script/tree-sitter generate "$grammar/grammar.js" --profile "$profile" --max-dense-states 2
   if [[ ${1:-} == --build-wasm ]]; then
     script/tree-sitter build --wasm "$grammar"
   fi
