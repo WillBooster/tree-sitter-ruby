@@ -12,8 +12,8 @@
     {
       // Cargo's publish-age gate admits willbooster-tree-sitter only seven days after its release, so the npm runtime
       // released from the same commit, which the preset otherwise exempts, waits as long to keep the grouped update in
-      // step. To adopt a release sooner, run `CARGO_RESOLVER_INCOMPATIBLE_PUBLISH_AGE=allow cargo update -p
-      // willbooster-tree-sitter` and bump @willbooster/web-tree-sitter to the same version.
+      // step. For an approved early release, set the exact `=<version>` in Cargo.toml, run
+      // `bunx @willbooster/wbfy cargo-update-approved willbooster-tree-sitter <version>`, and pin the web runtime to it.
       "matchDatasources": ["npm"],
       "matchPackageNames": ["@willbooster/web-tree-sitter"],
       "minimumReleaseAge": "7 days",
