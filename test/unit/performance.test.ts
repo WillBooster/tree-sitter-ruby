@@ -11,28 +11,17 @@ const parser = new Parser();
 parser.setLanguage(await Language.load(currentWasmPath(Root)));
 
 // Thread CPU excludes concurrent test workers and background Wasm compilation/collection.
-// The ratio allows headroom over tenfold input growth while detecting quadratic work.
 test('recovers from an error on each line with bounded CPU growth', { timeout: 60_000 }, () => {
   const line = '$ a\n';
   const small = line.repeat(2000);
   const large = line.repeat(20_000);
-  parseCpuTime(large);
-  parseCpuTime(large);
-  let smallFastest = Infinity;
-  let largeFastest = Infinity;
-  for (let run = 0; run < 5; run++) {
-    smallFastest = Math.min(smallFastest, parseCpuTime(small));
-    largeFastest = Math.min(largeFastest, parseCpuTime(large));
-  }
-  expect(largeFastest / smallFastest).toBeLessThan(18);
-  // process.threadCpuUsage reports microseconds.
-  expect(largeFastest).toBeLessThan(5_000_000);
+  checkGrowth(small, large, true);
 });
 
 test('continues calls through comment chains with bounded CPU growth', { timeout: 60_000 }, () => {
   const small = `receiver\n${'# comment\n'.repeat(500)}.call\n`;
   const large = `receiver\n${'# comment\n'.repeat(5000)}.call\n`;
-  checkValidGrowth(small, large);
+  checkGrowth(small, large);
 });
 
 test.each([
@@ -47,7 +36,7 @@ test.each([
 ] as const)('bounds leading comment growth in a %s', { timeout: 60_000 }, (_, header, tail) => {
   const small = `${header}${'  # comment\n'.repeat(500)}${tail}`;
   const large = `${header}${'  # comment\n'.repeat(5000)}${tail}`;
-  checkValidGrowth(small, large);
+  checkGrowth(small, large);
 });
 
 test.each(['|value|', '||'])(
@@ -56,7 +45,7 @@ test.each(['|value|', '||'])(
   (parameters) => {
     const small = `foo do\n${'=begin\ncomment\n=end\n'.repeat(500)}${parameters}\nvalue\nend\n`;
     const large = `foo do\n${'=begin\ncomment\n=end\n'.repeat(5000)}${parameters}\nvalue\nend\n`;
-    checkValidGrowth(small, large);
+    checkGrowth(small, large);
   }
 );
 
@@ -64,7 +53,7 @@ test.each([['modulo with prefix-like variables', 'def f(left, q)\n', 'value = le
   'bounds parsing growth for %s',
   { timeout: 60_000 },
   (_, prefix, line, suffix) => {
-    checkValidGrowth(`${prefix}${line.repeat(500)}${suffix}`, `${prefix}${line.repeat(5000)}${suffix}`);
+    checkGrowth(`${prefix}${line.repeat(500)}${suffix}`, `${prefix}${line.repeat(5000)}${suffix}`);
   }
 );
 
@@ -72,16 +61,19 @@ test('recovers from an ampersand at the start of a line after percent literals',
   expect(parseCpuTime('b-c\u0003\u00DD%%%%%%%\u00C0%%a\n& <"%l')).toBeLessThan(1_000_000);
 });
 
-function checkValidGrowth(small: string, large: string): void {
-  parseCpuTime(large, false);
-  let smallFastest = Infinity;
-  let largeFastest = Infinity;
+function checkGrowth(small: string, large: string, expectedError = false): void {
+  parseSample(small, expectedError);
+  parseSample(large, expectedError);
+  const ratios: number[] = [];
+  const largeSamples: number[] = [];
   for (let run = 0; run < 5; run++) {
-    smallFastest = Math.min(smallFastest, parseValidSample(small));
-    largeFastest = Math.min(largeFastest, parseValidSample(large));
+    const smallTime = parseSample(small, expectedError);
+    const largeTime = parseSample(large, expectedError);
+    ratios.push(largeTime / smallTime);
+    largeSamples.push(largeTime);
   }
-  expect(largeFastest / smallFastest).toBeLessThan(18);
-  expect(largeFastest).toBeLessThan(5_000_000);
+  expect(ratios.toSorted((a, b) => a - b)[2]).toBeLessThan(18);
+  expect(largeSamples.toSorted((a, b) => a - b)[2]).toBeLessThan(5_000_000);
 }
 
 function parseCpuTime(source: string, expectedError = true): number {
@@ -95,21 +87,21 @@ function parseCpuTime(source: string, expectedError = true): number {
   return system + user;
 }
 
-function parseValidSample(source: string): number {
+function parseSample(source: string, expectedError: boolean): number {
   const start = process.threadCpuUsage();
   let parses = 0;
   let microseconds = 0;
-  let errors = 0;
+  let unexpectedTrees = 0;
   do {
     const tree = parser.parse(source);
     if (!tree) throw new Error('The parser returned no tree');
-    errors += Number(tree.rootNode.hasError);
+    unexpectedTrees += Number(tree.rootNode.hasError !== expectedError);
     tree.delete();
     parses++;
     const { system, user } = process.threadCpuUsage(start);
     microseconds = system + user;
   } while (microseconds < 50_000 && parses < 4096);
-  expect(errors).toBe(0);
+  expect(unexpectedTrees).toBe(0);
   expect(microseconds).toBeGreaterThan(0);
   return microseconds / parses;
 }
