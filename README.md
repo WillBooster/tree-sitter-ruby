@@ -93,6 +93,18 @@ let mut parser = tree_sitter::Parser::new();
 parser.set_language(&tree_sitter_ruby::LANGUAGE.into())?;
 ```
 
+### Native release optimization
+
+Native Rust release builds (optimization level 2 or 3) on macOS and Linux use Clang with the bundled profile to optimize
+the grammar with `-O3` when the matching `llvm-profdata` tool is available. Set
+`TREE_SITTER_NATIVE_PGO=1` to require the optimization, or `TREE_SITTER_NATIVE_PGO=0` to disable it. Debug builds,
+cross-compilation, Wasm targets, custom CFLAGS, and explicitly selected non-Clang compilers retain the standard build.
+`LLVM_PROFDATA` can specify the matching profile converter.
+
+To refresh the profile, run `script/train-native-pgo <runtime-checkout> <language> <input-file>...` with a
+WillBooster/tree-sitter checkout containing the native PGO trainer. Use language symbol suffixes `ruby`.
+Train on representative input and evaluate performance on separate files.
+
 ## Development
 
 ```sh

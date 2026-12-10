@@ -15,4 +15,7 @@ jobs:
       contents: read
     with:
       github_hosted_runner: true
-      test_command: cargo test --locked
+      test_command: |
+        cargo test --locked
+        sudo apt-get update && sudo apt-get install -y clang llvm lld
+        TREE_SITTER_NATIVE_PGO=1 cargo test --release --locked
