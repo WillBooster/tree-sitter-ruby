@@ -1,0 +1,63 @@
+#!/usr/bin/env python3
+import argparse
+import os
+from pathlib import Path
+import shutil
+import subprocess
+import sys
+import tempfile
+
+ROOT = Path(__file__).resolve().parents[1]
+GRAMMARS = {"ruby": "src"}
+
+
+def main():
+    parser = argparse.ArgumentParser(description="Train the native grammar's Clang profile.")
+    parser.add_argument("runtime", type=Path, help="WillBooster/tree-sitter checkout")
+    parser.add_argument("language", choices=GRAMMARS)
+    parser.add_argument("inputs", nargs="+", type=Path)
+    parser.add_argument("--output", type=Path)
+    args = parser.parse_args()
+    clang = os.environ.get("CC", "clang")
+    profdata = os.environ.get("LLVM_PROFDATA") or shutil.which("llvm-profdata")
+    if profdata is None and sys.platform == "darwin":
+        profdata = subprocess.check_output(["xcrun", "--find", "llvm-profdata"], text=True).strip()
+    if profdata is None:
+        parser.error("Set LLVM_PROFDATA to the tool matching CC")
+    scratch = ROOT / ".tmp"
+    scratch.mkdir(exist_ok=True)
+    with tempfile.TemporaryDirectory(prefix="native-pgo-", dir=scratch) as directory:
+        train(args, clang, profdata, Path(directory))
+
+
+def train(args, clang, profdata, directory):
+    runtime = args.runtime.resolve()
+    trainer = directory / "trainer"
+    run([
+        clang, "-O2", "-std=c11", "-DNDEBUG", "-D_DEFAULT_SOURCE", "-D_DARWIN_C_SOURCE",
+        "-I", runtime / "lib/include", "-I", runtime / "lib/src", runtime / "lib/src/lib.c",
+        runtime / "script/native-pgo-trainer.c", "-ldl", "-o", trainer,
+    ])
+    src = ROOT / GRAMMARS[args.language]
+    grammar = directory / "grammar.so"
+    run([
+        clang, "-O2", "-fprofile-instr-generate", "-shared", "-fPIC", "-std=c11",
+        "-I", src, src / "parser.c", *src.glob("scanner.c"), "-o", grammar,
+    ])
+    raw = directory / "grammar.profraw"
+    run(
+        [trainer, grammar, f"tree_sitter_{args.language}", *args.inputs],
+        env={**os.environ, "LLVM_PROFILE_FILE": str(raw)},
+    )
+    text = directory / "grammar.proftext"
+    run([profdata, "merge", "-text", "-o", text, raw])
+    output = args.output or ROOT / "bindings/rust" / f"native-pgo-{args.language}.proftext"
+    output.write_text(text.read_text().rstrip() + "\n")
+
+
+def run(args, **kwargs):
+    subprocess.run([str(arg) for arg in args], check=True, **kwargs)
+
+
+if __name__ == "__main__":
+    main()
