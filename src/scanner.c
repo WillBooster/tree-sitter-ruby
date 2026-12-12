@@ -332,6 +332,36 @@ static inline bool is_keyword(const char *word) {
     return false;
 }
 
+static inline uint8_t encode_utf8(int32_t c, char bytes[4]) {
+    if (c < 0x80) {
+        bytes[0] = (char)c;
+        return 1;
+    }
+    if (c < 0x800) {
+        bytes[0] = (char)(0xc0 | (c >> 6));
+        bytes[1] = (char)(0x80 | (c & 0x3f));
+        return 2;
+    }
+    if (c < 0x10000) {
+        bytes[0] = (char)(0xe0 | (c >> 12));
+        bytes[1] = (char)(0x80 | ((c >> 6) & 0x3f));
+        bytes[2] = (char)(0x80 | (c & 0x3f));
+        return 3;
+    }
+    bytes[0] = (char)(0xf0 | (c >> 18));
+    bytes[1] = (char)(0x80 | ((c >> 12) & 0x3f));
+    bytes[2] = (char)(0x80 | ((c >> 6) & 0x3f));
+    bytes[3] = (char)(0x80 | (c & 0x3f));
+    return 4;
+}
+
+static uint32_t hash_character(uint32_t hash, int32_t c) {
+    char bytes[4];
+    uint8_t length = encode_utf8(c, bytes);
+    for (uint8_t i = 0; i < length; i++) hash = (hash ^ (uint8_t)bytes[i]) * 16777619u;
+    return hash;
+}
+
 // Reads an identifier and returns its hash, keeping it in `word` when it is shorter than `word`.
 static inline uint32_t scan_local_name(TSLexer *lexer, char word[MAX_KEYWORD_LENGTH + 1]) {
     uint32_t hash = 2166136261u;
@@ -340,7 +370,7 @@ static inline uint32_t scan_local_name(TSLexer *lexer, char word[MAX_KEYWORD_LEN
         if (length < MAX_KEYWORD_LENGTH) {
             word[length] = (char)lexer->lookahead;
         }
-        hash = (hash ^ (uint32_t)lexer->lookahead) * 16777619u;
+        hash = hash_character(hash, lexer->lookahead);
         length++;
         advance(lexer);
     }
@@ -413,39 +443,43 @@ static int32_t read_key_escape(TSLexer *lexer, int base, int limit) {
     return value;
 }
 
-static int32_t scan_key_character(TSLexer *lexer, bool escapes) {
+static bool scan_unicode_key_escape(TSLexer *lexer, uint32_t *hash) {
+    advance(lexer);
+    scan_inline_space(lexer);
+    while (lexer->lookahead != '}') {
+        int32_t c = read_key_escape(lexer, 16, 6);
+        if (!c) return false;
+        *hash = hash_character(*hash, c);
+        scan_inline_space(lexer);
+    }
+    advance(lexer);
+    return true;
+}
+
+static bool hash_key_escape(TSLexer *lexer, uint32_t *hash) {
     int32_t c = lexer->lookahead;
-    advance(lexer);
-    if (!escapes || c != '\\') return c;
-    c = lexer->lookahead;
-    if (c >= '0' && c <= '7') return read_key_escape(lexer, 8, 3);
-    advance(lexer);
-    if (c == 'x') return read_key_escape(lexer, 16, 2);
-    if (c != 'u') return c;
-    if (lexer->lookahead != '{') return read_key_escape(lexer, 16, 4);
-    advance(lexer);
-    return -1;
+    bool octal = c >= '0' && c <= '7';
+    if (!octal) advance(lexer);
+    if (c == 'u' && lexer->lookahead == '{') return scan_unicode_key_escape(lexer, hash);
+    if (c == '\r' && lexer->lookahead == '\n') advance(lexer);
+    else if (octal || c == 'x') {
+        uint8_t byte = octal ? read_key_escape(lexer, 8, 3) : read_key_escape(lexer, 16, 2);
+        *hash = (*hash ^ byte) * 16777619u;
+    } else if (c != '\n') *hash = hash_character(*hash, c == 'u' ? read_key_escape(lexer, 16, 4) : c);
+    return true;
 }
 
 static bool scan_quoted_key(TSLexer *lexer, Literal literal, uint32_t *hash) {
-    *hash = 2166136261u;
-    while (!lexer->eof(lexer) && lexer->lookahead != literal.close_delimiter) {
-        int32_t c = scan_key_character(lexer, literal.allows_interpolation);
-        bool list = c == -1;
-        do {
-            if (list) {
-                scan_inline_space(lexer);
-                c = read_key_escape(lexer, 16, 6);
-                scan_inline_space(lexer);
-            }
-            if (!c || !is_iden_char(c)) return false;
-            *hash = (*hash ^ (uint32_t)c) * 16777619u;
-        } while (list && lexer->lookahead != '}');
-        if (list) advance(lexer);
+    while (!lexer->eof(lexer)) {
+        int32_t c = lexer->lookahead;
+        advance(lexer);
+        if (c == literal.close_delimiter) return true;
+        if (c == '\\' && literal.allows_interpolation) {
+            if (!hash_key_escape(lexer, hash)) return false;
+        } else if (is_iden_char(c)) *hash = hash_character(*hash, c);
+        else return false;
     }
-    if (lexer->eof(lexer)) return false;
-    advance(lexer);
-    return true;
+    return false;
 }
 
 static bool shorthand_key(TSLexer *lexer, const bool *valid_symbols) {
@@ -903,36 +937,11 @@ static inline bool scan_open_delimiter(Scanner *scanner, TSLexer *lexer, Literal
 
 static inline bool is_heredoc_word_char(int32_t c) { return c > 0x7f || iswalnum(c) || c == '_'; }
 
-static inline uint8_t encode_utf8(int32_t c, char bytes[4]) {
-    if (c < 0x80) {
-        bytes[0] = (char)c;
-        return 1;
-    }
-    if (c < 0x800) {
-        bytes[0] = (char)(0xc0 | (c >> 6));
-        bytes[1] = (char)(0x80 | (c & 0x3f));
-        return 2;
-    }
-    if (c < 0x10000) {
-        bytes[0] = (char)(0xe0 | (c >> 12));
-        bytes[1] = (char)(0x80 | ((c >> 6) & 0x3f));
-        bytes[2] = (char)(0x80 | (c & 0x3f));
-        return 3;
-    }
-    bytes[0] = (char)(0xf0 | (c >> 18));
-    bytes[1] = (char)(0x80 | ((c >> 12) & 0x3f));
-    bytes[2] = (char)(0x80 | ((c >> 6) & 0x3f));
-    bytes[3] = (char)(0x80 | (c & 0x3f));
-    return 4;
-}
-
 // Heredoc words are stored as UTF-8 so that a non-ASCII label is compared losslessly.
 static inline void push_heredoc_word_char(String *word, int32_t c) {
     char bytes[4];
     uint8_t length = encode_utf8(c, bytes);
-    for (uint8_t i = 0; i < length; i++) {
-        array_push(word, bytes[i]);
-    }
+    array_extend(word, length, bytes);
 }
 
 // Returns whether the label is quoted, which lets it be empty.
@@ -1522,7 +1531,7 @@ static inline bool scan(Scanner *scanner, TSLexer *lexer, const bool *valid_symb
         if (scan_open_delimiter(scanner, lexer, &literal, valid_symbols)) {
             if (literal.type == STRING_START && pattern_key) {
                 lexer->mark_end(lexer);
-                uint32_t hash;
+                uint32_t hash = 2166136261u;
                 if (scan_quoted_key(lexer, literal, &hash) && shorthand_key(lexer, valid_symbols)) bind_local(scanner, hash);
             }
             array_push(&scanner->literal_stack, literal);
