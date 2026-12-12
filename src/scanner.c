@@ -375,7 +375,7 @@ static inline bool scan_scope_token(Scanner *scanner, TSLexer *lexer, const bool
                      valid_symbols[SCOPE_OPEN] ? SCOPE_OPEN : BLOCK_SCOPE_OPEN;
     if (open == METHOD_SCOPE_OPEN || open == CLASS_SCOPE_OPEN) {
         lexer->mark_end(lexer);
-        bool gap = scan_inline_space(lexer);
+        bool gap = scanner->has_leading_whitespace || scan_inline_space(lexer);
         if (open == METHOD_SCOPE_OPEN) {
             binding_trivia(lexer, false);
             if (lexer->lookahead == '(') return false;
@@ -1396,15 +1396,16 @@ static inline bool scan(Scanner *scanner, TSLexer *lexer, const bool *valid_symb
     bool error_recovery = valid_symbols[SCOPE_OPEN] && valid_symbols[SCOPE_CLOSE];
     bool closing = valid_symbols[SCOPE_CLOSE] || valid_symbols[COMMAND_SCOPE_CLOSE];
     bool endless = !error_recovery && (valid_symbols[COMMAND_SCOPE_CLOSE] || (closing && valid_symbols[FORWARD_SLASH]));
-    if (!error_recovery && !endless && (valid_symbols[SCOPE_OPEN] || valid_symbols[METHOD_SCOPE_OPEN] ||
-        valid_symbols[CLASS_SCOPE_OPEN] || valid_symbols[BLOCK_SCOPE_OPEN] || closing)) {
-        return scan_scope_token(scanner, lexer, valid_symbols);
-    }
-
     Heredoc *pending = valid_symbols[HEREDOC_BODY_START] && scanner->open_heredocs.size > 0
                            ? &scanner->open_heredocs.contents[0] : NULL;
     if (pending && pending->started) pending = NULL;
     if (pending && (pending->mid_line || pending->escaped_newline)) return start_heredoc(scanner, pending, lexer);
+
+    bool declaration = !error_recovery && (valid_symbols[CLASS_SCOPE_OPEN] || valid_symbols[METHOD_SCOPE_OPEN]);
+    if (!error_recovery && !endless && (valid_symbols[SCOPE_OPEN] || valid_symbols[BLOCK_SCOPE_OPEN] || closing ||
+        (declaration && !pending))) {
+        return scan_scope_token(scanner, lexer, valid_symbols);
+    }
 
     if (!valid_symbols[STRING_START]) {
         if ((valid_symbols[STRING_CONTENT] || valid_symbols[STRING_END]) && scanner->literal_stack.size > 0) {
@@ -1435,6 +1436,7 @@ static inline bool scan(Scanner *scanner, TSLexer *lexer, const bool *valid_symb
     lexer->result_symbol = NONE;
     bool after_operand_newline = false;
     if (!scan_whitespace(scanner, lexer, valid_symbols, pending, &after_operand_newline)) return false;
+    if (declaration && lexer->result_symbol == NONE) return scan_scope_token(scanner, lexer, valid_symbols);
     if (endless && lexer->result_symbol == LINE_BREAK) {
         if (pending) return scan_scope_token(scanner, lexer, valid_symbols);
         lexer->mark_end_at(lexer, &before_space);
