@@ -1286,48 +1286,7 @@ module.exports = grammar({
         $._scope_close
       ),
 
-    _bare_lambda_parameters: ($) => sep1($._bare_lambda_parameter, ','),
-
-    // The body follows bare parameters, so their defaults are kept to simple values (`-> x=1 { }`, `-> a=a() { a }`).
-    _bare_lambda_parameter: ($) =>
-      choice(
-        $._parameter_name,
-        $.splat_parameter,
-        $.hash_splat_parameter,
-        $.block_parameter,
-        alias($._bare_lambda_keyword_parameter, $.keyword_parameter),
-        alias($._bare_lambda_optional_parameter, $.optional_parameter)
-      ),
-
-    _bare_lambda_keyword_parameter: ($) =>
-      seq(field('name', $._parameter_name), token.immediate(':'), field('value', optional($._bare_lambda_default))),
-
-    _bare_lambda_optional_parameter: ($) =>
-      seq(field('name', $._parameter_name), '=', field('value', $._bare_lambda_default)),
-
-    _bare_lambda_default: ($) =>
-      prec(
-        1,
-        choice(
-          $._literal,
-          $.string,
-          $.array,
-          $.identifier,
-          $.constant,
-          $.scope_resolution,
-          $.binary,
-          $.nil,
-          $.true,
-          $.false,
-          alias($._bare_lambda_default_call, $.call)
-        )
-      ),
-
-    _bare_lambda_default_call: ($) =>
-      choice(
-        seq(field('method', $.identifier), field('arguments', $.argument_list)),
-        prec(1, seq($._call, optional(field('arguments', $.argument_list))))
-      ),
+    _bare_lambda_parameters: ($) => sep1($._simple_formal_parameter, ','),
 
     _parenthesized_lambda_parameters: ($) =>
       seq('(', commaSep($._formal_parameter), optional(seq(';', sep1(field('locals', $._parameter_name), ','))), ')'),

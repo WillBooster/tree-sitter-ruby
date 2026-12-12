@@ -742,3 +742,29 @@ def check = assert not x in String, *rest
               (constant)
               (splat_parameter
                 name: (identifier)))))))))
+
+=============================================
+Bare lambda defaults stop before the body
+=============================================
+
+-> n=items[0], k: !fetch() do n end
+
+---
+
+(program
+  (lambda
+    parameters: (lambda_parameters
+      (optional_parameter
+        name: (identifier)
+        value: (element_reference
+          object: (identifier)
+          (integer)))
+      (keyword_parameter
+        name: (identifier)
+        value: (unary
+          operand: (call
+            method: (identifier)
+            arguments: (argument_list)))))
+    body: (do_block
+      body: (body_statement
+        (identifier)))))
