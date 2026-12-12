@@ -75,7 +75,8 @@ typedef struct {
     bool end_word_indentation_allowed;
     bool allows_interpolation;
     bool started;
-    // The body scan stopped before an interpolation or escape, so its next token cannot start a terminator line.
+    // Before start, the previous terminator left its newline for this queued body.
+    // During the body, the next token continues a logical line and cannot start a terminator.
     bool mid_line;
     bool escaped_newline;
 } Heredoc;
@@ -1095,8 +1096,8 @@ static inline bool scan_heredoc_content(Scanner *scanner, TSLexer *lexer) {
         }
         if (lexer->eof(lexer)) break;
         if (heredoc->allows_interpolation && lexer->lookahead == '\\') {
-            if (!has_content) return scan_literal_continuation(lexer, index ? scanner->open_heredocs.contents : NULL);
             heredoc->mid_line = true;
+            if (!has_content) return scan_literal_continuation(lexer, index ? scanner->open_heredocs.contents : NULL);
             break;
         }
         if (heredoc->allows_interpolation && lexer->lookahead == '#') {
