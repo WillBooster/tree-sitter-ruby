@@ -1897,118 +1897,118 @@ static const TSMapSlice ts_field_map_slices[PRODUCTION_ID_COUNT] = {
   [28] = {.index = 40, .length = 1},
   [29] = {.index = 40, .length = 1},
   [30] = {.index = 41, .length = 3},
-  [31] = {.index = 44, .length = 3},
-  [32] = {.index = 47, .length = 2},
-  [33] = {.index = 49, .length = 1},
-  [34] = {.index = 50, .length = 1},
-  [35] = {.index = 51, .length = 1},
-  [36] = {.index = 52, .length = 1},
-  [37] = {.index = 52, .length = 1},
-  [38] = {.index = 53, .length = 2},
-  [39] = {.index = 55, .length = 2},
-  [40] = {.index = 57, .length = 2},
-  [41] = {.index = 59, .length = 2},
-  [42] = {.index = 61, .length = 3},
-  [43] = {.index = 64, .length = 3},
-  [45] = {.index = 67, .length = 2},
-  [48] = {.index = 69, .length = 2},
-  [49] = {.index = 71, .length = 3},
-  [50] = {.index = 74, .length = 2},
-  [51] = {.index = 76, .length = 1},
-  [52] = {.index = 77, .length = 3},
-  [53] = {.index = 80, .length = 3},
-  [54] = {.index = 83, .length = 2},
-  [55] = {.index = 85, .length = 5},
-  [56] = {.index = 90, .length = 2},
-  [57] = {.index = 92, .length = 3},
-  [60] = {.index = 95, .length = 2},
-  [61] = {.index = 95, .length = 2},
-  [62] = {.index = 97, .length = 4},
-  [63] = {.index = 101, .length = 2},
-  [64] = {.index = 103, .length = 2},
-  [65] = {.index = 105, .length = 1},
-  [66] = {.index = 106, .length = 3},
-  [67] = {.index = 109, .length = 1},
-  [68] = {.index = 110, .length = 2},
-  [69] = {.index = 112, .length = 1},
-  [70] = {.index = 113, .length = 2},
-  [71] = {.index = 115, .length = 2},
-  [72] = {.index = 117, .length = 2},
-  [73] = {.index = 119, .length = 1},
-  [74] = {.index = 120, .length = 2},
-  [75] = {.index = 122, .length = 1},
-  [77] = {.index = 123, .length = 1},
-  [78] = {.index = 124, .length = 3},
-  [79] = {.index = 127, .length = 4},
-  [81] = {.index = 131, .length = 2},
-  [82] = {.index = 133, .length = 2},
-  [83] = {.index = 135, .length = 4},
-  [84] = {.index = 139, .length = 3},
-  [85] = {.index = 142, .length = 1},
-  [86] = {.index = 143, .length = 3},
-  [87] = {.index = 146, .length = 2},
-  [88] = {.index = 148, .length = 2},
-  [89] = {.index = 150, .length = 3},
-  [90] = {.index = 153, .length = 2},
-  [91] = {.index = 155, .length = 2},
-  [92] = {.index = 157, .length = 2},
-  [93] = {.index = 159, .length = 3},
-  [94] = {.index = 162, .length = 3},
-  [95] = {.index = 165, .length = 2},
+  [31] = {.index = 44, .length = 2},
+  [32] = {.index = 46, .length = 2},
+  [33] = {.index = 48, .length = 1},
+  [34] = {.index = 49, .length = 1},
+  [35] = {.index = 50, .length = 1},
+  [36] = {.index = 51, .length = 1},
+  [37] = {.index = 51, .length = 1},
+  [38] = {.index = 52, .length = 2},
+  [39] = {.index = 54, .length = 2},
+  [40] = {.index = 56, .length = 2},
+  [41] = {.index = 58, .length = 2},
+  [42] = {.index = 60, .length = 3},
+  [43] = {.index = 63, .length = 3},
+  [45] = {.index = 66, .length = 2},
+  [48] = {.index = 68, .length = 2},
+  [49] = {.index = 70, .length = 3},
+  [50] = {.index = 73, .length = 2},
+  [51] = {.index = 75, .length = 1},
+  [52] = {.index = 76, .length = 3},
+  [53] = {.index = 79, .length = 3},
+  [54] = {.index = 82, .length = 2},
+  [55] = {.index = 84, .length = 5},
+  [56] = {.index = 89, .length = 2},
+  [57] = {.index = 91, .length = 3},
+  [60] = {.index = 94, .length = 2},
+  [61] = {.index = 94, .length = 2},
+  [62] = {.index = 96, .length = 4},
+  [63] = {.index = 100, .length = 2},
+  [64] = {.index = 102, .length = 2},
+  [65] = {.index = 104, .length = 1},
+  [66] = {.index = 105, .length = 3},
+  [67] = {.index = 108, .length = 1},
+  [68] = {.index = 109, .length = 2},
+  [69] = {.index = 111, .length = 1},
+  [70] = {.index = 112, .length = 2},
+  [71] = {.index = 114, .length = 2},
+  [72] = {.index = 116, .length = 2},
+  [73] = {.index = 118, .length = 1},
+  [74] = {.index = 119, .length = 2},
+  [75] = {.index = 121, .length = 1},
+  [77] = {.index = 122, .length = 1},
+  [78] = {.index = 123, .length = 3},
+  [79] = {.index = 126, .length = 3},
+  [81] = {.index = 129, .length = 2},
+  [82] = {.index = 131, .length = 2},
+  [83] = {.index = 133, .length = 4},
+  [84] = {.index = 137, .length = 3},
+  [85] = {.index = 140, .length = 1},
+  [86] = {.index = 141, .length = 3},
+  [87] = {.index = 144, .length = 2},
+  [88] = {.index = 146, .length = 2},
+  [89] = {.index = 148, .length = 3},
+  [90] = {.index = 151, .length = 2},
+  [91] = {.index = 153, .length = 2},
+  [92] = {.index = 155, .length = 2},
+  [93] = {.index = 157, .length = 3},
+  [94] = {.index = 160, .length = 3},
+  [95] = {.index = 163, .length = 2},
   [96] = {.index = 9, .length = 3},
-  [97] = {.index = 167, .length = 2},
-  [98] = {.index = 169, .length = 4},
-  [99] = {.index = 173, .length = 2},
-  [100] = {.index = 175, .length = 4},
-  [101] = {.index = 179, .length = 3},
-  [102] = {.index = 182, .length = 5},
-  [103] = {.index = 187, .length = 2},
-  [104] = {.index = 189, .length = 2},
-  [105] = {.index = 191, .length = 1},
-  [106] = {.index = 192, .length = 2},
-  [107] = {.index = 194, .length = 1},
-  [108] = {.index = 195, .length = 3},
-  [109] = {.index = 198, .length = 2},
-  [110] = {.index = 200, .length = 1},
-  [111] = {.index = 201, .length = 4},
-  [112] = {.index = 205, .length = 4},
-  [113] = {.index = 209, .length = 2},
-  [114] = {.index = 211, .length = 2},
-  [115] = {.index = 213, .length = 2},
-  [116] = {.index = 215, .length = 2},
-  [117] = {.index = 217, .length = 3},
-  [118] = {.index = 220, .length = 3},
-  [119] = {.index = 223, .length = 2},
-  [120] = {.index = 225, .length = 3},
-  [121] = {.index = 228, .length = 1},
-  [122] = {.index = 229, .length = 1},
-  [123] = {.index = 230, .length = 5},
-  [124] = {.index = 235, .length = 5},
-  [125] = {.index = 240, .length = 3},
-  [126] = {.index = 243, .length = 3},
-  [127] = {.index = 246, .length = 2},
-  [128] = {.index = 248, .length = 1},
-  [129] = {.index = 249, .length = 2},
-  [130] = {.index = 251, .length = 2},
-  [131] = {.index = 253, .length = 3},
-  [132] = {.index = 256, .length = 1},
-  [133] = {.index = 257, .length = 2},
-  [134] = {.index = 259, .length = 2},
-  [135] = {.index = 261, .length = 1},
-  [136] = {.index = 262, .length = 1},
-  [137] = {.index = 263, .length = 1},
-  [138] = {.index = 264, .length = 4},
-  [139] = {.index = 268, .length = 3},
-  [140] = {.index = 271, .length = 2},
-  [141] = {.index = 273, .length = 3},
-  [142] = {.index = 276, .length = 2},
-  [143] = {.index = 278, .length = 1},
-  [144] = {.index = 279, .length = 2},
-  [145] = {.index = 281, .length = 2},
-  [146] = {.index = 283, .length = 2},
-  [147] = {.index = 285, .length = 2},
-  [148] = {.index = 287, .length = 1},
-  [149] = {.index = 288, .length = 2},
+  [97] = {.index = 165, .length = 2},
+  [98] = {.index = 167, .length = 4},
+  [99] = {.index = 171, .length = 2},
+  [100] = {.index = 173, .length = 4},
+  [101] = {.index = 177, .length = 3},
+  [102] = {.index = 180, .length = 5},
+  [103] = {.index = 185, .length = 2},
+  [104] = {.index = 187, .length = 2},
+  [105] = {.index = 189, .length = 1},
+  [106] = {.index = 190, .length = 2},
+  [107] = {.index = 192, .length = 1},
+  [108] = {.index = 193, .length = 3},
+  [109] = {.index = 196, .length = 2},
+  [110] = {.index = 198, .length = 1},
+  [111] = {.index = 199, .length = 4},
+  [112] = {.index = 203, .length = 4},
+  [113] = {.index = 207, .length = 2},
+  [114] = {.index = 209, .length = 2},
+  [115] = {.index = 211, .length = 2},
+  [116] = {.index = 213, .length = 2},
+  [117] = {.index = 215, .length = 3},
+  [118] = {.index = 218, .length = 3},
+  [119] = {.index = 221, .length = 2},
+  [120] = {.index = 223, .length = 3},
+  [121] = {.index = 226, .length = 1},
+  [122] = {.index = 227, .length = 1},
+  [123] = {.index = 228, .length = 5},
+  [124] = {.index = 233, .length = 5},
+  [125] = {.index = 238, .length = 3},
+  [126] = {.index = 241, .length = 3},
+  [127] = {.index = 244, .length = 2},
+  [128] = {.index = 246, .length = 1},
+  [129] = {.index = 247, .length = 2},
+  [130] = {.index = 249, .length = 2},
+  [131] = {.index = 251, .length = 3},
+  [132] = {.index = 254, .length = 1},
+  [133] = {.index = 255, .length = 2},
+  [134] = {.index = 257, .length = 2},
+  [135] = {.index = 259, .length = 1},
+  [136] = {.index = 260, .length = 1},
+  [137] = {.index = 261, .length = 1},
+  [138] = {.index = 262, .length = 4},
+  [139] = {.index = 266, .length = 3},
+  [140] = {.index = 269, .length = 2},
+  [141] = {.index = 271, .length = 3},
+  [142] = {.index = 274, .length = 2},
+  [143] = {.index = 276, .length = 1},
+  [144] = {.index = 277, .length = 2},
+  [145] = {.index = 279, .length = 2},
+  [146] = {.index = 281, .length = 2},
+  [147] = {.index = 283, .length = 2},
+  [148] = {.index = 285, .length = 1},
+  [149] = {.index = 286, .length = 2},
 };
 
 static const TSFieldMapEntry ts_field_map_entries[] = {
@@ -2075,358 +2075,356 @@ static const TSFieldMapEntry ts_field_map_entries[] = {
     {field_name, 2, .inherited = true},
     {field_parameters, 2, .inherited = true},
   [44] =
-    {field_end, 1},
     {field_end, 2},
     {field_operator, 0},
-  [47] =
+  [46] =
     {field_body, 2},
     {field_condition, 1},
-  [49] =
+  [48] =
     {field_value, 1},
-  [50] =
+  [49] =
     {field_clauses, 0},
-  [51] =
+  [50] =
     {field_body, 1},
-  [52] =
+  [51] =
     {field_name, 0},
-  [53] =
+  [52] =
     {field_alias, 2},
     {field_name, 1},
-  [55] =
+  [54] =
     {field_name, 0, .inherited = true},
     {field_value, 0, .inherited = true},
-  [57] =
+  [56] =
     {field_body, 0},
     {field_handler, 2},
-  [59] =
+  [58] =
     {field_body, 0},
     {field_condition, 2},
-  [61] =
+  [60] =
     {field_left, 0},
     {field_operator, 1},
     {field_right, 2},
-  [64] =
+  [63] =
     {field_begin, 0},
     {field_end, 2},
     {field_operator, 1},
-  [67] =
+  [66] =
     {field_pattern, 2},
     {field_value, 0},
-  [69] =
+  [68] =
     {field_key, 0, .inherited = true},
     {field_value, 0, .inherited = true},
-  [71] =
+  [70] =
     {field_begin, 0, .inherited = true},
     {field_end, 0, .inherited = true},
     {field_operator, 0, .inherited = true},
-  [74] =
+  [73] =
     {field_name, 0, .inherited = true},
     {field_scope, 0, .inherited = true},
-  [76] =
+  [75] =
     {field_object, 0},
-  [77] =
+  [76] =
     {field_method, 2},
     {field_operator, 1},
     {field_receiver, 0},
-  [80] =
+  [79] =
     {field_arguments, 2},
     {field_operator, 1},
     {field_receiver, 0},
-  [83] =
+  [82] =
     {field_name, 2},
     {field_scope, 0},
-  [85] =
+  [84] =
     {field_arguments, 1},
     {field_block, 2},
     {field_method, 0, .inherited = true},
     {field_operator, 0, .inherited = true},
     {field_receiver, 0, .inherited = true},
-  [90] =
+  [89] =
     {field_left, 0},
     {field_right, 2},
-  [92] =
+  [91] =
     {field_arguments, 1},
     {field_block, 2},
     {field_method, 0},
-  [95] =
+  [94] =
     {field_key, 0},
     {field_value, 2},
-  [97] =
+  [96] =
     {field_body, 3, .inherited = true},
     {field_name, 3, .inherited = true},
     {field_object, 2, .inherited = true},
     {field_parameters, 3, .inherited = true},
-  [101] =
+  [100] =
     {field_body, 1, .inherited = true},
     {field_name, 0},
-  [103] =
+  [102] =
     {field_condition, 1},
     {field_consequence, 2},
-  [105] =
+  [104] =
     {field_condition, 1},
-  [106] =
+  [105] =
     {field_body, 3},
     {field_pattern, 1},
     {field_value, 2},
-  [109] =
+  [108] =
     {field_value, 2},
-  [110] =
+  [109] =
     {field_body, 2},
+    {field_pattern, 1},
+  [111] =
     {field_pattern, 1},
   [112] =
-    {field_pattern, 1},
-  [113] =
     {field_clauses, 2, .inherited = true},
     {field_value, 1},
-  [115] =
+  [114] =
     {field_clauses, 0, .inherited = true},
     {field_clauses, 1, .inherited = true},
-  [117] =
+  [116] =
     {field_body, 2},
+    {field_exceptions, 1},
+  [118] =
     {field_exceptions, 1},
   [119] =
-    {field_exceptions, 1},
-  [120] =
     {field_body, 2},
+    {field_variable, 1},
+  [121] =
     {field_variable, 1},
   [122] =
-    {field_variable, 1},
-  [123] =
     {field_body, 2},
-  [124] =
+  [123] =
     {field_body, 2},
     {field_body, 2, .inherited = true},
     {field_parameters, 2, .inherited = true},
-  [127] =
+  [126] =
     {field_begin, 0},
-    {field_end, 2},
     {field_end, 3},
     {field_operator, 1},
-  [131] =
+  [129] =
     {field_alternatives, 0},
     {field_alternatives, 1, .inherited = true},
-  [133] =
+  [131] =
     {field_block, 3},
     {field_object, 0},
-  [135] =
+  [133] =
     {field_arguments, 2},
     {field_block, 3},
     {field_operator, 1},
     {field_receiver, 0},
-  [139] =
+  [137] =
     {field_body, 2, .inherited = true},
     {field_name, 0},
     {field_parameters, 1},
-  [142] =
+  [140] =
     {field_name, 2},
-  [143] =
+  [141] =
     {field_alternative, 3},
     {field_condition, 1},
     {field_consequence, 2},
-  [146] =
+  [144] =
     {field_alternative, 3},
     {field_condition, 1},
-  [148] =
+  [146] =
     {field_clauses, 3, .inherited = true},
     {field_value, 2},
-  [150] =
+  [148] =
     {field_body, 3},
+    {field_pattern, 1},
+    {field_pattern, 2, .inherited = true},
+  [151] =
     {field_pattern, 1},
     {field_pattern, 2, .inherited = true},
   [153] =
-    {field_pattern, 1},
-    {field_pattern, 2, .inherited = true},
-  [155] =
     {field_pattern, 0, .inherited = true},
     {field_pattern, 1, .inherited = true},
-  [157] =
+  [155] =
     {field_clauses, 3, .inherited = true},
     {field_value, 1},
-  [159] =
+  [157] =
     {field_clauses, 2, .inherited = true},
     {field_else, 3},
     {field_value, 1},
-  [162] =
+  [160] =
     {field_body, 3},
     {field_exceptions, 1},
     {field_variable, 2},
-  [165] =
+  [163] =
     {field_exceptions, 1},
     {field_variable, 2},
-  [167] =
+  [165] =
     {field_name, 0},
     {field_value, 2},
-  [169] =
+  [167] =
     {field_arguments, 0, .inherited = true},
     {field_method, 0, .inherited = true},
     {field_operator, 0, .inherited = true},
     {field_receiver, 0, .inherited = true},
+  [171] =
+    {field_body, 3},
+    {field_parameters, 2},
   [173] =
     {field_body, 3},
-    {field_parameters, 2},
-  [175] =
-    {field_body, 3},
     {field_body, 3, .inherited = true},
     {field_parameters, 2},
     {field_parameters, 3, .inherited = true},
-  [179] =
+  [177] =
     {field_body, 3},
     {field_locals, 2, .inherited = true},
     {field_parameters, 2},
-  [182] =
+  [180] =
     {field_body, 3},
     {field_body, 3, .inherited = true},
     {field_locals, 2, .inherited = true},
     {field_parameters, 2},
     {field_parameters, 3, .inherited = true},
-  [187] =
+  [185] =
     {field_name, 2},
     {field_value, 0},
-  [189] =
+  [187] =
     {field_key, 1, .inherited = true},
     {field_value, 1, .inherited = true},
-  [191] =
+  [189] =
     {field_alternatives, 1},
-  [192] =
+  [190] =
     {field_alternatives, 0, .inherited = true},
     {field_alternatives, 1, .inherited = true},
-  [194] =
+  [192] =
     {field_class, 0},
-  [195] =
+  [193] =
     {field_alternative, 4},
     {field_condition, 0},
     {field_consequence, 2},
-  [198] =
+  [196] =
     {field_block, 4},
     {field_object, 0},
-  [200] =
+  [198] =
     {field_object, 1},
-  [201] =
+  [199] =
     {field_body, 3},
     {field_name, 0},
     {field_operand, 3, .inherited = true},
     {field_operator, 3, .inherited = true},
-  [205] =
+  [203] =
     {field_body, 3},
     {field_body, 3, .inherited = true},
     {field_handler, 3, .inherited = true},
     {field_name, 0},
-  [209] =
+  [207] =
     {field_body, 3},
     {field_name, 0},
-  [211] =
+  [209] =
     {field_name, 0},
     {field_parameters, 1},
-  [213] =
+  [211] =
     {field_body, 3},
     {field_name, 2},
-  [215] =
+  [213] =
     {field_clauses, 4, .inherited = true},
     {field_value, 2},
-  [217] =
+  [215] =
     {field_clauses, 3, .inherited = true},
     {field_else, 4},
     {field_value, 2},
-  [220] =
+  [218] =
     {field_body, 3},
+    {field_guard, 2},
+    {field_pattern, 1},
+  [221] =
     {field_guard, 2},
     {field_pattern, 1},
   [223] =
-    {field_guard, 2},
-    {field_pattern, 1},
-  [225] =
     {field_clauses, 3, .inherited = true},
     {field_else, 4},
     {field_value, 1},
-  [228] =
+  [226] =
     {field_locals, 2},
-  [229] =
+  [227] =
     {field_parameters, 2},
-  [230] =
+  [228] =
     {field_body, 4},
     {field_name, 0},
     {field_operand, 4, .inherited = true},
     {field_operator, 4, .inherited = true},
     {field_parameters, 1},
-  [235] =
+  [233] =
     {field_body, 4},
     {field_body, 4, .inherited = true},
     {field_handler, 4, .inherited = true},
     {field_name, 0},
     {field_parameters, 1},
-  [240] =
+  [238] =
     {field_body, 4},
     {field_name, 0},
     {field_parameters, 1},
-  [243] =
+  [241] =
     {field_body, 2},
     {field_name, 0},
     {field_parameters, 1},
-  [246] =
+  [244] =
     {field_body, 2},
     {field_name, 0},
-  [248] =
+  [246] =
     {field_value, 3},
-  [249] =
+  [247] =
     {field_name, 2},
     {field_superclass, 3},
-  [251] =
+  [249] =
     {field_body, 4},
     {field_name, 2},
-  [253] =
+  [251] =
     {field_clauses, 4, .inherited = true},
     {field_else, 5},
     {field_value, 2},
-  [256] =
+  [254] =
     {field_locals, 1},
-  [257] =
+  [255] =
     {field_locals, 2},
     {field_locals, 3, .inherited = true},
-  [259] =
+  [257] =
     {field_locals, 0, .inherited = true},
     {field_locals, 1, .inherited = true},
-  [261] =
+  [259] =
     {field_locals, 3},
-  [262] =
+  [260] =
     {field_parameters, 3},
-  [263] =
+  [261] =
     {field_body, 3},
-  [264] =
+  [262] =
     {field_body, 0},
     {field_handler, 2},
     {field_operand, 0, .inherited = true},
     {field_operator, 0, .inherited = true},
-  [268] =
+  [266] =
     {field_body, 3},
     {field_name, 0},
     {field_parameters, 1},
-  [271] =
+  [269] =
     {field_body, 5},
     {field_value, 3},
-  [273] =
+  [271] =
     {field_body, 5},
     {field_name, 2},
     {field_superclass, 3},
-  [276] =
+  [274] =
     {field_locals, 3},
     {field_locals, 4, .inherited = true},
-  [278] =
+  [276] =
     {field_locals, 4},
-  [279] =
+  [277] =
     {field_body, 4},
     {field_parameters, 2},
-  [281] =
+  [279] =
     {field_body, 4},
     {field_parameters, 3},
-  [283] =
+  [281] =
     {field_locals, 4},
     {field_locals, 5, .inherited = true},
-  [285] =
+  [283] =
     {field_body, 5},
     {field_parameters, 3},
-  [287] =
+  [285] =
     {field_locals, 5},
-  [288] =
+  [286] =
     {field_locals, 5},
     {field_locals, 6, .inherited = true},
 };

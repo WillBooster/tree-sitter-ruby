@@ -5981,30 +5981,29 @@
                     "type": "CHOICE",
                     "members": [
                       {
-                        "type": "FIELD",
-                        "name": "end",
-                        "content": {
-                          "type": "CHOICE",
-                          "members": [
-                            {
+                        "type": "SEQ",
+                        "members": [
+                          {
+                            "type": "CHOICE",
+                            "members": [
+                              {
+                                "type": "SYMBOL",
+                                "name": "_operand_heredoc"
+                              },
+                              {
+                                "type": "BLANK"
+                              }
+                            ]
+                          },
+                          {
+                            "type": "FIELD",
+                            "name": "end",
+                            "content": {
                               "type": "SYMBOL",
                               "name": "_arg"
-                            },
-                            {
-                              "type": "SEQ",
-                              "members": [
-                                {
-                                  "type": "SYMBOL",
-                                  "name": "_operand_heredoc"
-                                },
-                                {
-                                  "type": "SYMBOL",
-                                  "name": "_arg"
-                                }
-                              ]
                             }
-                          ]
-                        }
+                          }
+                        ]
                       },
                       {
                         "type": "SYMBOL",
@@ -6040,30 +6039,29 @@
                 }
               },
               {
-                "type": "FIELD",
-                "name": "end",
-                "content": {
-                  "type": "CHOICE",
-                  "members": [
-                    {
+                "type": "SEQ",
+                "members": [
+                  {
+                    "type": "CHOICE",
+                    "members": [
+                      {
+                        "type": "SYMBOL",
+                        "name": "_operand_heredoc"
+                      },
+                      {
+                        "type": "BLANK"
+                      }
+                    ]
+                  },
+                  {
+                    "type": "FIELD",
+                    "name": "end",
+                    "content": {
                       "type": "SYMBOL",
                       "name": "_arg"
-                    },
-                    {
-                      "type": "SEQ",
-                      "members": [
-                        {
-                          "type": "SYMBOL",
-                          "name": "_operand_heredoc"
-                        },
-                        {
-                          "type": "SYMBOL",
-                          "name": "_arg"
-                        }
-                      ]
                     }
-                  ]
-                }
+                  }
+                ]
               }
             ]
           }

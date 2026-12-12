@@ -882,7 +882,7 @@ module.exports = grammar({
 
     range: ($) => {
       const begin = field('begin', $._arg);
-      const end = field('end', choice($._arg, seq($._operand_heredoc, $._arg)));
+      const end = seq(optional($._operand_heredoc), field('end', $._arg));
       const operator = field('operator', choice('..', '...'));
       // `_no_line_break` never matches; it tells the scanner that the end may follow on the next line.
       return prec.right(
