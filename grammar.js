@@ -161,10 +161,8 @@ module.exports = grammar({
 
     block_body: ($) => $._statements,
 
-    _statements: ($) => {
-      const last = choice(prec(1, alias($.command_call, $.call)), $._statement);
-      return choice(seq(repeat1(choice(seq($._statement, $._terminator), $.empty_statement)), optional(last)), last);
-    },
+    _terminated_statements: ($) => repeat1(choice(seq($._statement, $._terminator), $.empty_statement)),
+    _statements: ($) => choice(seq($._terminated_statements, optional($._statement)), $._statement),
 
     begin_block: ($) => seq('BEGIN', '{', optional($._statements), '}'),
     end_block: ($) => seq('END', '{', optional($._statements), '}'),
@@ -409,8 +407,12 @@ module.exports = grammar({
         'in',
         field('pattern', $._pattern_top_expr_body),
         field('guard', optional($._guard)),
-        choice($._terminator, field('body', $.then))
+        choice($._terminator, field('body', alias($._in_body, $.then)))
       ),
+
+    _in_statements: ($) =>
+      choice($._statements, prec(1, seq(optional($._terminated_statements), alias($.command_call, $.call)))),
+    _in_body: ($) => thenBody($, $._in_statements),
 
     pattern: ($) => choice($._arg, $.splat_argument),
 
@@ -600,8 +602,7 @@ module.exports = grammar({
     else: ($) => seq('else', optional($._terminator), optional($._statements)),
 
     // oxlint-disable-next-line unicorn/no-thenable -- `then` is a grammar rule, whose name is the node type that trees and queries expose.
-    then: ($) =>
-      choice(seq($._terminator, $._statements), seq(optional($._terminator), 'then', optional($._statements))),
+    then: ($) => thenBody($, $._statements),
 
     begin: ($) => seq('begin', optional($._terminator), optional($._body_statement), 'end'),
 
@@ -849,25 +850,16 @@ module.exports = grammar({
     command_assignment: ($) =>
       prec.right(PREC.ASSIGN, seq(field('left', $._lhs), '=', field('right', $._assignment_value))),
 
-    operator_assignment: ($) =>
-      prec.right(
-        PREC.ASSIGN,
-        seq(
-          field('left', $._lhs),
-          field('operator', choice('+=', '-=', '*=', '**=', '/=', '||=', '|=', '&&=', '&=', '%=', '>>=', '<<=', '^=')),
-          field('right', $._arg_rhs)
-        )
+    _operator_assignment_left: ($) =>
+      seq(
+        field('left', $._lhs),
+        field('operator', choice('+=', '-=', '*=', '**=', '/=', '||=', '|=', '&&=', '&=', '%=', '>>=', '<<=', '^='))
       ),
 
+    operator_assignment: ($) => prec.right(PREC.ASSIGN, seq($._operator_assignment_left, field('right', $._arg_rhs))),
+
     command_operator_assignment: ($) =>
-      prec.right(
-        PREC.ASSIGN,
-        seq(
-          field('left', $._lhs),
-          field('operator', choice('+=', '-=', '*=', '**=', '/=', '||=', '|=', '&&=', '&=', '%=', '>>=', '<<=', '^=')),
-          field('right', $._command_rhs)
-        )
-      ),
+      prec.right(PREC.ASSIGN, seq($._operator_assignment_left, field('right', $._command_rhs))),
 
     conditional: ($) =>
       prec.right(
@@ -1387,6 +1379,12 @@ function commaSep1(rule) {
  */
 function commaSep(rule) {
   return optional(commaSep1(rule));
+}
+
+/** @param {GrammarSymbols<string>} $
+ * @param {Rule} statements */
+function thenBody($, statements) {
+  return choice(seq($._terminator, statements), seq(optional($._terminator), 'then', optional(statements)));
 }
 
 /** @param {GrammarSymbols<string>} $

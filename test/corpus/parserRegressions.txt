@@ -554,3 +554,24 @@ x if foo *a in p
           (splat_argument
             (identifier)))))
     pattern: (identifier)))
+
+=============================================
+A command rescue modifier stays inside the method body
+=============================================
+
+def m; a.foo *a rescue y; end
+
+---
+
+(program
+  (method
+    name: (identifier)
+    body: (body_statement
+      (rescue_modifier
+        body: (call
+          receiver: (identifier)
+          method: (identifier)
+          arguments: (argument_list
+            (splat_argument
+              (identifier))))
+        handler: (identifier)))))
