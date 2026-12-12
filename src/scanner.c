@@ -78,7 +78,7 @@ typedef struct {
     bool allows_interpolation;
 } Literal;
 
-enum { ISOLATED_SCOPE = 0x80, MAX_LOCALS = ISOLATED_SCOPE - 1, MAX_SCOPES = 16 };
+enum { ISOLATED_SCOPE = 0x80, MAX_LOCALS = ISOLATED_SCOPE - 1, MAX_SCOPES = 16, EMPTY_SNAPSHOT = UINT8_MAX - 1 };
 
 typedef struct {
     // Hashes of the names bound by assignments and parameters, oldest first. The parser opens a scope at each
@@ -92,8 +92,6 @@ typedef struct {
     // The number of scopes opened past MAX_SCOPES and not closed yet.
     uint16_t scope_overflow;
 } Bindings;
-
-enum { EMPTY_SNAPSHOT = UINT8_MAX - 1 };
 
 typedef struct {
     String word;
@@ -173,10 +171,6 @@ static unsigned read_bindings(Bindings *b, const char *src, const Heredoc *queue
     return 6 + b->scope_count + bytes;
 }
 
-static uint8_t snapshot_depth(const Heredoc *h) {
-    return h->depth == UINT8_MAX && !h->started && !h->saved.local_count ? EMPTY_SNAPSHOT : h->depth;
-}
-
 // code-gauge-allow functionNcss -- Keep the serialized field order visible alongside its decoder.
 // code-gauge-allow functionCognitiveComplexity -- A queued pattern key shares its enclosing heredoc size check and record layout.
 static inline unsigned serialize(Scanner *scanner, char *buffer) {
@@ -195,13 +189,26 @@ static inline unsigned serialize(Scanner *scanner, char *buffer) {
     }
 
     buffer[size++] = (char)scanner->open_heredocs.size;
+    // Reserve every terminator before spending the remaining space on optional bindings.
+    unsigned room = TREE_SITTER_SERIALIZATION_BUFFER_SIZE - size;
+    for (uint32_t i = 0; i < scanner->open_heredocs.size; i++) {
+        const Heredoc *h = array_get(&scanner->open_heredocs, i);
+        unsigned required = 5 + h->word.size + (h->has_pattern_key ? sizeof(uint32_t) : 0);
+        if (h->word.size > UINT8_MAX || required > room) return 0;
+        room -= required;
+    }
     for (uint32_t i = 0; i < scanner->open_heredocs.size; i++) {
         Heredoc *heredoc = array_get(&scanner->open_heredocs, i);
         bool saved = heredoc->depth == UINT8_MAX;
         unsigned extra = heredoc->has_pattern_key ? sizeof(uint32_t) : 0;
-        if (heredoc->word.size > UINT8_MAX || size + 5 + extra + heredoc->word.size > TREE_SITTER_SERIALIZATION_BUFFER_SIZE) return 0;
-        buffer[size++] = (char)snapshot_depth(heredoc);
+        unsigned bytes = 0;
+        if (saved && (heredoc->started || heredoc->saved.local_count)) {
+            bytes = write_bindings(buffer + size + 2, room, &heredoc->saved, scanner->open_heredocs.contents, i);
+            room = bytes ? room - bytes : 0;
+        }
+        buffer[size++] = (char)(saved && !bytes ? EMPTY_SNAPSHOT : heredoc->depth);
         buffer[size++] = (char)(saved ? heredoc->binding_source : heredoc->saved.local_count);
+        size += bytes;
         buffer[size++] = (char)(heredoc->end_word_indentation_allowed | heredoc->allows_interpolation << 1 | heredoc->live_depth << 2);
         buffer[size++] = (char)(heredoc->started | heredoc->mid_line << 1 | heredoc->escaped_newline << 2 | heredoc->has_pattern_key << 3 | heredoc->bare_pattern_key << 4);
         if (extra) memcpy(buffer + size, &heredoc->pattern_key, extra);
@@ -211,32 +218,11 @@ static inline unsigned serialize(Scanner *scanner, char *buffer) {
         size += heredoc->word.size;
     }
 
-    // The literal stack and all terminators must survive even if the remaining binding records do not fit.
-    for (uint32_t i = 0; i < scanner->open_heredocs.size; i++) {
-        Heredoc *h = array_get(&scanner->open_heredocs, i);
-        if (snapshot_depth(h) != UINT8_MAX) continue;
-        unsigned bytes = write_bindings(buffer + size, TREE_SITTER_SERIALIZATION_BUFFER_SIZE - size, &h->saved, scanner->open_heredocs.contents, i);
-        if (!bytes) return size;
-        size += bytes;
-    }
-    return size + write_bindings(buffer + size, TREE_SITTER_SERIALIZATION_BUFFER_SIZE - size, &scanner->bindings, scanner->open_heredocs.contents, scanner->open_heredocs.size);
-}
-
-static unsigned read_snapshots(Scanner *scanner, const char *buffer, unsigned length) {
-    unsigned size = 0;
-    for (uint32_t i = 0; i < scanner->open_heredocs.size; i++) {
-        Heredoc *h = array_get(&scanner->open_heredocs, i);
-        if (h->depth < EMPTY_SNAPSHOT) continue;
-        if (h->depth == UINT8_MAX && size < length)
-            size += read_bindings(&h->saved, buffer + size, scanner->open_heredocs.contents);
-        else if (!h->started) h->saved = (Bindings){.scope_count = 1, .scopes = {ISOLATED_SCOPE}};
-        else h->live_depth = 0;
-        h->depth = UINT8_MAX;
-    }
-    return size;
+    return size + write_bindings(buffer + size, room, &scanner->bindings, scanner->open_heredocs.contents, scanner->open_heredocs.size);
 }
 
 // code-gauge-allow functionNcss -- Read each field in the order written by serialize.
+// code-gauge-allow functionCognitiveComplexity -- The empty snapshot tag precedes the started flag that distinguishes a queued scope from its active outer scope.
 static inline void deserialize(Scanner *scanner, const char *buffer, unsigned length) {
     unsigned size = 0;
     scanner->has_leading_whitespace = false;
@@ -259,8 +245,10 @@ static inline void deserialize(Scanner *scanner, const char *buffer, unsigned le
     for (unsigned j = 0; j < open_heredoc_count; j++) {
         Heredoc heredoc = {0};
         heredoc.depth = (uint8_t)buffer[size++];
-        if (heredoc.depth >= EMPTY_SNAPSHOT) heredoc.binding_source = (uint8_t)buffer[size++];
-        else heredoc.saved.local_count = (uint8_t)buffer[size++];
+        if (heredoc.depth >= EMPTY_SNAPSHOT) {
+            heredoc.binding_source = (uint8_t)buffer[size++];
+            if (heredoc.depth == UINT8_MAX) size += read_bindings(&heredoc.saved, buffer + size, scanner->open_heredocs.contents);
+        } else heredoc.saved.local_count = (uint8_t)buffer[size++];
         heredoc.end_word_indentation_allowed = buffer[size] & 1;
         heredoc.allows_interpolation = buffer[size] & 2;
         heredoc.live_depth = (uint8_t)buffer[size++] >> 2;
@@ -275,16 +263,16 @@ static inline void deserialize(Scanner *scanner, const char *buffer, unsigned le
         }
 
         uint8_t word_length = buffer[size++];
-        if (word_length > 0) {
-            array_reserve(&heredoc.word, word_length);
-            memcpy(heredoc.word.contents, &buffer[size], word_length);
+        if (word_length) array_extend(&heredoc.word, word_length, buffer + size);
+        if (heredoc.depth == EMPTY_SNAPSHOT) {
+            heredoc.depth = UINT8_MAX;
+            if (heredoc.started) heredoc.live_depth = 0;
+            else heredoc.saved = (Bindings){.scope_count = 1, .scopes = {ISOLATED_SCOPE}};
         }
-        heredoc.word.size = word_length;
         size += word_length;
         array_push(&scanner->open_heredocs, heredoc);
     }
 
-    size += read_snapshots(scanner, buffer + size, length - size);
     if (size < length) size += read_bindings(&scanner->bindings, buffer + size, scanner->open_heredocs.contents);
     assert(size == length);
 }
