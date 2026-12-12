@@ -44,7 +44,7 @@ const ALPHA_CHAR = /[^\x00-\x1F\s0-9:;`"'@$#.,|^&<=>+\-*/\\%?!~()\[\]{}]/;
 // oxlint-disable-next-line unicorn/prefer-module -- This package is CommonJS, so tree-sitter loads grammar.js as CommonJS.
 module.exports = grammar({
   name: 'ruby',
-  inline: ($) => [$._arg_rhs, $._call_operator, $._assignment_value],
+  inline: ($) => [$._statement_expression, $._arg_rhs, $._call_operator, $._assignment_value],
   externals: ($) => [
     $._line_break,
     $._no_line_break,
@@ -99,6 +99,7 @@ module.exports = grammar({
     $._operand_heredoc,
     $._multi_target,
     $._binding_target,
+    $._bare_pattern_key,
   ],
 
   extras: ($) => [$.comment, $.heredoc_body, /\s/, /\\\r?\n/],
@@ -146,7 +147,6 @@ module.exports = grammar({
     _statement: ($) =>
       choice(
         alias($._multiple_assignment, $.assignment),
-        $.match_pattern,
         $.undef,
         $.alias,
         $.if_modifier,
@@ -156,8 +156,10 @@ module.exports = grammar({
         $.rescue_modifier,
         $.begin_block,
         $.end_block,
-        $._expression
+        $._statement_expression
       ),
+
+    _statement_expression: ($) => choice($.match_pattern, $._expression),
 
     method: ($) => seq('def', $._scope_open, $._method_rest),
 
@@ -324,19 +326,20 @@ module.exports = grammar({
     redo: ($) => prec.left(seq('redo', optional($.argument_list))),
     retry: ($) => prec.left(seq('retry', optional($.argument_list))),
 
-    if_modifier: ($) => prec(PREC.RESCUE, seq(field('body', $._statement), 'if', field('condition', $._expression))),
+    if_modifier: ($) =>
+      prec(PREC.RESCUE, seq(field('body', $._statement), 'if', field('condition', $._statement_expression))),
 
     unless_modifier: ($) =>
-      prec(PREC.RESCUE, seq(field('body', $._statement), 'unless', field('condition', $._expression))),
+      prec(PREC.RESCUE, seq(field('body', $._statement), 'unless', field('condition', $._statement_expression))),
 
     while_modifier: ($) =>
-      prec(PREC.RESCUE, seq(field('body', $._statement), 'while', field('condition', $._expression))),
+      prec(PREC.RESCUE, seq(field('body', $._statement), 'while', field('condition', $._statement_expression))),
 
     until_modifier: ($) =>
-      prec(PREC.RESCUE, seq(field('body', $._statement), 'until', field('condition', $._expression))),
+      prec(PREC.RESCUE, seq(field('body', $._statement), 'until', field('condition', $._statement_expression))),
 
     rescue_modifier: ($) =>
-      prec(PREC.RESCUE, seq(field('body', $._statement), 'rescue', field('handler', $._expression))),
+      prec(PREC.RESCUE, seq(field('body', $._statement), 'rescue', field('handler', $._statement_expression))),
 
     while: ($) => seq('while', field('condition', $._statement), field('body', $.do)),
 
@@ -387,9 +390,9 @@ module.exports = grammar({
 
     _guard: ($) => choice($.if_guard, $.unless_guard),
 
-    if_guard: ($) => seq('if', field('condition', $._expression)),
+    if_guard: ($) => seq('if', field('condition', $._statement_expression)),
 
-    unless_guard: ($) => seq('unless', field('condition', $._expression)),
+    unless_guard: ($) => seq('unless', field('condition', $._statement_expression)),
 
     _pattern_top_expr_body: ($) =>
       prec(
@@ -398,7 +401,7 @@ module.exports = grammar({
           $._pattern_expr,
           alias($._array_pattern_n, $.array_pattern),
           alias($._find_pattern_body, $.find_pattern),
-          alias($._hash_pattern_body, $.hash_pattern)
+          alias($._bare_hash_pattern_body, $.hash_pattern)
         )
       ),
 
@@ -443,33 +446,22 @@ module.exports = grammar({
         seq(field('class', $._pattern_constant), token.immediate('('), $._find_pattern_body, ')')
       ),
 
-    _hash_pattern_body: ($) =>
-      prec.right(
-        choice(
-          seq(commaSep1($.keyword_pattern), optional(',')),
-          seq(commaSep1($.keyword_pattern), ',', $._hash_pattern_any_rest),
-          $._hash_pattern_any_rest
-        )
-      ),
+    _bare_hash_pattern_body: ($) =>
+      hashPatternBody(alias($._bare_keyword_pattern, $.keyword_pattern), $._hash_pattern_any_rest),
+    _hash_pattern_body: ($) => hashPatternBody($.keyword_pattern, $._hash_pattern_any_rest),
 
+    _bare_keyword_pattern: ($) =>
+      keywordPattern(alias($._bare_pattern_key, $.hash_key_symbol), $._pattern_key, $._pattern_expr),
     keyword_pattern: ($) =>
-      prec.right(
-        -1,
-        seq(
-          field(
-            'key',
-            choice(
-              alias($._binding_target, $.hash_key_symbol),
-              alias(reserved('name', $.identifier), $.hash_key_symbol),
-              alias($.constant, $.hash_key_symbol),
-              alias($.identifier_suffix, $.hash_key_symbol),
-              alias($.constant_suffix, $.hash_key_symbol),
-              $.string
-            )
-          ),
-          token.immediate(':'),
-          optional(field('value', $._pattern_expr))
-        )
+      keywordPattern(alias($._binding_target, $.hash_key_symbol), $._pattern_key, $._pattern_expr),
+
+    _pattern_key: ($) =>
+      choice(
+        alias(reserved('name', $.identifier), $.hash_key_symbol),
+        alias($.constant, $.hash_key_symbol),
+        alias($.identifier_suffix, $.hash_key_symbol),
+        alias($.constant_suffix, $.hash_key_symbol),
+        $.string
       ),
 
     _hash_pattern_any_rest: ($) => choice($.hash_splat_parameter, $.hash_splat_nil),
@@ -912,7 +904,11 @@ module.exports = grammar({
 
     command_binary: ($) =>
       prec.left(
-        seq(field('left', $._expression), field('operator', choice('or', 'and')), field('right', $._expression))
+        seq(
+          field('left', $._expression),
+          field('operator', choice('or', 'and')),
+          field('right', $._statement_expression)
+        )
       ),
 
     unary: ($) =>
@@ -1294,6 +1290,23 @@ module.exports = grammar({
     _terminator: ($) => choice($._line_break, ';'),
   },
 });
+
+/**
+ * @param {Rule} keyword
+ * @param {Rule} rest
+ */
+function hashPatternBody(keyword, rest) {
+  return prec.right(choice(seq(commaSep1(keyword), optional(seq(',', optional(rest)))), rest));
+}
+
+/**
+ * @param {Rule} binding
+ * @param {Rule} key
+ * @param {Rule} value
+ */
+function keywordPattern(binding, key, value) {
+  return prec.right(-1, seq(field('key', choice(binding, key)), token.immediate(':'), optional(field('value', value))));
+}
 
 /**
  * @param {RuleOrLiteral} sign

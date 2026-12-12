@@ -1064,6 +1064,10 @@
           {
             "type": "_expression",
             "named": true
+          },
+          {
+            "type": "match_pattern",
+            "named": true
           }
         ]
       }
@@ -2128,6 +2132,10 @@
           {
             "type": "_expression",
             "named": true
+          },
+          {
+            "type": "match_pattern",
+            "named": true
           }
         ]
       }
@@ -2153,6 +2161,10 @@
         "types": [
           {
             "type": "_expression",
+            "named": true
+          },
+          {
+            "type": "match_pattern",
             "named": true
           }
         ]
@@ -3095,6 +3107,10 @@
           {
             "type": "_expression",
             "named": true
+          },
+          {
+            "type": "match_pattern",
+            "named": true
           }
         ]
       }
@@ -3598,6 +3614,10 @@
           {
             "type": "_expression",
             "named": true
+          },
+          {
+            "type": "match_pattern",
+            "named": true
           }
         ]
       }
@@ -3623,6 +3643,10 @@
         "types": [
           {
             "type": "_expression",
+            "named": true
+          },
+          {
+            "type": "match_pattern",
             "named": true
           }
         ]
@@ -3675,6 +3699,10 @@
         "types": [
           {
             "type": "_expression",
+            "named": true
+          },
+          {
+            "type": "match_pattern",
             "named": true
           }
         ]
@@ -3773,6 +3801,10 @@
         "types": [
           {
             "type": "_expression",
+            "named": true
+          },
+          {
+            "type": "match_pattern",
             "named": true
           }
         ]

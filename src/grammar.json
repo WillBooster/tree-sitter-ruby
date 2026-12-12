@@ -186,10 +186,6 @@
         },
         {
           "type": "SYMBOL",
-          "name": "match_pattern"
-        },
-        {
-          "type": "SYMBOL",
           "name": "undef"
         },
         {
@@ -223,6 +219,19 @@
         {
           "type": "SYMBOL",
           "name": "end_block"
+        },
+        {
+          "type": "SYMBOL",
+          "name": "_statement_expression"
+        }
+      ]
+    },
+    "_statement_expression": {
+      "type": "CHOICE",
+      "members": [
+        {
+          "type": "SYMBOL",
+          "name": "match_pattern"
         },
         {
           "type": "SYMBOL",
@@ -1628,7 +1637,7 @@
             "name": "condition",
             "content": {
               "type": "SYMBOL",
-              "name": "_expression"
+              "name": "_statement_expression"
             }
           }
         ]
@@ -1657,7 +1666,7 @@
             "name": "condition",
             "content": {
               "type": "SYMBOL",
-              "name": "_expression"
+              "name": "_statement_expression"
             }
           }
         ]
@@ -1686,7 +1695,7 @@
             "name": "condition",
             "content": {
               "type": "SYMBOL",
-              "name": "_expression"
+              "name": "_statement_expression"
             }
           }
         ]
@@ -1715,7 +1724,7 @@
             "name": "condition",
             "content": {
               "type": "SYMBOL",
-              "name": "_expression"
+              "name": "_statement_expression"
             }
           }
         ]
@@ -1744,7 +1753,7 @@
             "name": "handler",
             "content": {
               "type": "SYMBOL",
-              "name": "_expression"
+              "name": "_statement_expression"
             }
           }
         ]
@@ -2207,7 +2216,7 @@
           "name": "condition",
           "content": {
             "type": "SYMBOL",
-            "name": "_expression"
+            "name": "_statement_expression"
           }
         }
       ]
@@ -2224,7 +2233,7 @@
           "name": "condition",
           "content": {
             "type": "SYMBOL",
-            "name": "_expression"
+            "name": "_statement_expression"
           }
         }
       ]
@@ -2261,7 +2270,7 @@
             "type": "ALIAS",
             "content": {
               "type": "SYMBOL",
-              "name": "_hash_pattern_body"
+              "name": "_bare_hash_pattern_body"
             },
             "named": true,
             "value": "hash_pattern"
@@ -2661,6 +2670,88 @@
         }
       ]
     },
+    "_bare_hash_pattern_body": {
+      "type": "PREC_RIGHT",
+      "value": 0,
+      "content": {
+        "type": "CHOICE",
+        "members": [
+          {
+            "type": "SEQ",
+            "members": [
+              {
+                "type": "SEQ",
+                "members": [
+                  {
+                    "type": "ALIAS",
+                    "content": {
+                      "type": "SYMBOL",
+                      "name": "_bare_keyword_pattern"
+                    },
+                    "named": true,
+                    "value": "keyword_pattern"
+                  },
+                  {
+                    "type": "REPEAT",
+                    "content": {
+                      "type": "SEQ",
+                      "members": [
+                        {
+                          "type": "STRING",
+                          "value": ","
+                        },
+                        {
+                          "type": "ALIAS",
+                          "content": {
+                            "type": "SYMBOL",
+                            "name": "_bare_keyword_pattern"
+                          },
+                          "named": true,
+                          "value": "keyword_pattern"
+                        }
+                      ]
+                    }
+                  }
+                ]
+              },
+              {
+                "type": "CHOICE",
+                "members": [
+                  {
+                    "type": "SEQ",
+                    "members": [
+                      {
+                        "type": "STRING",
+                        "value": ","
+                      },
+                      {
+                        "type": "CHOICE",
+                        "members": [
+                          {
+                            "type": "SYMBOL",
+                            "name": "_hash_pattern_any_rest"
+                          },
+                          {
+                            "type": "BLANK"
+                          }
+                        ]
+                      }
+                    ]
+                  },
+                  {
+                    "type": "BLANK"
+                  }
+                ]
+              }
+            ]
+          },
+          {
+            "type": "SYMBOL",
+            "name": "_hash_pattern_any_rest"
+          }
+        ]
+      }
+    },
     "_hash_pattern_body": {
       "type": "PREC_RIGHT",
       "value": 0,
@@ -2699,51 +2790,30 @@
                 "type": "CHOICE",
                 "members": [
                   {
-                    "type": "STRING",
-                    "value": ","
+                    "type": "SEQ",
+                    "members": [
+                      {
+                        "type": "STRING",
+                        "value": ","
+                      },
+                      {
+                        "type": "CHOICE",
+                        "members": [
+                          {
+                            "type": "SYMBOL",
+                            "name": "_hash_pattern_any_rest"
+                          },
+                          {
+                            "type": "BLANK"
+                          }
+                        ]
+                      }
+                    ]
                   },
                   {
                     "type": "BLANK"
                   }
                 ]
-              }
-            ]
-          },
-          {
-            "type": "SEQ",
-            "members": [
-              {
-                "type": "SEQ",
-                "members": [
-                  {
-                    "type": "SYMBOL",
-                    "name": "keyword_pattern"
-                  },
-                  {
-                    "type": "REPEAT",
-                    "content": {
-                      "type": "SEQ",
-                      "members": [
-                        {
-                          "type": "STRING",
-                          "value": ","
-                        },
-                        {
-                          "type": "SYMBOL",
-                          "name": "keyword_pattern"
-                        }
-                      ]
-                    }
-                  }
-                ]
-              },
-              {
-                "type": "STRING",
-                "value": ","
-              },
-              {
-                "type": "SYMBOL",
-                "name": "_hash_pattern_any_rest"
               }
             ]
           },
@@ -2754,7 +2824,7 @@
         ]
       }
     },
-    "keyword_pattern": {
+    "_bare_keyword_pattern": {
       "type": "PREC_RIGHT",
       "value": -1,
       "content": {
@@ -2770,54 +2840,14 @@
                   "type": "ALIAS",
                   "content": {
                     "type": "SYMBOL",
-                    "name": "_binding_target"
-                  },
-                  "named": true,
-                  "value": "hash_key_symbol"
-                },
-                {
-                  "type": "ALIAS",
-                  "content": {
-                    "type": "RESERVED",
-                    "content": {
-                      "type": "SYMBOL",
-                      "name": "identifier"
-                    },
-                    "context_name": "name"
-                  },
-                  "named": true,
-                  "value": "hash_key_symbol"
-                },
-                {
-                  "type": "ALIAS",
-                  "content": {
-                    "type": "SYMBOL",
-                    "name": "constant"
-                  },
-                  "named": true,
-                  "value": "hash_key_symbol"
-                },
-                {
-                  "type": "ALIAS",
-                  "content": {
-                    "type": "SYMBOL",
-                    "name": "identifier_suffix"
-                  },
-                  "named": true,
-                  "value": "hash_key_symbol"
-                },
-                {
-                  "type": "ALIAS",
-                  "content": {
-                    "type": "SYMBOL",
-                    "name": "constant_suffix"
+                    "name": "_bare_pattern_key"
                   },
                   "named": true,
                   "value": "hash_key_symbol"
                 },
                 {
                   "type": "SYMBOL",
-                  "name": "string"
+                  "name": "_pattern_key"
                 }
               ]
             }
@@ -2847,6 +2877,109 @@
           }
         ]
       }
+    },
+    "keyword_pattern": {
+      "type": "PREC_RIGHT",
+      "value": -1,
+      "content": {
+        "type": "SEQ",
+        "members": [
+          {
+            "type": "FIELD",
+            "name": "key",
+            "content": {
+              "type": "CHOICE",
+              "members": [
+                {
+                  "type": "ALIAS",
+                  "content": {
+                    "type": "SYMBOL",
+                    "name": "_binding_target"
+                  },
+                  "named": true,
+                  "value": "hash_key_symbol"
+                },
+                {
+                  "type": "SYMBOL",
+                  "name": "_pattern_key"
+                }
+              ]
+            }
+          },
+          {
+            "type": "IMMEDIATE_TOKEN",
+            "content": {
+              "type": "STRING",
+              "value": ":"
+            }
+          },
+          {
+            "type": "CHOICE",
+            "members": [
+              {
+                "type": "FIELD",
+                "name": "value",
+                "content": {
+                  "type": "SYMBOL",
+                  "name": "_pattern_expr"
+                }
+              },
+              {
+                "type": "BLANK"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    "_pattern_key": {
+      "type": "CHOICE",
+      "members": [
+        {
+          "type": "ALIAS",
+          "content": {
+            "type": "RESERVED",
+            "content": {
+              "type": "SYMBOL",
+              "name": "identifier"
+            },
+            "context_name": "name"
+          },
+          "named": true,
+          "value": "hash_key_symbol"
+        },
+        {
+          "type": "ALIAS",
+          "content": {
+            "type": "SYMBOL",
+            "name": "constant"
+          },
+          "named": true,
+          "value": "hash_key_symbol"
+        },
+        {
+          "type": "ALIAS",
+          "content": {
+            "type": "SYMBOL",
+            "name": "identifier_suffix"
+          },
+          "named": true,
+          "value": "hash_key_symbol"
+        },
+        {
+          "type": "ALIAS",
+          "content": {
+            "type": "SYMBOL",
+            "name": "constant_suffix"
+          },
+          "named": true,
+          "value": "hash_key_symbol"
+        },
+        {
+          "type": "SYMBOL",
+          "name": "string"
+        }
+      ]
     },
     "_hash_pattern_any_rest": {
       "type": "CHOICE",
@@ -6459,7 +6592,7 @@
             "name": "right",
             "content": {
               "type": "SYMBOL",
-              "name": "_expression"
+              "name": "_statement_expression"
             }
           }
         ]
@@ -9496,9 +9629,14 @@
     {
       "type": "SYMBOL",
       "name": "_binding_target"
+    },
+    {
+      "type": "SYMBOL",
+      "name": "_bare_pattern_key"
     }
   ],
   "inline": [
+    "_statement_expression",
     "_arg_rhs",
     "_call_operator",
     "_assignment_value"
