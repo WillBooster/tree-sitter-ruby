@@ -756,7 +756,7 @@ static inline bool scan_open_delimiter(Scanner *scanner, TSLexer *lexer, Literal
                 return false;
             }
             advance(lexer);
-            bool typed = lexer->lookahead != 0 && strchr("srxqQwiWI", lexer->lookahead) != NULL;
+            bool typed = lexer->lookahead != 0 && strchr("srxqQ", lexer->lookahead) != NULL;
 
             switch (lexer->lookahead) {
                 case 's':
@@ -918,6 +918,7 @@ static inline bool scan_open_delimiter(Scanner *scanner, TSLexer *lexer, Literal
             }
 
             advance(lexer);
+            if (literal->open_delimiter == '\r' && lexer->lookahead == '\n') advance(lexer);
             return true;
 
         default:
@@ -1055,7 +1056,7 @@ static inline bool scan_heredoc_content(Scanner *scanner, TSLexer *lexer) {
                     lexer->result_symbol = HEREDOC_CONTENT;
                 } else {
                     if (heredoc->continues_host) {
-                        if (index + 1 < scanner->open_heredocs.size) {
+                        if (index + 1 < scanner->open_heredocs.size && !array_get(&scanner->open_heredocs, index + 1)->started) {
                             array_get(&scanner->open_heredocs, index + 1)->continues_host = true;
                         } else {
                             if (lexer->lookahead == '\r') advance(lexer);
@@ -1211,6 +1212,7 @@ static inline bool scan_literal_content(Scanner *scanner, TSLexer *lexer, const 
                     lexer->result_symbol = STRING_CONTENT;
                 } else {
                     advance(lexer);
+                    if (literal->close_delimiter == '\r' && lexer->lookahead == '\n') advance(lexer);
                     if (literal->type == REGEX_START) {
                         while (iswlower(lexer->lookahead)) {
                             advance(lexer);

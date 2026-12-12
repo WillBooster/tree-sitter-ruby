@@ -1239,10 +1239,6 @@
       "required": false,
       "types": [
         {
-          "type": "_arg",
-          "named": true
-        },
-        {
           "type": "argument_list",
           "named": true
         }
@@ -1282,11 +1278,15 @@
         "required": false,
         "types": [
           {
-            "type": "_method_name",
+            "type": "constant",
             "named": true
           },
           {
-            "type": "_variable",
+            "type": "identifier",
+            "named": true
+          },
+          {
+            "type": "operator",
             "named": true
           }
         ]
@@ -2624,10 +2624,6 @@
       "required": false,
       "types": [
         {
-          "type": "_arg",
-          "named": true
-        },
-        {
           "type": "argument_list",
           "named": true
         }
@@ -3135,15 +3131,7 @@
       "required": false,
       "types": [
         {
-          "type": "_arg",
-          "named": true
-        },
-        {
           "type": "argument_list",
-          "named": true
-        },
-        {
-          "type": "parenthesized_statements",
           "named": true
         }
       ]
@@ -3791,10 +3779,6 @@
       "multiple": false,
       "required": false,
       "types": [
-        {
-          "type": "_arg",
-          "named": true
-        },
         {
           "type": "argument_list",
           "named": true

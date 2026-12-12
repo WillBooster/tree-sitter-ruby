@@ -22,26 +22,29 @@ end
       (identifier))
     (body_statement
       (return
-        (parenthesized_statements
-          (binary
-            (identifier)
-            (simple_symbol))
-          (call
+        (argument_list
+          (parenthesized_statements
+            (binary
+              (identifier)
+              (simple_symbol))
+            (call
+              (identifier)
+              (identifier)))))))
+  (method
+    (identifier)
+    (body_statement
+      (return
+        (argument_list
+          (parenthesized_statements
             (identifier)
             (identifier))))))
   (method
     (identifier)
     (body_statement
       (return
-        (parenthesized_statements
-          (identifier)
-          (identifier)))))
-  (method
-    (identifier)
-    (body_statement
-      (return
-        (parenthesized_statements
-          (identifier))))))
+        (argument_list
+          (parenthesized_statements
+            (identifier)))))))
 
 ====================================
 Whitespace-delimited typed literals
@@ -146,9 +149,10 @@ TEXT
     (identifier)
     (body_statement
       (return
-        (call
-          (heredoc_beginning)
-          (identifier)))
+        (argument_list
+          (call
+            (heredoc_beginning)
+            (identifier))))
       (heredoc_body
         (heredoc_content)
         (heredoc_end))))

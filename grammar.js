@@ -107,6 +107,8 @@ module.exports = grammar({
     name: () => [],
   },
 
+  conflicts: ($) => [[$._statements, $._return_statement_group]],
+
   supertypes: ($) => [
     $._statement,
     $._arg,
@@ -177,7 +179,7 @@ module.exports = grammar({
         field(
           'body',
           choice(
-            alias($._endless_command, $.call),
+            $._endless_command,
             alias($.return_command, $.return),
             alias($.yield_command, $.yield),
             alias($._negated_endless_command, $.unary),
@@ -186,20 +188,16 @@ module.exports = grammar({
         )
       ),
 
-    _endless_command: ($) =>
-      seq(
-        choice($._call, field('method', choice($._variable, $._function_identifier))),
-        field('arguments', alias($.command_argument_list, $.argument_list))
-      ),
+    _endless_command: ($) => choice(alias($.command_call, $.call), alias($.command_call_with_block, $.call)),
 
     _negated_endless_command: ($) =>
-      prec.right(PREC.NOT, seq(field('operator', 'not'), field('operand', alias($._endless_command, $.call)))),
+      prec.right(PREC.NOT, seq(field('operator', 'not'), field('operand', $._endless_command))),
 
     _rescued_endless_command: ($) =>
       prec(
         PREC.RESCUE,
         seq(
-          field('body', choice(alias($._endless_command, $.call), alias($._negated_endless_command, $.unary))),
+          field('body', choice($._endless_command, alias($._negated_endless_command, $.unary))),
           'rescue',
           field('handler', $._arg)
         )
@@ -318,24 +316,12 @@ module.exports = grammar({
     yield_command: ($) => prec.left(seq('yield', alias($.command_argument_list, $.argument_list))),
     break_command: ($) => prec.left(seq('break', alias($.command_argument_list, $.argument_list))),
     next_command: ($) => prec.left(seq('next', alias($.command_argument_list, $.argument_list))),
-    return: ($) =>
-      prec.left(
-        seq(
-          'return',
-          optional(
-            choice(
-              $.argument_list,
-              alias($._return_statement_group, $.parenthesized_statements),
-              seq($._operand_heredoc, $._arg)
-            )
-          )
-        )
-      ),
-    yield: ($) => prec.left(seq('yield', optional(choice($.argument_list, seq($._operand_heredoc, $._arg))))),
+    return: ($) => prec.left(seq('return', optional($._jump_arguments))),
+    yield: ($) => prec.left(seq('yield', optional($.argument_list))),
     _return_statement_group: ($) =>
       seq(token.immediate('('), optional($._statement), $._terminator, optional($._statements), ')'),
-    break: ($) => prec.left(seq('break', optional(choice($.argument_list, seq($._operand_heredoc, $._arg))))),
-    next: ($) => prec.left(seq('next', optional(choice($.argument_list, seq($._operand_heredoc, $._arg))))),
+    break: ($) => prec.left(seq('break', optional($._jump_arguments))),
+    next: ($) => prec.left(seq('next', optional($._jump_arguments))),
     redo: ($) => prec.left(seq('redo', optional($.argument_list))),
     retry: ($) => prec.left(seq('retry', optional($.argument_list))),
 
@@ -680,6 +666,7 @@ module.exports = grammar({
     _primary: ($) =>
       choice(
         $.parenthesized_statements,
+        alias($._return_statement_group, $.parenthesized_statements),
         $._lhs,
         alias($._function_identifier_call, $.call),
         $.call,
@@ -750,7 +737,11 @@ module.exports = grammar({
 
     command_call: ($) =>
       seq(
-        choice($._call, $._chained_command_call, field('method', choice($._variable, $._function_identifier))),
+        choice(
+          $._call,
+          $._chained_command_call,
+          field('method', choice($.identifier, $.constant, $._function_identifier))
+        ),
         field('arguments', alias($.command_argument_list, $.argument_list))
       ),
 
@@ -758,7 +749,7 @@ module.exports = grammar({
       const receiver = choice(
         $._call,
         $._chained_command_call,
-        field('method', choice($._variable, $._function_identifier))
+        field('method', choice($.identifier, $.constant, $._function_identifier))
       );
       const args = field('arguments', alias($.command_argument_list, $.argument_list));
       const block = field('block', $.block);
@@ -797,7 +788,7 @@ module.exports = grammar({
     },
 
     call: ($) => {
-      const receiver = choice($._call, field('method', choice($._variable, $._function_identifier)));
+      const receiver = choice($._call, field('method', choice($.identifier, $.constant, $._function_identifier)));
 
       const args = field('arguments', $.argument_list);
       const receiverArguments = seq(
@@ -815,6 +806,11 @@ module.exports = grammar({
         prec(PREC.DO_BLOCK, seq(receiver, doBlock))
       );
     },
+
+    _jump_arguments: ($) =>
+      choice($.argument_list, seq($._operand_heredoc, alias($._heredoc_argument_list, $.argument_list))),
+
+    _heredoc_argument_list: ($) => prec.right(commaSep1($._arg)),
 
     command_argument_list: ($) => prec.right(commaSep1($._argument)),
 
@@ -1311,12 +1307,7 @@ module.exports = grammar({
     _bare_lambda_default_call: ($) =>
       choice(
         seq(field('method', $.identifier), field('arguments', $.argument_list)),
-        seq(
-          field('receiver', $._primary),
-          field('operator', choice('.', '&.', '::')),
-          field('method', $._method_name),
-          optional(field('arguments', $.argument_list))
-        )
+        prec(1, seq($._call, optional(field('arguments', $.argument_list))))
       ),
 
     _parenthesized_lambda_parameters: ($) =>
