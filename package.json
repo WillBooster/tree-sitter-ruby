@@ -7,7 +7,7 @@
     "ruby",
     "tree-sitter"
   ],
-  "license": "MIT",
+  "license": "MIT AND Unicode-3.0",
   "author": "WillBooster Inc.",
   "repository": {
     "type": "git",
@@ -15,6 +15,7 @@
   },
   "files": [
     "grammar.js",
+    "src/unicodeCharacterClasses.json",
     "tree-sitter.json",
     "src/node-types.json",
     "*.wasm"

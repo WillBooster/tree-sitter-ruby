@@ -12,7 +12,7 @@
   ],
   "metadata": {
     "version": "0.23.1",
-    "license": "MIT",
+    "license": "MIT AND Unicode-3.0",
     "description": "Ruby grammar for tree-sitter",
     "authors": [
       {
