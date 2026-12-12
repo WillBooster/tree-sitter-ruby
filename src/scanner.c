@@ -92,7 +92,7 @@ typedef struct {
 
 typedef struct {
     String word;
-    uint8_t depth;
+    uint8_t depth, next_in_scope;
     Bindings saved;
     bool end_word_indentation_allowed;
     bool allows_interpolation;
@@ -151,12 +151,11 @@ static unsigned read_bindings(Bindings *b, const char *src) {
     return bindings_size(b);
 }
 
+// code-gauge-allow functionNcss -- Keep the serialized field order visible alongside its decoder.
 static inline unsigned serialize(Scanner *scanner, char *buffer) {
     unsigned size = 0;
 
-    if (scanner->literal_stack.size * 5 + 2 >= TREE_SITTER_SERIALIZATION_BUFFER_SIZE) {
-        return 0;
-    }
+    if (scanner->literal_stack.size * 5 + 2 >= TREE_SITTER_SERIALIZATION_BUFFER_SIZE) return 0;
 
     buffer[size++] = (char)scanner->literal_stack.size;
     for (uint32_t i = 0; i < scanner->literal_stack.size; i++) {
@@ -172,8 +171,9 @@ static inline unsigned serialize(Scanner *scanner, char *buffer) {
     for (uint32_t i = 0; i < scanner->open_heredocs.size; i++) {
         Heredoc *heredoc = array_get(&scanner->open_heredocs, i);
         unsigned saved = heredoc->depth == UINT8_MAX ? bindings_size(&heredoc->saved) : 0;
-        if (heredoc->word.size > UINT8_MAX || size + 4 + saved + heredoc->word.size > TREE_SITTER_SERIALIZATION_BUFFER_SIZE) return 0;
+        if (heredoc->word.size > UINT8_MAX || size + 5 + saved + heredoc->word.size > TREE_SITTER_SERIALIZATION_BUFFER_SIZE) return 0;
         buffer[size++] = (char)heredoc->depth;
+        buffer[size++] = (char)(saved ? heredoc->next_in_scope : heredoc->saved.local_count);
         if (saved) size += write_bindings(buffer + size, &heredoc->saved);
         buffer[size++] = (char)(heredoc->end_word_indentation_allowed | heredoc->allows_interpolation << 1);
         buffer[size++] = (char)(heredoc->started | heredoc->mid_line << 1 | heredoc->escaped_newline << 2);
@@ -195,9 +195,7 @@ static inline void deserialize(Scanner *scanner, const char *buffer, unsigned le
     scanner->has_leading_whitespace = false;
     reset(scanner);
 
-    if (length == 0) {
-        return;
-    }
+    if (!length) return;
 
     uint8_t literal_depth = buffer[size++];
     for (unsigned j = 0; j < literal_depth; j++) {
@@ -214,7 +212,10 @@ static inline void deserialize(Scanner *scanner, const char *buffer, unsigned le
     for (unsigned j = 0; j < open_heredoc_count; j++) {
         Heredoc heredoc = {0};
         heredoc.depth = (uint8_t)buffer[size++];
-        if (heredoc.depth == UINT8_MAX) size += read_bindings(&heredoc.saved, buffer + size);
+        if (heredoc.depth == UINT8_MAX) {
+            heredoc.next_in_scope = (uint8_t)buffer[size++];
+            size += read_bindings(&heredoc.saved, buffer + size);
+        } else heredoc.saved.local_count = (uint8_t)buffer[size++];
         heredoc.end_word_indentation_allowed = buffer[size] & 1;
         heredoc.allows_interpolation = buffer[size++] & 2;
         heredoc.started = buffer[size] & 1;
@@ -281,33 +282,36 @@ static inline bool line_starts_with_and_or(TSLexer *lexer) {
            (strcmp(word, "and") == 0 || strcmp(word, "or") == 0);
 }
 
-static inline bool is_local(const Scanner *scanner, uint32_t hash) {
-    uint8_t first_visible = 0;
-    for (uint8_t i = scanner->bindings.scope_count; i > 0; i--) {
-        if (scanner->bindings.scopes[i - 1] & ISOLATED_SCOPE) {
-            first_visible = scanner->bindings.scopes[i - 1] & ~ISOLATED_SCOPE;
-            break;
-        }
+static inline uint8_t first_visible_local(const Bindings *bindings) {
+    for (uint8_t i = bindings->scope_count; i > 0; i--) {
+        if (bindings->scopes[i - 1] & ISOLATED_SCOPE) return bindings->scopes[i - 1] & ~ISOLATED_SCOPE;
     }
-    for (uint8_t i = scanner->bindings.local_count; i > first_visible; i--) {
-        if (scanner->bindings.locals[i - 1] == hash) {
-            return true;
-        }
+    return 0;
+}
+
+static inline bool is_local(const Bindings *bindings, uint32_t hash) {
+    for (uint8_t i = first_visible_local(bindings); i < bindings->local_count; i++) {
+        if (bindings->locals[i] == hash) return true;
     }
     return false;
 }
 
-static inline void bind_local(Scanner *scanner, uint32_t hash) {
-    if (scanner->bindings.local_count < MAX_LOCALS && !is_local(scanner, hash)) {
-        scanner->bindings.locals[scanner->bindings.local_count++] = hash;
+static inline void bind_local(Bindings *bindings, uint32_t hash) {
+    if (bindings->local_count < MAX_LOCALS && !is_local(bindings, hash)) {
+        bindings->locals[bindings->local_count++] = hash;
     }
 }
 
 static void save_pending_bindings(Scanner *scanner) {
+    Heredoc *previous = NULL;
     for (uint32_t i = 0; i < scanner->open_heredocs.size; i++) {
         Heredoc *h = array_get(&scanner->open_heredocs, i);
         if (!h->started && h->allows_interpolation && h->depth == scanner->bindings.scope_count) {
+            if (previous) previous->next_in_scope = (uint8_t)(h - previous);
+            previous = h;
+            uint8_t at_opener = h->saved.local_count;
             h->saved = scanner->bindings;
+            h->saved.local_count = at_opener;
             h->depth = UINT8_MAX;
         }
     }
@@ -436,12 +440,12 @@ static bool binding_end(TSLexer *lexer, bool pending, bool pattern) {
 
 static inline bool scan_local_variable(Scanner *scanner, TSLexer *lexer, uint32_t hash, const bool *valid_symbols, bool pending) {
     bool gap = scan_inline_space(lexer);
-    bool operand = gap && lexer->lookahead > 0 && lexer->lookahead < 128 && strchr("<+-*&%/[", lexer->lookahead) != NULL && is_local(scanner, hash);
+    bool operand = gap && lexer->lookahead > 0 && lexer->lookahead < 128 && strchr("<+-*&%/[", lexer->lookahead) != NULL && is_local(&scanner->bindings, hash);
     bool first = valid_symbols[MULTI_TARGET] && lexer->lookahead == ',';
     // An expression after => in an argument list can be a hash value instead of a pattern.
     bool target = valid_symbols[BINDING_TARGET] && !valid_symbols[UNARY_MINUS] && binding_end(lexer, pending, !valid_symbols[LOCAL_VARIABLE]);
     if (!first && !target && !operand && !scan_assignment(lexer)) return false;
-    bind_local(scanner, hash);
+    bind_local(&scanner->bindings, hash);
     lexer->result_symbol = first ? MULTI_TARGET : target ? BINDING_TARGET : LOCAL_VARIABLE;
     return true;
 }
@@ -1072,6 +1076,11 @@ static inline bool scan_heredoc_content(Scanner *scanner, TSLexer *lexer) {
                     if (lexer->lookahead == '\n') advance(lexer);
                     lexer->mark_end(lexer);
                 }
+                if (heredoc->next_in_scope) {
+                    Bindings *next = &heredoc[heredoc->next_in_scope].saved;
+                    for (unsigned i = first_visible_local(&scanner->bindings); i < scanner->bindings.local_count; i++)
+                        bind_local(next, scanner->bindings.locals[i]);
+                }
                 if (heredoc->depth == UINT8_MAX) scanner->bindings = heredoc->saved;
                 array_delete(&heredoc->word);
                 array_erase(&scanner->open_heredocs, index);
@@ -1496,18 +1505,18 @@ static inline bool scan(Scanner *scanner, TSLexer *lexer, const bool *valid_symb
             if (lexer->lookahead != ':' && (strcmp(word, "do") == 0 || strcmp(word, "nil") == 0)) {
                 return false;
             }
-            bind_local(scanner, hash);
+            bind_local(&scanner->bindings, hash);
             lexer->result_symbol = PARAMETER_BINDING;
             return true;
         }
         if (lexer->lookahead == ':' && pattern_key) {
             if (!shorthand_key(lexer, valid_symbols)) return false;
-            bind_local(scanner, hash);
+            bind_local(&scanner->bindings, hash);
             lexer->result_symbol = valid_symbols[BARE_PATTERN_KEY] ? BARE_PATTERN_KEY : BINDING_TARGET;
             return true;
         }
         if (scanner->bindings.scope_count && !(scanner->bindings.scopes[scanner->bindings.scope_count - 1] & ISOLATED_SCOPE) &&
-            word[0] == '_' && word[1] >= '1' && word[1] <= '9' && !word[2]) bind_local(scanner, hash);
+            word[0] == '_' && word[1] >= '1' && word[1] <= '9' && !word[2]) bind_local(&scanner->bindings, hash);
         if (lexer->lookahead == ':' || lexer->lookahead == '!') {
             return scan_suffixed_word_rest(lexer, valid_symbols);
         }
@@ -1558,7 +1567,7 @@ static inline bool scan(Scanner *scanner, TSLexer *lexer, const bool *valid_symb
             }
             advance(lexer);
 
-            Heredoc heredoc = {.depth = scanner->bindings.scope_count};
+            Heredoc heredoc = {.depth = scanner->bindings.scope_count, .saved.local_count = scanner->bindings.local_count};
             if (lexer->lookahead == '-' || lexer->lookahead == '~') {
                 advance(lexer);
                 heredoc.end_word_indentation_allowed = true;
@@ -1584,7 +1593,7 @@ static inline bool scan(Scanner *scanner, TSLexer *lexer, const bool *valid_symb
             if (literal.type == STRING_START && pattern_key) {
                 lexer->mark_end(lexer);
                 uint32_t hash = 2166136261u;
-                if (scan_quoted_key(lexer, literal, &hash) && shorthand_key(lexer, valid_symbols)) bind_local(scanner, hash);
+                if (scan_quoted_key(lexer, literal, &hash) && shorthand_key(lexer, valid_symbols)) bind_local(&scanner->bindings, hash);
             }
             array_push(&scanner->literal_stack, literal);
             lexer->result_symbol = literal.type;
