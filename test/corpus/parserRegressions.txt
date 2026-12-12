@@ -478,3 +478,30 @@ x = a in b
     value: (unary
       operand: (identifier))
     pattern: (identifier)))
+
+=============================================
+Pattern tests after rescued commands
+=============================================
+
+x = puts 1 rescue b in y
+puts 1 rescue b in y
+
+---
+
+(program
+  (test_pattern
+    value: (assignment
+      left: (identifier)
+      right: (rescue_modifier
+        body: (call
+          method: (identifier)
+          arguments: (argument_list (integer)))
+        handler: (identifier)))
+    pattern: (identifier))
+  (rescue_modifier
+    body: (call
+      method: (identifier)
+      arguments: (argument_list (integer)))
+    handler: (test_pattern
+      value: (identifier)
+      pattern: (identifier))))

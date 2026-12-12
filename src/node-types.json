@@ -90,10 +90,6 @@
         "named": true
       },
       {
-        "type": "test_pattern",
-        "named": true
-      },
-      {
         "type": "unary",
         "named": true
       },
@@ -584,6 +580,10 @@
         "named": true
       },
       {
+        "type": "test_pattern",
+        "named": true
+      },
+      {
         "type": "undef",
         "named": true
       },
@@ -956,6 +956,10 @@
           {
             "type": "range",
             "named": true
+          },
+          {
+            "type": "test_pattern",
+            "named": true
           }
         ]
       },
@@ -1087,6 +1091,10 @@
           },
           {
             "type": "range",
+            "named": true
+          },
+          {
+            "type": "test_pattern",
             "named": true
           }
         ]
@@ -2176,6 +2184,10 @@
           {
             "type": "match_pattern",
             "named": true
+          },
+          {
+            "type": "test_pattern",
+            "named": true
           }
         ]
       }
@@ -2205,6 +2217,10 @@
           },
           {
             "type": "match_pattern",
+            "named": true
+          },
+          {
+            "type": "test_pattern",
             "named": true
           }
         ]
@@ -3163,6 +3179,10 @@
           {
             "type": "match_pattern",
             "named": true
+          },
+          {
+            "type": "test_pattern",
+            "named": true
           }
         ]
       }
@@ -3523,15 +3543,7 @@
         "required": true,
         "types": [
           {
-            "type": "_arg",
-            "named": true
-          },
-          {
-            "type": "method",
-            "named": true
-          },
-          {
-            "type": "singleton_method",
+            "type": "_expression",
             "named": true
           }
         ]
@@ -3567,6 +3579,10 @@
         "types": [
           {
             "type": "_expression",
+            "named": true
+          },
+          {
+            "type": "test_pattern",
             "named": true
           }
         ]
@@ -3678,6 +3694,10 @@
           {
             "type": "match_pattern",
             "named": true
+          },
+          {
+            "type": "test_pattern",
+            "named": true
           }
         ]
       }
@@ -3707,6 +3727,10 @@
           },
           {
             "type": "match_pattern",
+            "named": true
+          },
+          {
+            "type": "test_pattern",
             "named": true
           }
         ]
@@ -3763,6 +3787,10 @@
           },
           {
             "type": "match_pattern",
+            "named": true
+          },
+          {
+            "type": "test_pattern",
             "named": true
           }
         ]
@@ -3865,6 +3893,10 @@
           },
           {
             "type": "match_pattern",
+            "named": true
+          },
+          {
+            "type": "test_pattern",
             "named": true
           }
         ]

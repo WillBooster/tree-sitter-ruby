@@ -56,7 +56,15 @@ function characterClass(ranges) {
 // oxlint-disable-next-line unicorn/prefer-module -- This package is CommonJS, so tree-sitter loads grammar.js as CommonJS.
 module.exports = grammar({
   name: 'ruby',
-  inline: ($) => [$._command_head, $._call_prefix, $._call_operator, $._method_identifier, $._operator_operand],
+  inline: ($) => [
+    $._bare_method,
+    $._command_arguments,
+    $._command_head,
+    $._call_prefix,
+    $._call_operator,
+    $._method_identifier,
+    $._operator_operand,
+  ],
   externals: ($) => [
     $._line_break,
     $._no_line_break,
@@ -177,7 +185,8 @@ module.exports = grammar({
         $._statement_expression
       ),
 
-    _statement_expression: ($) => prec.left(choice($.match_pattern, $._expression)),
+    _statement_expression: ($) => prec.left(choice($.match_pattern, $._pattern_expression)),
+    _pattern_expression: ($) => prec(-1, choice($.test_pattern, $._expression)),
 
     method: ($) => seq('def', $._method_scope_open, $._method_rest, $._scope_close),
 
@@ -218,7 +227,10 @@ module.exports = grammar({
       ),
 
     _negated_endless_command: ($) =>
-      prec.right(PREC.NOT, seq(field('operator', 'not'), field('operand', alias($.command_call, $.call)))),
+      prec.right(
+        PREC.NOT,
+        seq(field('operator', 'not'), field('operand', choice($._arg, alias($.command_call, $.call))))
+      ),
 
     _rescued_endless_command: ($) =>
       prec(PREC.RESCUE, seq(field('body', $._endless_command), 'rescue', field('handler', $._arg))),
@@ -643,7 +655,6 @@ module.exports = grammar({
         alias($.yield_command, $.yield),
         alias($.break_command, $.break),
         alias($.next_command, $.next),
-        $.test_pattern,
         $._arg
       ),
 
@@ -657,10 +668,7 @@ module.exports = grammar({
       ),
 
     test_pattern: ($) =>
-      prec(
-        PREC.PATTERN,
-        seq(field('value', choice($._arg, $._command_definition)), 'in', field('pattern', $._pattern_top_expr_body))
-      ),
+      prec(PREC.PATTERN, seq(field('value', $._expression), 'in', field('pattern', $._pattern_top_expr_body))),
 
     _arg: ($) => $._operator_operand,
     _operator_operand: ($) => choice($.return, $.break, $.next, $._value_arg),
@@ -756,23 +764,25 @@ module.exports = grammar({
         )
       ),
 
-    _command_head: ($) => choice($._call, field('method', choice($._callable, $._function_identifier))),
+    _bare_method: ($) => field('method', choice($._callable, $._function_identifier)),
+    _command_arguments: ($) => field('arguments', alias($.command_argument_list, $.argument_list)),
+    _command_head: ($) => choice($._call, $._bare_method),
 
-    command_call: ($) => seq($._command_head, field('arguments', alias($.command_argument_list, $.argument_list))),
+    command_call: ($) => choice($._bare_command, seq($._call, $._command_arguments)),
+    _bare_command: ($) => seq($._bare_method, $._command_arguments),
 
     call: ($) => {
       const receiver = $._command_head;
 
       const args = field('arguments', $.argument_list);
-      const commandArgs = field('arguments', alias($.command_argument_list, $.argument_list));
       const receiverArguments = seq(choice(receiver, $._call_prefix), args);
 
       const block = field('block', $.block);
       const doBlock = field('block', $.do_block);
       return choice(
         receiverArguments,
-        seq(receiver, prec(PREC.CURLY_BLOCK, seq(commandArgs, block))),
-        seq(receiver, prec(PREC.DO_BLOCK, seq(commandArgs, doBlock))),
+        seq(receiver, prec(PREC.CURLY_BLOCK, seq($._command_arguments, block))),
+        seq(receiver, prec(PREC.DO_BLOCK, seq($._command_arguments, doBlock))),
         prec(PREC.CURLY_BLOCK, seq(receiverArguments, block)),
         prec(PREC.DO_BLOCK, seq(receiverArguments, doBlock)),
         prec(PREC.CURLY_BLOCK, seq(receiver, block)),
@@ -788,6 +798,7 @@ module.exports = grammar({
 
     _argument: ($) =>
       prec.left(
+        PREC.PATTERN + 1,
         choice($._expression, $.splat_argument, $.hash_splat_argument, $.forward_argument, $.block_argument, $.pair)
       ),
 
@@ -905,7 +916,7 @@ module.exports = grammar({
     command_binary: ($) =>
       prec.left(
         seq(
-          field('left', $._expression),
+          field('left', $._pattern_expression),
           field('operator', choice('or', 'and')),
           field('right', $._statement_expression)
         )
@@ -923,7 +934,17 @@ module.exports = grammar({
         $._arg
       ),
 
-    command_unary: ($) => unaryExpression(choice(alias($._unary_minus, '-'), alias($._unary_plus, '+')), $._expression),
+    command_unary: ($) =>
+      choice(
+        prec.right(
+          PREC.NOT,
+          seq(
+            field('operator', 'not'),
+            field('operand', choice(alias($._bare_command, $.call), $._expression, $.test_pattern))
+          )
+        ),
+        unaryExpression(choice(alias($._unary_minus, '-'), alias($._unary_plus, '+')), $._expression)
+      ),
 
     // `not` binds tightly only to adjacent parentheses: `not (a).b` negates `(a).b`.
     parenthesized_unary: ($) =>
@@ -1313,7 +1334,6 @@ function keywordPattern(binding, key, value) {
 function unaryExpression(sign, operand, argument = operand) {
   return choice(
     prec(PREC.DEFINED, seq(field('operator', 'defined?'), field('operand', argument))),
-    prec.right(PREC.NOT, seq(field('operator', 'not'), field('operand', argument))),
     prec.right(PREC.UNARY_MINUS, seq(field('operator', sign), field('operand', operand))),
     prec.right(PREC.COMPLEMENT, seq(field('operator', choice('!', '~')), field('operand', operand)))
   );
