@@ -1417,7 +1417,8 @@ static inline bool scan(Scanner *scanner, TSLexer *lexer, const bool *valid_symb
 
     if (!error_recovery && !lexer->is_at_included_range_start(lexer) &&
         ((lexer->lookahead == 'i' && valid_symbols[IMAGINARY_SUFFIX]) ||
-         (lexer->lookahead == 'r' && (valid_symbols[RATIONAL_SUFFIX] || valid_symbols[RATIONAL_IMAGINARY_SUFFIX])))) {
+         (lexer->lookahead == 'r' && (valid_symbols[RATIONAL_SUFFIX] || valid_symbols[RATIONAL_IMAGINARY_SUFFIX]))) &&
+        !is_at_line_start(lexer)) {
         return scan_numeric_suffix(lexer, valid_symbols);
     }
 
