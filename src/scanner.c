@@ -107,8 +107,8 @@ typedef struct {
 typedef struct {
     bool has_leading_whitespace;
     // The continuation decision depends only on source bytes, so parse branches share it across deserialization.
-    uint32_t comments_start, comments_end;
-    bool comments_continue;
+    uint32_t trivia_start, trivia_end;
+    bool trivia_continue;
     Array(Literal) literal_stack;
     Array(Heredoc) open_heredocs;
     Bindings bindings;
@@ -1303,11 +1303,33 @@ static inline bool scan(Scanner *scanner, TSLexer *lexer, const bool *valid_symb
     }
 
     TSLexerCheckpoint before_space;
-    if (endless) lexer->get_checkpoint(lexer, &before_space);
+    TSLexerPosition start;
+    if (endless && !pending) {
+        lexer->get_position(lexer, &start);
+        if (start.bytes >= scanner->trivia_start && start.bytes < scanner->trivia_end) {
+            lexer->mark_end(lexer);
+            return !scanner->trivia_continue && scan_scope_token(scanner, lexer, valid_symbols);
+        }
+        lexer->get_checkpoint(lexer, &before_space);
+    }
     lexer->result_symbol = NONE;
     if (!scan_whitespace(scanner, lexer, valid_symbols, pending)) return false;
-    if (endless && (lexer->result_symbol == LINE_BREAK ||
-        (lexer->result_symbol == NONE && lexer->lookahead < 128 && strchr(";)]}", lexer->lookahead))))
+    if (endless && !pending && (lexer->result_symbol == LINE_BREAK ||
+        (lexer->result_symbol == NONE && lexer->lookahead == '#'))) {
+        lexer->mark_end_at(lexer, &before_space);
+        bool comments = lexer->result_symbol == NONE;
+        while (comments && lexer->lookahead == '#') {
+            if (scan_line_comment(lexer)) { comments = false; break; }
+            while (is_ascii_space(lexer->lookahead)) advance(lexer);
+        }
+        TSLexerPosition end;
+        lexer->get_position(lexer, &end);
+        scanner->trivia_start = start.bytes;
+        scanner->trivia_end = end.bytes;
+        scanner->trivia_continue = comments && continues_expression(lexer);
+        return !scanner->trivia_continue && scan_scope_token(scanner, lexer, valid_symbols);
+    }
+    if (endless && lexer->result_symbol == NONE && lexer->lookahead < 128 && strchr(";)]}", lexer->lookahead))
         return scan_scope_token(scanner, lexer, valid_symbols);
     if (lexer->result_symbol != NONE) return true;
 
@@ -1319,24 +1341,6 @@ static inline bool scan(Scanner *scanner, TSLexer *lexer, const bool *valid_symb
     if (endless && lexer->lookahead == ',' && !valid_symbols[COMMAND_SCOPE_CLOSE]) return scan_scope_token(scanner, lexer, valid_symbols);
     switch (lexer->lookahead) {
         case '#':
-            if (endless && !pending) {
-                TSLexerPosition pos;
-                lexer->get_position(lexer, &pos);
-                lexer->mark_end_at(lexer, &before_space);
-                if (pos.bytes < scanner->comments_start || pos.bytes >= scanner->comments_end) {
-                    scanner->comments_start = pos.bytes;
-                    bool boundary;
-                    do {
-                        boundary = scan_line_comment(lexer);
-                        if (boundary) break;
-                        while (is_ascii_space(lexer->lookahead)) advance(lexer);
-                    } while (lexer->lookahead == '#');
-                    lexer->get_position(lexer, &pos);
-                    scanner->comments_end = pos.bytes;
-                    scanner->comments_continue = !boundary && continues_expression(lexer);
-                }
-                return !scanner->comments_continue && scan_scope_token(scanner, lexer, valid_symbols);
-            }
             if (!raw_data && valid_symbols[LINE_COMMENT] && scan_line_comment(lexer)) {
                 lexer->mark_end(lexer);
                 lexer->result_symbol = LINE_COMMENT;
