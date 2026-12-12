@@ -126,20 +126,23 @@ end`)!;
   }
 });
 
-test.each(['def calculate(n, s) = n %s + 1', '[[8, 3]].map { |n, s| (n %s +1 ) }'])(
-  'outer locals preserve arithmetic in %j',
-  (expression) => {
-    const parser = new Parser().setLanguage(language);
-    const settings = Array.from({ length: 150 }, (_, i) => `setting_${i} = ${i}`).join('\n');
-    const tree = parser.parse(`${settings}\n${expression}`)!;
-    try {
-      expect(tree.rootNode.hasError).toBe(false);
-      expect(
-        tree.rootNode.descendantsOfType('binary').map((node) => node?.childForFieldName('operator')?.text)
-      ).toEqual(['+', '%']);
-    } finally {
-      tree.delete();
-      parser.delete();
-    }
+test.each([
+  'def calculate(n, s) = n %s + 1',
+  '[[8, 3]].map { |n, s| (n %s +1 ) }',
+  'n = 8; s = 3; p(n %s +1 )',
+  '[3].map do |s|\n  <<DOC\n#{n = 8; n %s +1 }\nDOC\nend',
+])('preserves arithmetic after many assignments in %j', (expression) => {
+  const parser = new Parser().setLanguage(language);
+  const settings = Array.from({ length: 150 }, (_, i) => `setting_${i} = ${i}`).join('\n');
+  const tree = parser.parse(`${settings}\n${expression}`)!;
+  try {
+    expect(tree.rootNode.hasError).toBe(false);
+    expect(tree.rootNode.descendantsOfType('binary').map((node) => node?.childForFieldName('operator')?.text)).toEqual([
+      '+',
+      '%',
+    ]);
+  } finally {
+    tree.delete();
+    parser.delete();
   }
-);
+});

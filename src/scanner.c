@@ -80,7 +80,7 @@ typedef struct {
     bool allows_interpolation;
 } Literal;
 
-enum { ISOLATED_SCOPE = 0x8000, MAX_SCOPES = 16, MAX_SCOPE_LOCALS = 127, MAX_LOCALS = MAX_SCOPE_LOCALS * (MAX_SCOPES + 1) };
+enum { ISOLATED_SCOPE = 0x8000, MAX_SCOPES = 16, MAX_LOCALS = (MAX_SCOPES + 1) * 128 };
 
 typedef struct {
     uint16_t local_count;
@@ -91,7 +91,7 @@ typedef struct {
     uint16_t scope_overflow;
     // Hashes of the names bound by assignments and parameters, oldest first. The parser opens a scope at each
     // definition, class and module (isolated from the enclosing names) and at each block and lambda (seeing them), and
-    // closes it at its end, dropping the names bound inside. Each scope tracks up to MAX_SCOPE_LOCALS names.
+    // closes it at its end, dropping the names bound inside.
     uint32_t locals[MAX_LOCALS];
 } Bindings;
 
@@ -315,8 +315,7 @@ static inline bool is_local(const Bindings *bindings, uint32_t hash) {
 }
 
 static inline void bind_local(Bindings *bindings, uint32_t hash) {
-    uint16_t start = bindings->scope_count ? bindings->scopes[bindings->scope_count - 1] & ~ISOLATED_SCOPE : 0;
-    if (bindings->local_count < MAX_LOCALS && bindings->local_count - start < MAX_SCOPE_LOCALS && !is_local(bindings, hash)) {
+    if (bindings->local_count < MAX_LOCALS && !is_local(bindings, hash)) {
         bindings->locals[bindings->local_count++] = hash;
     }
 }
@@ -1807,7 +1806,10 @@ void *tree_sitter_ruby_external_scanner_create() {
 }
 
 bool tree_sitter_ruby_external_scanner_scan(void *payload, TSLexer *lexer, const bool *valid_symbols) {
-    return scan(payload, lexer, valid_symbols);
+    Scanner *scanner = payload;
+    if (!scan(scanner, lexer, valid_symbols)) return false;
+    if (scanner->bindings.local_count == MAX_LOCALS && !valid_symbols[STATE_LIMIT]) lexer->result_symbol = STATE_LIMIT;
+    return true;
 }
 
 unsigned tree_sitter_ruby_external_scanner_serialize(void *payload, char *buffer) {
