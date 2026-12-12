@@ -2298,7 +2298,7 @@
                 "type": "ALIAS",
                 "content": {
                   "type": "SYMBOL",
-                  "name": "command_call"
+                  "name": "_ordinary_command"
                 },
                 "named": true,
                 "value": "call"
@@ -4943,10 +4943,44 @@
         {
           "type": "SYMBOL",
           "name": "_bare_method"
+        },
+        {
+          "type": "FIELD",
+          "name": "method",
+          "content": {
+            "type": "SYMBOL",
+            "name": "super"
+          }
         }
       ]
     },
     "command_call": {
+      "type": "CHOICE",
+      "members": [
+        {
+          "type": "SYMBOL",
+          "name": "_ordinary_command"
+        },
+        {
+          "type": "SEQ",
+          "members": [
+            {
+              "type": "FIELD",
+              "name": "method",
+              "content": {
+                "type": "SYMBOL",
+                "name": "super"
+              }
+            },
+            {
+              "type": "SYMBOL",
+              "name": "_command_arguments"
+            }
+          ]
+        }
+      ]
+    },
+    "_ordinary_command": {
       "type": "CHOICE",
       "members": [
         {
@@ -7352,6 +7386,10 @@
           {
             "type": "SYMBOL",
             "name": "_callable"
+          },
+          {
+            "type": "SYMBOL",
+            "name": "super"
           }
         ]
       }
@@ -7362,10 +7400,6 @@
       "content": {
         "type": "CHOICE",
         "members": [
-          {
-            "type": "SYMBOL",
-            "name": "super"
-          },
           {
             "type": "SYMBOL",
             "name": "identifier"

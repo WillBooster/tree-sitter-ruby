@@ -411,7 +411,7 @@ module.exports = grammar({
       ),
 
     _in_statements: ($) =>
-      choice($._statements, prec(1, seq(optional($._terminated_statements), alias($.command_call, $.call)))),
+      choice($._statements, prec(1, seq(optional($._terminated_statements), alias($._ordinary_command, $.call)))),
     _in_body: ($) => thenBody($, $._in_statements),
 
     pattern: ($) => choice($._arg, $.splat_argument),
@@ -769,9 +769,10 @@ module.exports = grammar({
 
     _bare_method: ($) => field('method', choice($._callable, $._function_identifier)),
     _command_arguments: ($) => field('arguments', alias($.command_argument_list, $.argument_list)),
-    _command_head: ($) => choice($._call, $._bare_method),
+    _command_head: ($) => choice($._call, $._bare_method, field('method', $.super)),
 
-    command_call: ($) => choice($._bare_command, seq($._call, $._command_arguments)),
+    command_call: ($) => choice($._ordinary_command, seq(field('method', $.super), $._command_arguments)),
+    _ordinary_command: ($) => choice($._bare_command, seq($._call, $._command_arguments)),
     _bare_command: ($) => seq($._bare_method, $._command_arguments),
 
     call: ($) => {
@@ -1007,8 +1008,8 @@ module.exports = grammar({
         )
       ),
 
-    _variable: ($) => prec.left(choice($.self, $._nonlocal_variable, $._callable)),
-    _callable: ($) => prec.right(choice($.super, $.identifier, $.constant)),
+    _variable: ($) => prec.left(choice($.self, $._nonlocal_variable, $._callable, $.super)),
+    _callable: ($) => prec.right(choice($.identifier, $.constant)),
 
     operator: () =>
       choice(

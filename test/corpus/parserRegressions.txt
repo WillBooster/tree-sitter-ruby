@@ -512,6 +512,7 @@ Commands before case clauses and pattern tests
 
 case foo *a in y then render json: {} in p then y; obj.f *args in b then 2; end
 x if foo *a in p
+x if super 1 in p
 
 ---
 
@@ -553,7 +554,15 @@ x if foo *a in p
         arguments: (argument_list
           (splat_argument
             (identifier)))))
-    pattern: (identifier)))
+    pattern: (identifier))
+  (if_modifier
+    body: (identifier)
+    condition: (test_pattern
+      value: (call
+        method: (super)
+        arguments: (argument_list
+          (integer)))
+      pattern: (identifier))))
 
 =============================================
 A command rescue modifier stays inside the method body
