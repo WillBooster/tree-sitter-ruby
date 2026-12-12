@@ -43,6 +43,7 @@ test.each([
 });
 
 test.each([
+  ['def result = fetch(2) \\\n=begin\nnote\n=end\n::Entry', ['identifier', 'scope_resolution']],
   ['def target = @factory ::Item', ['identifier', 'scope_resolution']],
   ['def target = factory ::Item', ['identifier', 'call']],
   ['def target = create(arg)::Item', ['identifier', 'scope_resolution']],

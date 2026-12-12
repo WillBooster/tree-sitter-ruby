@@ -1447,11 +1447,6 @@ static inline bool scan(Scanner *scanner, TSLexer *lexer, const bool *valid_symb
         return scan_scope_token(scanner, lexer, valid_symbols);
     if (lexer->result_symbol != NONE) return true;
 
-    if (endless && lexer->lookahead == '=' && !valid_symbols[COMMAND_SCOPE_CLOSE]) {
-        lexer->mark_end(lexer);
-        advance(lexer);
-        return lexer->lookahead == '>' && scan_scope_token(scanner, lexer, valid_symbols);
-    }
     if (endless && lexer->lookahead == ',' && !valid_symbols[COMMAND_SCOPE_CLOSE]) return scan_scope_token(scanner, lexer, valid_symbols);
     switch (lexer->lookahead) {
         case '=':
@@ -1459,7 +1454,11 @@ static inline bool scan(Scanner *scanner, TSLexer *lexer, const bool *valid_symb
             if (raw_data || !valid_symbols[LINE_COMMENT]) return false;
             if (lexer->lookahead == '=') {
                 // The grammar's document token leaves the newline for the pending operand or enclosing clause.
-                if (valid_symbols[NO_LINE_BREAK] || scan_equals(lexer) != INLINE_TRIVIA) return false;
+                lexer->mark_end(lexer);
+                BindingTrivia token = scan_equals(lexer);
+                if (endless && !valid_symbols[COMMAND_SCOPE_CLOSE] && token == OTHER_OPERATOR && lexer->lookahead == '>')
+                    return scan_scope_token(scanner, lexer, valid_symbols);
+                if (valid_symbols[NO_LINE_BREAK] || token != INLINE_TRIVIA) return false;
             } else if (!scan_line_comment(lexer)) return false;
             lexer->mark_end(lexer);
             lexer->result_symbol = LINE_COMMENT;
