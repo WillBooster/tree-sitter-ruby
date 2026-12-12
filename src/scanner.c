@@ -893,47 +893,14 @@ static inline bool scan_open_delimiter(Scanner *scanner, TSLexer *lexer, Literal
                     literal->close_delimiter = '>';
                     break;
 
-                case '\r':
-                case '\n':
-                case ' ':
-                case '\t':
-                    if (valid_symbols[FORWARD_SLASH] && !typed) return false;
-                    literal->open_delimiter = literal->close_delimiter = lexer->lookahead;
+                default: {
+                    int32_t c = lexer->lookahead;
+                    if (is_ascii_space(c)) {
+                        if (!typed && valid_symbols[FORWARD_SLASH]) return false;
+                    } else if (c < '!' || c > '~' || iswalnum(c)) return false;
+                    literal->open_delimiter = literal->close_delimiter = c;
                     break;
-
-                case '|':
-                case '!':
-                case '#':
-                case '/':
-                case '\\':
-                case '@':
-                case '$':
-                case '%':
-                case '^':
-                case '&':
-                case '*':
-                case ')':
-                case ']':
-                case '}':
-                case '>':
-                case '=':
-                case '+':
-                case '-':
-                case '~':
-                case '`':
-                case ',':
-                case '.':
-                case '?':
-                case ':':
-                case ';':
-                case '_':
-                case '"':
-                case '\'':
-                    literal->open_delimiter = lexer->lookahead;
-                    literal->close_delimiter = lexer->lookahead;
-                    break;
-                default:
-                    return false;
+                }
             }
 
             advance(lexer);
@@ -1147,20 +1114,24 @@ static inline bool scan_literal_content(Scanner *scanner, TSLexer *lexer, Heredo
             lexer->result_symbol = WORD_SEPARATOR;
             return true;
         }
-        bool crlf = literal->close_delimiter == '\n' && lexer->lookahead == '\r';
-        if (crlf) {
+        bool newline = literal->close_delimiter == '\n' || literal->close_delimiter == '\r';
+        bool carriage = newline && lexer->lookahead == '\r';
+        if (carriage) {
             lexer->mark_end(lexer);
             advance(lexer);
-            if (lexer->lookahead != '\n') {
+            if ((lexer->lookahead == '\n') != (literal->close_delimiter == '\n')) {
                 has_content = true;
                 continue;
             }
         }
-        if (lexer->lookahead == literal->close_delimiter) {
-            if (!crlf) lexer->mark_end(lexer);
+        if (carriage || lexer->lookahead == literal->close_delimiter) {
+            if (!carriage) lexer->mark_end(lexer);
             if (literal->nesting_depth == 1) {
-                if (has_content) break;
-                advance(lexer);
+                if (has_content) {
+                    lexer->result_symbol = STRING_CONTENT;
+                    return true;
+                }
+                if (literal->close_delimiter != '\r') advance(lexer);
                 if (literal->type == REGEX_START) {
                     while (iswlower(lexer->lookahead)) advance(lexer);
                 }
