@@ -1,6 +1,6 @@
 // @ts-check
 
-/** @import { ChoiceRule, DSL, Rule, RuleOrLiteral, SeqRule } from '@willbooster/web-tree-sitter/dsl' */
+/** @import { ChoiceRule, DSL, GrammarSymbols, Rule, RuleOrLiteral, SeqRule } from '@willbooster/web-tree-sitter/dsl' */
 const { alias, choice, field, grammar, optional, prec, repeat, repeat1, reserved, seq, token } =
   /** @type {typeof globalThis & DSL} */ (globalThis);
 
@@ -1159,13 +1159,9 @@ module.exports = grammar({
 
     regex: ($) => seq(alias($._regex_start, '/'), optional($._literal_contents), alias($._string_end, '/')),
 
-    heredoc_body: ($) =>
-      seq($._heredoc_body_start, repeat(choice($.heredoc_content, $.interpolation, $.escape_sequence)), $.heredoc_end),
+    heredoc_body: ($) => seq($._heredoc_body_start, repeat(literalPart($, $.heredoc_content)), $.heredoc_end),
 
-    _literal_contents: ($) =>
-      repeat1(
-        choice($.string_content, $.interpolation, $.escape_sequence, alias($._literal_continuation, $.escape_sequence))
-      ),
+    _literal_contents: ($) => repeat1(literalPart($, $.string_content)),
 
     // https://ruby-doc.org/core-2.5.0/doc/syntax/literals_rdoc.html#label-Strings
     escape_sequence: () =>
@@ -1366,4 +1362,10 @@ function commaSep1(rule) {
  */
 function commaSep(rule) {
   return optional(commaSep1(rule));
+}
+
+/** @param {GrammarSymbols<string>} $
+ * @param {Rule} content */
+function literalPart($, content) {
+  return choice(content, $.interpolation, $.escape_sequence, alias($._literal_continuation, $.escape_sequence));
 }

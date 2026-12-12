@@ -1042,6 +1042,18 @@ static inline bool scan_terminator(TSLexer *lexer, const Heredoc *heredoc, bool 
     return lexer->lookahead == '\n' || lexer->eof(lexer);
 }
 
+// Only an actual backslash-newline continues the host. Control escapes can also end on the next line.
+static inline bool scan_literal_continuation(TSLexer *lexer, Heredoc *pending) {
+    advance(lexer);
+    if (lexer->lookahead == '\r') advance(lexer);
+    if (lexer->lookahead != '\n') return false;
+    advance(lexer);
+    if (pending) pending->escaped_newline = true;
+    lexer->mark_end(lexer);
+    lexer->result_symbol = LITERAL_CONTINUATION;
+    return true;
+}
+
 static inline bool scan_heredoc_content(Scanner *scanner, TSLexer *lexer) {
     uint32_t index = 0;
     while (index + 1 < scanner->open_heredocs.size && !array_get(&scanner->open_heredocs, index)->started) index++;
@@ -1077,6 +1089,7 @@ static inline bool scan_heredoc_content(Scanner *scanner, TSLexer *lexer) {
         }
         if (lexer->eof(lexer)) break;
         if (heredoc->allows_interpolation && lexer->lookahead == '\\') {
+            if (!has_content) return scan_literal_continuation(lexer, index ? scanner->open_heredocs.contents : NULL);
             heredoc->mid_line = true;
             break;
         }
@@ -1114,11 +1127,7 @@ static inline bool scan_literal_content(Scanner *scanner, TSLexer *lexer, Heredo
     for (;;) {
         bool body = pending && (lexer->lookahead == '\n' || lexer->lookahead == '\r');
         if (body || (stop_on_space && is_ascii_space(lexer->lookahead))) {
-            if (has_content) {
-                lexer->mark_end(lexer);
-                lexer->result_symbol = STRING_CONTENT;
-                return true;
-            }
+            if (has_content) break;
             if (body) return start_heredoc(pending, lexer);
             // The scanner reads separators so that an escape starting a word stays in that word.
             lexer->mark_end(lexer);
@@ -1135,21 +1144,15 @@ static inline bool scan_literal_content(Scanner *scanner, TSLexer *lexer, Heredo
             return true;
         }
         if (lexer->lookahead == literal->close_delimiter) {
-            lexer->mark_end(lexer);
             if (literal->nesting_depth == 1) {
-                if (has_content) {
-                    lexer->result_symbol = STRING_CONTENT;
-                } else {
-                    advance(lexer);
-                    if (literal->type == REGEX_START) {
-                        while (iswlower(lexer->lookahead)) {
-                            advance(lexer);
-                        }
-                    }
-                    array_pop(&scanner->literal_stack);
-                    lexer->result_symbol = STRING_END;
-                    lexer->mark_end(lexer);
+                if (has_content) break;
+                advance(lexer);
+                if (literal->type == REGEX_START) {
+                    while (iswlower(lexer->lookahead)) advance(lexer);
                 }
+                array_pop(&scanner->literal_stack);
+                lexer->result_symbol = STRING_END;
+                lexer->mark_end(lexer);
                 return true;
             }
             literal->nesting_depth--;
@@ -1162,33 +1165,25 @@ static inline bool scan_literal_content(Scanner *scanner, TSLexer *lexer, Heredo
             lexer->mark_end(lexer);
             advance(lexer);
             if (lexer->lookahead == '{') {
-                if (has_content) {
-                    lexer->result_symbol = STRING_CONTENT;
-                    return true;
-                }
-                return false;
+                lexer->result_symbol = STRING_CONTENT;
+                return has_content;
             }
             if (scan_short_interpolation(lexer, has_content, STRING_CONTENT)) {
                 return true;
             }
         } else if (lexer->lookahead == '\\') {
-            if (literal->allows_interpolation && has_content) {
-                lexer->mark_end(lexer);
-                lexer->result_symbol = STRING_CONTENT;
-                return true;
+            if (literal->allows_interpolation) {
+                if (has_content) break;
+                return scan_literal_continuation(lexer, pending);
             }
             advance(lexer);
-            // Keep literal continuations separate from line-continuation extras between code tokens.
             bool cr = lexer->lookahead == '\r';
             if (cr) advance(lexer);
-            if (lexer->lookahead == '\n') {
+            if (pending && lexer->lookahead == '\n') {
                 advance(lexer);
-                lexer->mark_end(lexer);
-                if (pending) pending->escaped_newline = true;
-                lexer->result_symbol = literal->allows_interpolation ? LITERAL_CONTINUATION : STRING_CONTENT;
-                return true;
+                pending->escaped_newline = true;
+                break;
             }
-            if (literal->allows_interpolation) return false;
             if (!cr && !lexer->eof(lexer)) advance(lexer);
         } else if (lexer->eof(lexer)) {
             advance(lexer);
@@ -1200,6 +1195,9 @@ static inline bool scan_literal_content(Scanner *scanner, TSLexer *lexer, Heredo
 
         has_content = true;
     }
+    lexer->mark_end(lexer);
+    lexer->result_symbol = STRING_CONTENT;
+    return true;
 }
 
 static inline bool scan_numeric_suffix(TSLexer *lexer, const bool *valid_symbols) {
@@ -1231,12 +1229,7 @@ static inline bool scan(Scanner *scanner, TSLexer *lexer, const bool *valid_symb
     Heredoc *pending = valid_symbols[HEREDOC_BODY_START] && scanner->open_heredocs.size > 0
                            ? &scanner->open_heredocs.contents[0] : NULL;
     if (pending && pending->started) pending = NULL;
-    // The internal lexer can also consume a continuation, including a control escape.
-    if (pending && (pending->mid_line || is_at_line_start(lexer))) {
-        // In a literal, a control escape can consume a line break without continuing the host word.
-        if (valid_symbols[HEREDOC_CONTENT] && !pending->mid_line) pending->escaped_newline = true;
-        return start_heredoc(pending, lexer);
-    }
+    if (pending && (pending->mid_line || is_at_line_start(lexer))) return start_heredoc(pending, lexer);
 
     // Contents of literals, which match any character except for some close delimiter
     if (!valid_symbols[STRING_START]) {
