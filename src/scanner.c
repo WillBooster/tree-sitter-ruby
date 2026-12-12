@@ -107,8 +107,7 @@ typedef struct {
 typedef struct {
     bool has_leading_whitespace;
     // The continuation decision depends only on source bytes, so parse branches share it across deserialization.
-    uint32_t trivia_start, trivia_end;
-    bool trivia_continue;
+    uint32_t break_start, break_end;
     Array(Literal) literal_stack;
     Array(Heredoc) open_heredocs;
     Bindings bindings;
@@ -1305,28 +1304,22 @@ static inline bool scan(Scanner *scanner, TSLexer *lexer, const bool *valid_symb
     TSLexerPosition start;
     if (endless && !pending) {
         lexer->get_position(lexer, &start);
-        if (start.bytes >= scanner->trivia_start && start.bytes < scanner->trivia_end) {
+        if (start.bytes >= scanner->break_start && start.bytes < scanner->break_end) {
             lexer->mark_end(lexer);
-            return !scanner->trivia_continue && scan_scope_token(scanner, lexer, valid_symbols);
+            return scan_scope_token(scanner, lexer, valid_symbols);
         }
         lexer->get_checkpoint(lexer, &before_space);
     }
     lexer->result_symbol = NONE;
     if (!scan_whitespace(scanner, lexer, valid_symbols, pending)) return false;
-    if (endless && !pending && (lexer->result_symbol == LINE_BREAK ||
-        (lexer->result_symbol == NONE && lexer->lookahead == '#'))) {
+    if (endless && lexer->result_symbol == LINE_BREAK) {
+        if (pending) return scan_scope_token(scanner, lexer, valid_symbols);
         lexer->mark_end_at(lexer, &before_space);
-        bool comments = lexer->result_symbol == NONE;
-        while (comments && lexer->lookahead == '#') {
-            if (scan_line_comment(lexer)) { comments = false; break; }
-            while (is_ascii_space(lexer->lookahead)) advance(lexer);
-        }
         TSLexerPosition end;
         lexer->get_position(lexer, &end);
-        scanner->trivia_start = start.bytes;
-        scanner->trivia_end = end.bytes;
-        scanner->trivia_continue = comments && continues_expression(lexer);
-        return !scanner->trivia_continue && scan_scope_token(scanner, lexer, valid_symbols);
+        scanner->break_start = start.bytes;
+        scanner->break_end = end.bytes;
+        return scan_scope_token(scanner, lexer, valid_symbols);
     }
     if (endless && lexer->result_symbol == NONE && lexer->lookahead < 128 && strchr(";)]}", lexer->lookahead))
         return scan_scope_token(scanner, lexer, valid_symbols);
