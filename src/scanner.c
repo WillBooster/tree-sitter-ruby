@@ -130,9 +130,9 @@ static inline void reset(Scanner *scanner) {
     scanner->bindings = (Bindings){0};
 }
 
-static unsigned write_bindings(char *dst, unsigned room, const Bindings *b, Bindings *previous) {
+static unsigned write_bindings(char *dst, unsigned room, const Bindings *b, Bindings *longest) {
     uint8_t shared = 0;
-    while (shared < b->local_count && shared < previous->local_count && b->locals[shared] == previous->locals[shared]) shared++;
+    while (shared < b->local_count && shared < longest->local_count && b->locals[shared] == longest->locals[shared]) shared++;
     unsigned bytes = sizeof(uint32_t) * (b->local_count - shared);
     if (5 + b->scope_count + bytes > room) return 0;
     dst[0] = (char)b->local_count;
@@ -141,26 +141,26 @@ static unsigned write_bindings(char *dst, unsigned room, const Bindings *b, Bind
     memcpy(dst + 3, &b->scope_overflow, 2);
     memcpy(dst + 5, b->scopes, b->scope_count);
     memcpy(dst + 5 + b->scope_count, b->locals + shared, bytes);
-    *previous = *b;
+    if (b->local_count > longest->local_count) *longest = *b;
     return 5 + b->scope_count + bytes;
 }
 
-static unsigned read_bindings(Bindings *b, const char *src, Bindings *previous) {
+static unsigned read_bindings(Bindings *b, const char *src, Bindings *longest) {
     b->local_count = (uint8_t)src[0];
     b->scope_count = (uint8_t)src[1];
     uint8_t shared = (uint8_t)src[2];
     unsigned bytes = sizeof(uint32_t) * (b->local_count - shared);
     memcpy(&b->scope_overflow, src + 3, 2);
     memcpy(b->scopes, src + 5, b->scope_count);
-    memcpy(b->locals, previous->locals, shared * sizeof(uint32_t));
+    memcpy(b->locals, longest->locals, shared * sizeof(uint32_t));
     memcpy(b->locals + shared, src + 5 + b->scope_count, bytes);
-    *previous = *b;
+    if (b->local_count > longest->local_count) *longest = *b;
     return 5 + b->scope_count + bytes;
 }
 
 // code-gauge-allow functionNcss -- Keep the serialized field order visible alongside its decoder.
 static inline unsigned serialize(Scanner *scanner, char *buffer) {
-    Bindings previous = {0};
+    Bindings longest = {0};
     unsigned size = 0;
 
     if (scanner->literal_stack.size * 5 + 2 >= TREE_SITTER_SERIALIZATION_BUFFER_SIZE) return 0;
@@ -183,7 +183,7 @@ static inline unsigned serialize(Scanner *scanner, char *buffer) {
         buffer[size++] = (char)heredoc->depth;
         buffer[size++] = (char)(saved ? heredoc->binding_source : heredoc->saved.local_count);
         if (saved) {
-            unsigned bytes = write_bindings(buffer + size, TREE_SITTER_SERIALIZATION_BUFFER_SIZE - size - 3 - heredoc->word.size, &heredoc->saved, &previous);
+            unsigned bytes = write_bindings(buffer + size, TREE_SITTER_SERIALIZATION_BUFFER_SIZE - size - 3 - heredoc->word.size, &heredoc->saved, &longest);
             if (!bytes) return 0;
             size += bytes;
         }
@@ -194,12 +194,12 @@ static inline unsigned serialize(Scanner *scanner, char *buffer) {
         size += heredoc->word.size;
     }
 
-    return size + write_bindings(buffer + size, TREE_SITTER_SERIALIZATION_BUFFER_SIZE - size, &scanner->bindings, &previous);
+    return size + write_bindings(buffer + size, TREE_SITTER_SERIALIZATION_BUFFER_SIZE - size, &scanner->bindings, &longest);
 }
 
 // code-gauge-allow functionNcss -- Read each field in the order written by serialize.
 static inline void deserialize(Scanner *scanner, const char *buffer, unsigned length) {
-    Bindings previous = {0};
+    Bindings longest = {0};
     unsigned size = 0;
     scanner->has_leading_whitespace = false;
     reset(scanner);
@@ -223,7 +223,7 @@ static inline void deserialize(Scanner *scanner, const char *buffer, unsigned le
         heredoc.depth = (uint8_t)buffer[size++];
         if (heredoc.depth == UINT8_MAX) {
             heredoc.binding_source = (uint8_t)buffer[size++];
-            size += read_bindings(&heredoc.saved, buffer + size, &previous);
+            size += read_bindings(&heredoc.saved, buffer + size, &longest);
         } else heredoc.saved.local_count = (uint8_t)buffer[size++];
         heredoc.end_word_indentation_allowed = buffer[size] & 1;
         heredoc.allows_interpolation = buffer[size++] & 2;
@@ -241,7 +241,7 @@ static inline void deserialize(Scanner *scanner, const char *buffer, unsigned le
         array_push(&scanner->open_heredocs, heredoc);
     }
 
-    if (size < length) size += read_bindings(&scanner->bindings, buffer + size, &previous);
+    if (size < length) size += read_bindings(&scanner->bindings, buffer + size, &longest);
     assert(size == length);
 }
 
