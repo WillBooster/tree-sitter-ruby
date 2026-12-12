@@ -113,7 +113,6 @@ typedef struct {
     bool has_leading_whitespace;
     // The continuation decision depends only on source bytes, so parse branches share it across deserialization.
     uint32_t break_start, break_end;
-    TSLexerPosition document_end;
     Array(Literal) literal_stack;
     Array(Heredoc) open_heredocs;
     Bindings bindings;
@@ -494,6 +493,7 @@ static bool skip_document(TSLexer *lexer) {
         scan_local_name(lexer, word);
         if (!strcmp(word, "end") && is_ascii_space(lexer->lookahead)) {
             if (lexer->lookahead != '\n') scan_line_comment(lexer);
+            if (!lexer->eof(lexer)) advance(lexer);
             return true;
         }
     }
@@ -508,7 +508,6 @@ static BindingTrivia binding_trivia(TSLexer *lexer) {
         else if (lexer->lookahead == '\n') advance(lexer);
         else if (lexer->lookahead == '=' && is_at_line_start(lexer)) {
             if (!skip_document(lexer)) return ASSIGNMENT_SIGN;
-            if (!lexer->eof(lexer)) advance(lexer);
         } else break;
         scan_inline_space(lexer);
     }
@@ -687,11 +686,6 @@ static inline bool scan_whitespace(Scanner *scanner, TSLexer *lexer, const bool 
                 skip(scanner, lexer);
                 break;
             case '\n':
-                if (scanner->document_end.bytes) {
-                    TSLexerPosition here;
-                    lexer->get_position(lexer, &here);
-                    if (here.bytes == scanner->document_end.bytes) { skip(scanner, lexer); break; }
-                }
                 if (!valid_symbols[NO_LINE_BREAK] && line_break && !crossed_newline) {
                     lexer->mark_end(lexer);
                     // Keep the saved LINE_BREAK endpoint, but exclude this newline from a following external token.
@@ -1448,7 +1442,6 @@ static inline bool scan(Scanner *scanner, TSLexer *lexer, const bool *valid_symb
             if (raw_data || !valid_symbols[LINE_COMMENT]) return false;
             if (lexer->lookahead == '=') {
                 if (!is_at_line_start(lexer) || !skip_document(lexer)) return false;
-                lexer->get_position(lexer, &scanner->document_end);
             } else if (!scan_line_comment(lexer)) return false;
             lexer->mark_end(lexer);
             lexer->result_symbol = LINE_COMMENT;

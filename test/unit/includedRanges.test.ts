@@ -59,7 +59,7 @@ test.each([
   ['\n# ordinary\nvalue', '(program (comment) (identifier))', ['# ordinary']],
   ['value # trailing', '(program (identifier) (comment))', ['# trailing']],
   ['value\n__END__\n# data', '(program (identifier) (uninterpreted))', []],
-  ['=begin\nblock\n=end\nvalue', '(program (comment) (identifier))', ['=begin\nblock\n=end']],
+  ['=begin\nblock\n=end\nvalue', '(program (comment) (identifier))', ['=begin\nblock\n=end\n']],
 ] as const)('preserves ordinary comment tokens and their spans: %s', (source, expected, comments) => {
   const tree = parser.parse(source)!;
   try {
