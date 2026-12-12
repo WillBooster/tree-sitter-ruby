@@ -261,7 +261,7 @@ def invalid?(value) = not valid? value rescue false
 Block call result in a negated endless method
 ==================
 
-def answer = not f x do 1 end.to_s + "!"
+def answer = not (f x do 1 end).to_s + "!"
 
 ---
 
@@ -271,13 +271,14 @@ def answer = not f x do 1 end.to_s + "!"
     (unary
       (binary
         (call
-          (call
-            (identifier)
-            (argument_list
-              (identifier))
-            (do_block
-              (body_statement
-                (integer))))
+          (parenthesized_statements
+            (call
+              (identifier)
+              (argument_list
+                (identifier))
+              (do_block
+                (body_statement
+                  (integer)))))
           (identifier))
         (string
           (string_content))))))
@@ -652,7 +653,8 @@ A method argument leaves do for the outer command
 
 private def f = a.b do end
 register def g = 1 do end
-def h = a.b do end
+register !def f = compute do end
+def h = (a.b do end)
 
 ---
 
@@ -673,9 +675,18 @@ def h = a.b do end
         name: (identifier)
         body: (integer)))
     block: (do_block))
+  (call
+    method: (identifier)
+    arguments: (argument_list
+      (unary
+        operand: (method
+          name: (identifier)
+          body: (identifier))))
+    block: (do_block))
   (method
     name: (identifier)
-    body: (call
-      receiver: (identifier)
-      method: (identifier)
-      block: (do_block))))
+    body: (parenthesized_statements
+      (call
+        receiver: (identifier)
+        method: (identifier)
+        block: (do_block)))))

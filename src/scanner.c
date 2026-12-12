@@ -63,7 +63,6 @@ typedef enum {
     BARE_PATTERN_KEY,
     COMMAND_SCOPE_CLOSE,
     PATTERN_IN,
-    METHOD_ARGUMENT,
     METHOD_SCOPE_OPEN,
     CLASS_SCOPE_OPEN,
     STATE_LIMIT,
@@ -82,14 +81,12 @@ typedef struct {
     bool allows_interpolation;
 } Literal;
 
-enum { ISOLATED_SCOPE = 0x8000, METHOD_ARGUMENT_SCOPE = 0x4000, LOCAL_COUNT_MASK = METHOD_ARGUMENT_SCOPE - 1,
-       MAX_SCOPES = 64, MAX_LOCALS = 2176, PAGE_NAMES = 128 };
-_Static_assert(MAX_LOCALS <= LOCAL_COUNT_MASK, "Scope flags must not overlap local counts");
+enum { ISOLATED_SCOPE = 0x8000, MAX_SCOPES = 64, MAX_LOCALS = 2176, PAGE_NAMES = 128 };
 
 typedef struct {
     uint32_t snapshot;
     uint16_t local_count;
-    // For each open scope, innermost last, `local_count` at its start, with isolation and method argument flags.
+    // For each open scope, innermost last, `local_count` at its start, with ISOLATED_SCOPE for an isolated one.
     uint8_t scope_count;
     uint16_t scopes[MAX_SCOPES];
     // Hashes of the names bound by assignments and parameters, oldest first. The parser opens a scope at each
@@ -322,7 +319,7 @@ static uint8_t visible_scope(const Bindings *bindings, uint8_t depth) {
 
 static uint16_t first_visible_local(const Bindings *bindings) {
     uint8_t depth = visible_scope(bindings, bindings->scope_count);
-    return depth ? bindings->scopes[depth - 1] & LOCAL_COUNT_MASK : 0;
+    return depth ? bindings->scopes[depth - 1] & ~ISOLATED_SCOPE : 0;
 }
 
 static inline bool is_local(const Bindings *bindings, uint32_t hash) {
@@ -376,7 +373,7 @@ static bool scan_qualification(TSLexer *lexer, const bool *valid_symbols) {
 static void close_scope(Scanner *scanner) {
     if (scanner->bindings.scope_count > 0) {
         save_pending_bindings(scanner, scanner->bindings.scope_count, false);
-        scanner->bindings.local_count = scanner->bindings.scopes[--scanner->bindings.scope_count] & LOCAL_COUNT_MASK;
+        scanner->bindings.local_count = scanner->bindings.scopes[--scanner->bindings.scope_count] & ~ISOLATED_SCOPE;
     }
 }
 
@@ -409,7 +406,6 @@ static inline bool scan_scope_token(Scanner *scanner, TSLexer *lexer, const bool
         return true;
     }
     uint16_t flags = open == BLOCK_SCOPE_OPEN ? 0 : ISOLATED_SCOPE;
-    if (valid_symbols[METHOD_ARGUMENT]) flags |= METHOD_ARGUMENT_SCOPE;
     scanner->bindings.scopes[scanner->bindings.scope_count++] = scanner->bindings.local_count | flags;
     lexer->result_symbol = open;
     return true;
@@ -1205,7 +1201,7 @@ static void merge_heredoc_bindings(Scanner *scanner, uint32_t index, Bindings *o
     Bindings prefix = *outer;
     prefix.scope_count = body->live_depth - 1;
     if (prefix.scope_count < outer->scope_count)
-        prefix.local_count = outer->scopes[prefix.scope_count] & LOCAL_COUNT_MASK;
+        prefix.local_count = outer->scopes[prefix.scope_count] & ~ISOLATED_SCOPE;
     uint16_t base = prefix.local_count;
     uint16_t tail = outer->local_count - base;
     for (unsigned i = body->at_opener; i < scanner->bindings.local_count && prefix.local_count + tail < MAX_LOCALS; i++)
@@ -1702,8 +1698,7 @@ static inline bool scan(Scanner *scanner, TSLexer *lexer, const bool *valid_symb
             (!strcmp(word, "rescue") || (valid_symbols[PATTERN_IN] && !strcmp(word, "in")));
         if (endless && !continues_body && lexer->lookahead != '?' && lexer->lookahead != '!' &&
             (clause_keyword(word) || !strcmp(word, "then") ||
-            (!strcmp(word, "do") && scanner->bindings.scope_count &&
-             (scanner->bindings.scopes[scanner->bindings.scope_count - 1] & METHOD_ARGUMENT_SCOPE)) ||
+            !strcmp(word, "do") ||
             !strcmp(word, "and") || !strcmp(word, "or") || (!valid_symbols[NO_LINE_BREAK] &&
             (!strcmp(word, "if") || !strcmp(word, "unless") || !strcmp(word, "while") || !strcmp(word, "until"))))) {
             if (lexer->lookahead == ':' && scan_suffixed_word_rest(lexer, valid_symbols)) return true;

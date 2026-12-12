@@ -124,8 +124,6 @@ module.exports = grammar({
     $._command_scope_close,
     // The scanner never emits this token. It keeps the method scope open for an inner `in` predicate.
     $._pattern_in,
-    // This lookahead marks a method scope whose following do block belongs to the enclosing call.
-    $._method_argument,
     $._method_scope_open,
     $._class_scope_open,
     $._state_limit,
@@ -797,7 +795,7 @@ module.exports = grammar({
       ),
 
     _bare_method: ($) => field('method', choice($._callable, $._function_identifier)),
-    _command_arguments: ($) => field('arguments', alias($._call_arguments, $.argument_list)),
+    _command_arguments: ($) => field('arguments', alias($.command_argument_list, $.argument_list)),
     _command_head: ($) => choice($._call, $._bare_method, field('method', $.super)),
 
     command_call: ($) => choice($._bare_command, $._non_bare_command),
@@ -824,8 +822,6 @@ module.exports = grammar({
       );
     },
 
-    _call_arguments: ($) =>
-      prec.right(commaSep1(choice($._argument, seq('def', optional(seq('(', $._arg, ')')), $._method_argument)))),
     command_argument_list: ($) => prec.right(commaSep1($._argument)),
 
     argument_list: ($) => prec.right(seq(token.immediate('('), optional($._argument_list_with_trailing_comma), ')')),
