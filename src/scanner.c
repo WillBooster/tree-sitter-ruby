@@ -75,25 +75,9 @@ typedef struct {
     bool allows_interpolation;
 } Literal;
 
-typedef struct {
-    String word;
-    bool end_word_indentation_allowed;
-    bool allows_interpolation;
-    bool started;
-    // Before start, the previous terminator left its newline for this queued body.
-    // During the body, the next token continues a logical line and cannot start a terminator.
-    bool mid_line;
-    bool escaped_newline;
-} Heredoc;
-
 enum { ISOLATED_SCOPE = 0x80, MAX_LOCALS = ISOLATED_SCOPE - 1, MAX_SCOPES = 16 };
 
 typedef struct {
-    bool has_leading_whitespace;
-    // The continuation decision depends only on source bytes, so parse branches share it across deserialization.
-    uint32_t continued_start, continued_end;
-    Array(Literal) literal_stack;
-    Array(Heredoc) open_heredocs;
     // Hashes of the names bound by assignments and parameters, oldest first. The parser opens a scope at each
     // definition, class and module (isolated from the enclosing names) and at each block and lambda (seeing them), and
     // closes it at its end, dropping the names bound inside. Names past MAX_LOCALS are not bound.
@@ -104,6 +88,28 @@ typedef struct {
     uint8_t scopes[MAX_SCOPES];
     // The number of scopes opened past MAX_SCOPES and not closed yet.
     uint16_t scope_overflow;
+} Bindings;
+
+typedef struct {
+    String word;
+    uint8_t depth;
+    Bindings saved;
+    bool end_word_indentation_allowed;
+    bool allows_interpolation;
+    bool started;
+    // Before start, the previous terminator left its newline for this queued body.
+    // During the body, the next token continues a logical line and cannot start a terminator.
+    bool mid_line;
+    bool escaped_newline;
+} Heredoc;
+
+typedef struct {
+    bool has_leading_whitespace;
+    // The continuation decision depends only on source bytes, so parse branches share it across deserialization.
+    uint32_t continued_start, continued_end;
+    Array(Literal) literal_stack;
+    Array(Heredoc) open_heredocs;
+    Bindings bindings;
 } Scanner;
 
 
@@ -120,12 +126,31 @@ static inline void reset(Scanner *scanner) {
         array_delete(&array_get(&scanner->open_heredocs, i)->word);
     }
     array_delete(&scanner->open_heredocs);
-    scanner->local_count = 0;
-    scanner->scope_count = 0;
-    scanner->scope_overflow = 0;
+    scanner->bindings = (Bindings){0};
 }
 
-// code-gauge-allow functionNcss -- Keep the serialized field order visible alongside its decoder.
+static unsigned bindings_size(const Bindings *b) {
+    return 4 + b->scope_count + sizeof(uint32_t) * b->local_count;
+}
+
+static unsigned write_bindings(char *dst, const Bindings *b) {
+    dst[0] = (char)b->local_count;
+    dst[1] = (char)b->scope_count;
+    memcpy(dst + 2, &b->scope_overflow, 2);
+    memcpy(dst + 4, b->scopes, b->scope_count);
+    memcpy(dst + 4 + b->scope_count, b->locals, sizeof(uint32_t) * b->local_count);
+    return bindings_size(b);
+}
+
+static unsigned read_bindings(Bindings *b, const char *src) {
+    b->local_count = (uint8_t)src[0];
+    b->scope_count = (uint8_t)src[1];
+    memcpy(&b->scope_overflow, src + 2, 2);
+    memcpy(b->scopes, src + 4, b->scope_count);
+    memcpy(b->locals, src + 4 + b->scope_count, sizeof(uint32_t) * b->local_count);
+    return bindings_size(b);
+}
+
 static inline unsigned serialize(Scanner *scanner, char *buffer) {
     unsigned size = 0;
 
@@ -146,12 +171,11 @@ static inline unsigned serialize(Scanner *scanner, char *buffer) {
     buffer[size++] = (char)scanner->open_heredocs.size;
     for (uint32_t i = 0; i < scanner->open_heredocs.size; i++) {
         Heredoc *heredoc = array_get(&scanner->open_heredocs, i);
-        // Each heredoc takes 4 bytes plus its word, whose size is stored in one byte.
-        if (heredoc->word.size > UINT8_MAX || size + 4 + heredoc->word.size > TREE_SITTER_SERIALIZATION_BUFFER_SIZE) {
-            return 0;
-        }
-        buffer[size++] = (char)heredoc->end_word_indentation_allowed;
-        buffer[size++] = (char)heredoc->allows_interpolation;
+        unsigned saved = heredoc->depth == UINT8_MAX ? bindings_size(&heredoc->saved) : 0;
+        if (heredoc->word.size > UINT8_MAX || size + 4 + saved + heredoc->word.size > TREE_SITTER_SERIALIZATION_BUFFER_SIZE) return 0;
+        buffer[size++] = (char)heredoc->depth;
+        if (saved) size += write_bindings(buffer + size, &heredoc->saved);
+        buffer[size++] = (char)(heredoc->end_word_indentation_allowed | heredoc->allows_interpolation << 1);
         buffer[size++] = (char)(heredoc->started | heredoc->mid_line << 1 | heredoc->escaped_newline << 2);
         buffer[size++] = (char)heredoc->word.size;
         if (heredoc->word.size > 0) {
@@ -160,20 +184,8 @@ static inline unsigned serialize(Scanner *scanner, char *buffer) {
         size += heredoc->word.size;
     }
 
-    if (scanner->local_count > 0 || scanner->scope_count > 0 || scanner->scope_overflow > 0) {
-        if (size + 4 + sizeof(uint32_t) * scanner->local_count + scanner->scope_count > TREE_SITTER_SERIALIZATION_BUFFER_SIZE) {
-            return size;
-        }
-        buffer[size++] = (char)scanner->local_count;
-        memcpy(&buffer[size], scanner->locals, sizeof(uint32_t) * scanner->local_count);
-        size += sizeof(uint32_t) * scanner->local_count;
-        buffer[size++] = (char)scanner->scope_count;
-        memcpy(&buffer[size], scanner->scopes, scanner->scope_count);
-        size += scanner->scope_count;
-        memcpy(&buffer[size], &scanner->scope_overflow, sizeof(uint16_t));
-        size += sizeof(uint16_t);
-    }
-
+    if (size + bindings_size(&scanner->bindings) <= TREE_SITTER_SERIALIZATION_BUFFER_SIZE)
+        size += write_bindings(buffer + size, &scanner->bindings);
     return size;
 }
 
@@ -201,13 +213,14 @@ static inline void deserialize(Scanner *scanner, const char *buffer, unsigned le
     uint8_t open_heredoc_count = buffer[size++];
     for (unsigned j = 0; j < open_heredoc_count; j++) {
         Heredoc heredoc = {0};
-        heredoc.end_word_indentation_allowed = buffer[size++];
-        heredoc.allows_interpolation = buffer[size++];
+        heredoc.depth = (uint8_t)buffer[size++];
+        if (heredoc.depth == UINT8_MAX) size += read_bindings(&heredoc.saved, buffer + size);
+        heredoc.end_word_indentation_allowed = buffer[size] & 1;
+        heredoc.allows_interpolation = buffer[size++] & 2;
         heredoc.started = buffer[size] & 1;
         heredoc.mid_line = (buffer[size] >> 1) & 1;
         heredoc.escaped_newline = (buffer[size++] >> 2) & 1;
 
-        heredoc.word = (String)array_new();
         uint8_t word_length = buffer[size++];
         if (word_length > 0) {
             array_reserve(&heredoc.word, word_length);
@@ -218,17 +231,7 @@ static inline void deserialize(Scanner *scanner, const char *buffer, unsigned le
         array_push(&scanner->open_heredocs, heredoc);
     }
 
-    if (size < length) {
-        scanner->local_count = (uint8_t)buffer[size++];
-        memcpy(scanner->locals, &buffer[size], sizeof(uint32_t) * scanner->local_count);
-        size += sizeof(uint32_t) * scanner->local_count;
-        scanner->scope_count = (uint8_t)buffer[size++];
-        memcpy(scanner->scopes, &buffer[size], scanner->scope_count);
-        size += scanner->scope_count;
-        memcpy(&scanner->scope_overflow, &buffer[size], sizeof(uint16_t));
-        size += sizeof(uint16_t);
-    }
-
+    if (size < length) size += read_bindings(&scanner->bindings, buffer + size);
     assert(size == length);
 }
 
@@ -280,14 +283,14 @@ static inline bool line_starts_with_and_or(TSLexer *lexer) {
 
 static inline bool is_local(const Scanner *scanner, uint32_t hash) {
     uint8_t first_visible = 0;
-    for (uint8_t i = scanner->scope_count; i > 0; i--) {
-        if (scanner->scopes[i - 1] & ISOLATED_SCOPE) {
-            first_visible = scanner->scopes[i - 1] & ~ISOLATED_SCOPE;
+    for (uint8_t i = scanner->bindings.scope_count; i > 0; i--) {
+        if (scanner->bindings.scopes[i - 1] & ISOLATED_SCOPE) {
+            first_visible = scanner->bindings.scopes[i - 1] & ~ISOLATED_SCOPE;
             break;
         }
     }
-    for (uint8_t i = scanner->local_count; i > first_visible; i--) {
-        if (scanner->locals[i - 1] == hash) {
+    for (uint8_t i = scanner->bindings.local_count; i > first_visible; i--) {
+        if (scanner->bindings.locals[i - 1] == hash) {
             return true;
         }
     }
@@ -295,26 +298,37 @@ static inline bool is_local(const Scanner *scanner, uint32_t hash) {
 }
 
 static inline void bind_local(Scanner *scanner, uint32_t hash) {
-    if (scanner->local_count < MAX_LOCALS && !is_local(scanner, hash)) {
-        scanner->locals[scanner->local_count++] = hash;
+    if (scanner->bindings.local_count < MAX_LOCALS && !is_local(scanner, hash)) {
+        scanner->bindings.locals[scanner->bindings.local_count++] = hash;
+    }
+}
+
+static void save_pending_bindings(Scanner *scanner) {
+    for (uint32_t i = 0; i < scanner->open_heredocs.size; i++) {
+        Heredoc *h = array_get(&scanner->open_heredocs, i);
+        if (!h->started && h->allows_interpolation && h->depth == scanner->bindings.scope_count) {
+            h->saved = scanner->bindings;
+            h->depth = UINT8_MAX;
+        }
     }
 }
 
 static inline bool scan_scope_token(Scanner *scanner, TSLexer *lexer, const bool *valid_symbols) {
     if (valid_symbols[SCOPE_CLOSE] || valid_symbols[COMMAND_SCOPE_CLOSE]) {
-        if (scanner->scope_overflow > 0) {
-            scanner->scope_overflow--;
-        } else if (scanner->scope_count > 0) {
-            scanner->local_count = scanner->scopes[--scanner->scope_count] & ~ISOLATED_SCOPE;
+        if (scanner->bindings.scope_overflow > 0) {
+            scanner->bindings.scope_overflow--;
+        } else if (scanner->bindings.scope_count > 0) {
+            save_pending_bindings(scanner);
+            scanner->bindings.local_count = scanner->bindings.scopes[--scanner->bindings.scope_count] & ~ISOLATED_SCOPE;
         }
         lexer->result_symbol = valid_symbols[SCOPE_CLOSE] ? SCOPE_CLOSE : COMMAND_SCOPE_CLOSE;
         return true;
     }
     bool isolated = valid_symbols[SCOPE_OPEN];
-    if (scanner->scope_count == MAX_SCOPES) {
-        scanner->scope_overflow++;
+    if (scanner->bindings.scope_count == MAX_SCOPES) {
+        scanner->bindings.scope_overflow++;
     } else {
-        scanner->scopes[scanner->scope_count++] = scanner->local_count | (isolated ? ISOLATED_SCOPE : 0);
+        scanner->bindings.scopes[scanner->bindings.scope_count++] = scanner->bindings.local_count | (isolated ? ISOLATED_SCOPE : 0);
     }
     lexer->result_symbol = isolated ? SCOPE_OPEN : BLOCK_SCOPE_OPEN;
     return true;
@@ -542,7 +556,12 @@ static inline bool scan_continuation(TSLexer *lexer, Heredoc *pending, bool raw)
     return true;
 }
 
-static inline bool start_heredoc(Heredoc *pending, TSLexer *lexer) {
+static inline bool start_heredoc(Scanner *scanner, Heredoc *pending, TSLexer *lexer) {
+    if (pending->depth == UINT8_MAX) {
+        Bindings outer = scanner->bindings;
+        scanner->bindings = pending->saved;
+        pending->saved = outer;
+    }
     pending->started = true;
     lexer->result_symbol = HEREDOC_BODY_START;
     return true;
@@ -569,7 +588,7 @@ static inline bool scan_whitespace(Scanner *scanner, TSLexer *lexer, const bool 
         }
 
         if (pending && (lexer->lookahead == '\r' || lexer->lookahead == '\n' || lexer->eof(lexer)))
-            return start_heredoc(pending, lexer);
+            return start_heredoc(scanner, pending, lexer);
 
         switch (lexer->lookahead) {
             case ' ':
@@ -598,7 +617,7 @@ static inline bool scan_whitespace(Scanner *scanner, TSLexer *lexer, const bool 
                 break;
             case '\\':
                 if (pending) {
-                    if (scan_continuation(lexer, pending, false)) return start_heredoc(pending, lexer);
+                    if (scan_continuation(lexer, pending, false)) return start_heredoc(scanner, pending, lexer);
                 } else {
                     advance(lexer);
                     if (lexer->lookahead == '\r') skip(scanner, lexer);
@@ -1053,6 +1072,7 @@ static inline bool scan_heredoc_content(Scanner *scanner, TSLexer *lexer) {
                     if (lexer->lookahead == '\n') advance(lexer);
                     lexer->mark_end(lexer);
                 }
+                if (heredoc->depth == UINT8_MAX) scanner->bindings = heredoc->saved;
                 array_delete(&heredoc->word);
                 array_erase(&scanner->open_heredocs, index);
                 // A queued body inherits the previous terminator's unconsumed break, even for an empty label.
@@ -1090,7 +1110,7 @@ static inline bool scan_heredoc_content(Scanner *scanner, TSLexer *lexer) {
         } else {
             if (index > 0 && (lexer->lookahead == '\r' || lexer->lookahead == '\n')) {
                 if (has_content) break;
-                return start_heredoc(scanner->open_heredocs.contents, lexer);
+                return start_heredoc(scanner, scanner->open_heredocs.contents, lexer);
             }
             candidate = lexer->lookahead == '\n';
             advance(lexer);
@@ -1111,12 +1131,12 @@ static inline bool scan_literal_content(Scanner *scanner, TSLexer *lexer, Heredo
         bool body = pending && (lexer->lookahead == '\n' || lexer->lookahead == '\r');
         if (body || (stop_on_space && is_ascii_space(lexer->lookahead))) {
             if (has_content) break;
-            if (body) return start_heredoc(pending, lexer);
+            if (body) return start_heredoc(scanner, pending, lexer);
             // The scanner reads separators so that an escape starting a word stays in that word.
             lexer->mark_end(lexer);
             while (is_ascii_space(lexer->lookahead)) {
                 if (pending && (lexer->lookahead == '\n' || lexer->lookahead == '\r'))
-                    return start_heredoc(pending, lexer);
+                    return start_heredoc(scanner, pending, lexer);
                 advance(lexer);
             }
             lexer->mark_end(lexer);
@@ -1217,7 +1237,7 @@ static inline bool scan(Scanner *scanner, TSLexer *lexer, const bool *valid_symb
     Heredoc *pending = valid_symbols[HEREDOC_BODY_START] && scanner->open_heredocs.size > 0
                            ? &scanner->open_heredocs.contents[0] : NULL;
     if (pending && pending->started) pending = NULL;
-    if (pending && (pending->mid_line || pending->escaped_newline)) return start_heredoc(pending, lexer);
+    if (pending && (pending->mid_line || pending->escaped_newline)) return start_heredoc(scanner, pending, lexer);
 
     if (!valid_symbols[STRING_START]) {
         if ((valid_symbols[STRING_CONTENT] || valid_symbols[STRING_END]) && scanner->literal_stack.size > 0) {
@@ -1486,7 +1506,7 @@ static inline bool scan(Scanner *scanner, TSLexer *lexer, const bool *valid_symb
             lexer->result_symbol = valid_symbols[BARE_PATTERN_KEY] ? BARE_PATTERN_KEY : BINDING_TARGET;
             return true;
         }
-        if (scanner->scope_count && !(scanner->scopes[scanner->scope_count - 1] & ISOLATED_SCOPE) &&
+        if (scanner->bindings.scope_count && !(scanner->bindings.scopes[scanner->bindings.scope_count - 1] & ISOLATED_SCOPE) &&
             word[0] == '_' && word[1] >= '1' && word[1] <= '9' && !word[2]) bind_local(scanner, hash);
         if (lexer->lookahead == ':' || lexer->lookahead == '!') {
             return scan_suffixed_word_rest(lexer, valid_symbols);
@@ -1538,7 +1558,7 @@ static inline bool scan(Scanner *scanner, TSLexer *lexer, const bool *valid_symb
             }
             advance(lexer);
 
-            Heredoc heredoc = {0};
+            Heredoc heredoc = {.depth = scanner->bindings.scope_count};
             if (lexer->lookahead == '-' || lexer->lookahead == '~') {
                 advance(lexer);
                 heredoc.end_word_indentation_allowed = true;
@@ -1555,11 +1575,7 @@ static inline bool scan(Scanner *scanner, TSLexer *lexer, const bool *valid_symb
             while (pending < scanner->open_heredocs.size && !array_get(&scanner->open_heredocs, pending)->started) {
                 pending++;
             }
-            if (pending < scanner->open_heredocs.size) {
-                array_insert(&scanner->open_heredocs, pending, heredoc);
-            } else {
-                array_push(&scanner->open_heredocs, heredoc);
-            }
+            array_insert(&scanner->open_heredocs, pending, heredoc);
             lexer->result_symbol = HEREDOC_START;
             return true;
         }
@@ -1592,31 +1608,22 @@ static inline bool scan_line_comment(TSLexer *lexer) {
 }
 
 void *tree_sitter_ruby_external_scanner_create() {
-    Scanner *scanner = (Scanner *)ts_calloc(1, sizeof(Scanner));
-    return scanner;
+    return ts_calloc(1, sizeof(Scanner));
 }
 
 bool tree_sitter_ruby_external_scanner_scan(void *payload, TSLexer *lexer, const bool *valid_symbols) {
-    Scanner *scanner = (Scanner *)payload;
-    return scan(scanner, lexer, valid_symbols);
+    return scan(payload, lexer, valid_symbols);
 }
 
 unsigned tree_sitter_ruby_external_scanner_serialize(void *payload, char *buffer) {
-    Scanner *scanner = (Scanner *)payload;
-    return serialize(scanner, buffer);
+    return serialize(payload, buffer);
 }
 
 void tree_sitter_ruby_external_scanner_deserialize(void *payload, const char *buffer, unsigned length) {
-    Scanner *scanner = (Scanner *)payload;
-    deserialize(scanner, buffer, length);
+    deserialize(payload, buffer, length);
 }
 
 void tree_sitter_ruby_external_scanner_destroy(void *payload) {
-    Scanner *scanner = (Scanner *)payload;
-    for (uint32_t i = 0; i < scanner->open_heredocs.size; i++) {
-        array_delete(&array_get(&scanner->open_heredocs, i)->word);
-    }
-    array_delete(&scanner->open_heredocs);
-    array_delete(&scanner->literal_stack);
-    ts_free(scanner);
+    reset(payload);
+    ts_free(payload);
 }
