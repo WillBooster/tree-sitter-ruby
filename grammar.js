@@ -112,6 +112,7 @@ module.exports = grammar({
     $._multi_target,
     $._binding_target,
     $._bare_pattern_key,
+    $._command_scope_close,
   ],
 
   extras: ($) => [$.comment, $.heredoc_body, /\s/, /\\\r?\n/],
@@ -185,10 +186,10 @@ module.exports = grammar({
 
     // An endless definition whose body is a command call (`def name = raise Error, "message"`) ends its statement, so
     // it is no primary expression.
-    _command_method: ($) => seq('def', $._scope_open, $._command_method_rest, $._scope_close),
+    _command_method: ($) => seq('def', $._scope_open, $._command_method_rest, $._command_scope_close),
 
     _command_singleton_method: ($) =>
-      seq('def', $._scope_open, $._singleton_method_object, $._command_method_rest, $._scope_close),
+      seq('def', $._scope_open, $._singleton_method_object, $._command_method_rest, $._command_scope_close),
 
     _command_method_rest: ($) =>
       seq(

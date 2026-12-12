@@ -60,6 +60,7 @@ typedef enum {
     MULTI_TARGET,
     BINDING_TARGET,
     BARE_PATTERN_KEY,
+    COMMAND_SCOPE_CLOSE,
 
     NONE
 } TokenType;
@@ -298,13 +299,13 @@ static inline void bind_local(Scanner *scanner, uint32_t hash) {
 }
 
 static inline bool scan_scope_token(Scanner *scanner, TSLexer *lexer, const bool *valid_symbols) {
-    if (valid_symbols[SCOPE_CLOSE]) {
+    if (valid_symbols[SCOPE_CLOSE] || valid_symbols[COMMAND_SCOPE_CLOSE]) {
         if (scanner->scope_overflow > 0) {
             scanner->scope_overflow--;
         } else if (scanner->scope_count > 0) {
             scanner->local_count = scanner->scopes[--scanner->scope_count] & ~ISOLATED_SCOPE;
         }
-        lexer->result_symbol = SCOPE_CLOSE;
+        lexer->result_symbol = valid_symbols[SCOPE_CLOSE] ? SCOPE_CLOSE : COMMAND_SCOPE_CLOSE;
         return true;
     }
     bool isolated = valid_symbols[SCOPE_OPEN];
@@ -548,7 +549,7 @@ static inline bool start_heredoc(Heredoc *pending, TSLexer *lexer) {
 }
 
 static inline bool scan_whitespace(Scanner *scanner, TSLexer *lexer, const bool *valid_symbols, Heredoc *pending) {
-    bool line_break = valid_symbols[LINE_BREAK] || (valid_symbols[SCOPE_CLOSE] && !valid_symbols[SCOPE_OPEN]);
+    bool line_break = valid_symbols[LINE_BREAK] || ((valid_symbols[SCOPE_CLOSE] || valid_symbols[COMMAND_SCOPE_CLOSE]) && !valid_symbols[SCOPE_OPEN]);
     bool crossed_newline = false;
     bool after_shorthand_line = false;
 
@@ -620,7 +621,7 @@ static inline bool scan_whitespace(Scanner *scanner, TSLexer *lexer, const bool 
                         lexer->result_symbol = LINE_BREAK;
                     } else if (lexer->lookahead != '.' && lexer->lookahead != '&' && lexer->lookahead != '#') {
                         lexer->result_symbol = LINE_BREAK;
-                        if (!valid_symbols[SCOPE_CLOSE] && line_starts_with_and_or(lexer)) {
+                        if (!valid_symbols[SCOPE_CLOSE] && !valid_symbols[COMMAND_SCOPE_CLOSE] && line_starts_with_and_or(lexer)) {
                             return false;
                         }
                     } else if (lexer->lookahead == '.') {
@@ -1216,8 +1217,9 @@ static inline bool scan(Scanner *scanner, TSLexer *lexer, const bool *valid_symb
     scanner->has_leading_whitespace = false;
     // All tokens are valid only during error recovery, where scopes are not tracked.
     bool error_recovery = valid_symbols[SCOPE_OPEN] && valid_symbols[SCOPE_CLOSE];
-    bool endless = !error_recovery && valid_symbols[SCOPE_CLOSE] && valid_symbols[FORWARD_SLASH];
-    if (!error_recovery && !endless && (valid_symbols[SCOPE_OPEN] || valid_symbols[BLOCK_SCOPE_OPEN] || valid_symbols[SCOPE_CLOSE])) {
+    bool closing = valid_symbols[SCOPE_CLOSE] || valid_symbols[COMMAND_SCOPE_CLOSE];
+    bool endless = !error_recovery && closing && valid_symbols[FORWARD_SLASH];
+    if (!error_recovery && !endless && (valid_symbols[SCOPE_OPEN] || valid_symbols[BLOCK_SCOPE_OPEN] || closing)) {
         return scan_scope_token(scanner, lexer, valid_symbols);
     }
 
@@ -1247,6 +1249,7 @@ static inline bool scan(Scanner *scanner, TSLexer *lexer, const bool *valid_symb
     if (!scan_whitespace(scanner, lexer, valid_symbols, pending)) {
         return false;
     }
+    if (endless && lexer->lookahead == ',' && !valid_symbols[COMMAND_SCOPE_CLOSE]) return scan_scope_token(scanner, lexer, valid_symbols);
     if (endless && (lexer->result_symbol == LINE_BREAK ||
         (lexer->result_symbol == NONE && lexer->lookahead < 128 && strchr(";)]}", lexer->lookahead))))
         return scan_scope_token(scanner, lexer, valid_symbols);
@@ -1384,11 +1387,14 @@ static inline bool scan(Scanner *scanner, TSLexer *lexer, const bool *valid_symb
             break;
 
         case ':':
+            if (endless && !valid_symbols[SYMBOL_START]) return scan_scope_token(scanner, lexer, valid_symbols);
             if (valid_symbols[SYMBOL_START]) {
+                if (endless) lexer->mark_end(lexer);
                 Literal literal = {0};
                 literal.type = SYMBOL_START;
                 literal.nesting_depth = 1;
                 advance(lexer);
+                if (endless && is_ascii_space(lexer->lookahead)) return scan_scope_token(scanner, lexer, valid_symbols);
 
                 switch (lexer->lookahead) {
                     case '"':
