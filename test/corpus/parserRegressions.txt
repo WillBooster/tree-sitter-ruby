@@ -44,6 +44,7 @@ end
       (return
         (argument_list
           (parenthesized_statements
+            (empty_statement)
             (identifier)))))))
 
 ====================================
