@@ -83,3 +83,19 @@ after"
       (heredoc_content)
       (heredoc_end))
     (string_content)))
+
+==================
+An empty terminator preserves the separator after the next heredoc
+==================
+%W[#{[<<"", <<B]}
+
+contents
+B
+more]
+---
+(program
+  (string_array
+    (bare_string (interpolation (array (heredoc_beginning) (heredoc_beginning))))
+    (heredoc_body (heredoc_content) (heredoc_end))
+    (heredoc_body (heredoc_content) (heredoc_end))
+    (bare_string (string_content))))

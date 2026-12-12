@@ -404,9 +404,9 @@ static inline bool scan_clause_keyword(TSLexer *lexer) {
     return false;
 }
 
-static inline bool start_heredoc(Heredoc *pending, TSLexer *lexer, bool continued) {
+static inline bool start_heredoc(Heredoc *pending, TSLexer *lexer) {
     pending->started = true;
-    pending->escaped_newline = continued;
+    pending->mid_line = !pending->escaped_newline;
     lexer->result_symbol = HEREDOC_BODY_START;
     return true;
 }
@@ -423,7 +423,7 @@ static inline bool scan_whitespace(Scanner *scanner, TSLexer *lexer, const bool 
         }
 
         if (pending && (lexer->lookahead == '\r' || lexer->lookahead == '\n' || lexer->eof(lexer)))
-            return start_heredoc(pending, lexer, false);
+            return start_heredoc(pending, lexer);
 
         switch (lexer->lookahead) {
             case ' ':
@@ -457,7 +457,8 @@ static inline bool scan_whitespace(Scanner *scanner, TSLexer *lexer, const bool 
                 }
                 if (pending && lexer->lookahead == '\n') {
                     advance(lexer);
-                    return start_heredoc(pending, lexer, true);
+                    pending->escaped_newline = true;
+                    return start_heredoc(pending, lexer);
                 }
                 if (is_ascii_space(lexer->lookahead)) {
                     skip(scanner, lexer);
@@ -1019,127 +1020,88 @@ static inline bool scan_short_interpolation(TSLexer *lexer, const bool has_conte
     return false;
 }
 
-static inline void scan_heredoc_indent(TSLexer *lexer, const Heredoc *heredoc) {
-    if (!heredoc->end_word_indentation_allowed) return;
-    while (lexer->lookahead == ' ' || lexer->lookahead == '\t') advance(lexer);
+// Probe one physical line without moving the preceding content token's endpoint.
+static inline bool scan_terminator(TSLexer *lexer, const Heredoc *heredoc, bool has_content) {
+    const String *word = &heredoc->word;
+    if (heredoc->end_word_indentation_allowed) {
+        while (lexer->lookahead != '\n' && is_ascii_space(lexer->lookahead)) {
+            bool cr = lexer->lookahead == '\r';
+            if (cr && !has_content) lexer->mark_end(lexer);
+            advance(lexer);
+            if (cr && lexer->lookahead == '\n') return word->size == 0;
+        }
+    }
+    for (size_t offset = 0; offset < word->size;) {
+        char bytes[4];
+        uint8_t length = encode_utf8(lexer->lookahead, bytes);
+        if (offset + length > word->size || memcmp(bytes, word->contents + offset, length) != 0) return false;
+        advance(lexer);
+        offset += length;
+    }
+    if (!has_content) lexer->mark_end(lexer);
+    if (lexer->lookahead == '\r') advance(lexer);
+    return lexer->lookahead == '\n' || lexer->eof(lexer);
 }
 
 static inline bool scan_heredoc_content(Scanner *scanner, TSLexer *lexer) {
     uint32_t index = 0;
-    while (index + 1 < scanner->open_heredocs.size && !array_get(&scanner->open_heredocs, index)->started) {
-        index++;
-    }
+    while (index + 1 < scanner->open_heredocs.size && !array_get(&scanner->open_heredocs, index)->started) index++;
     Heredoc *heredoc = array_get(&scanner->open_heredocs, index);
-    size_t position_in_word = 0;
-    bool look_for_heredoc_end = !heredoc->mid_line && is_at_line_start(lexer);
+    bool candidate = !heredoc->mid_line && is_at_line_start(lexer);
     bool has_content = false;
     heredoc->mid_line = false;
 
     for (;;) {
-        // Commit indentation to the body only after the terminator fails to match.
-        if (look_for_heredoc_end && position_in_word == 0) scan_heredoc_indent(lexer, heredoc);
-        if (look_for_heredoc_end && position_in_word == heredoc->word.size) {
-            if (!has_content) {
-                lexer->mark_end(lexer);
-            }
-            if (lexer->lookahead == '\n' || lexer->lookahead == '\r' || lexer->eof(lexer)) {
-                if (has_content) {
-                    lexer->result_symbol = HEREDOC_CONTENT;
-                } else {
-                    if (heredoc->escaped_newline) {
-                        if (lexer->lookahead == '\r') advance(lexer);
-                        if (lexer->lookahead == '\n') advance(lexer);
-                        lexer->mark_end(lexer);
-                    }
-                    array_delete(&heredoc->word);
-                    array_erase(&scanner->open_heredocs, index);
-                    lexer->result_symbol = HEREDOC_BODY_END;
+        if (candidate) {
+            if (scan_terminator(lexer, heredoc, has_content)) {
+                if (has_content) break;
+                bool continued = heredoc->escaped_newline;
+                if (continued) {
+                    if (lexer->lookahead == '\n') advance(lexer);
+                    lexer->mark_end(lexer);
                 }
+                array_delete(&heredoc->word);
+                array_erase(&scanner->open_heredocs, index);
+                if (continued && scanner->open_heredocs.size && !scanner->open_heredocs.contents[0].started)
+                    scanner->open_heredocs.contents[0].escaped_newline = true;
+                lexer->result_symbol = HEREDOC_BODY_END;
                 return true;
             }
-            has_content = true;
-            lexer->mark_end(lexer);
-            position_in_word = 0;
-            look_for_heredoc_end = false;
+            if (!is_at_line_start(lexer)) {
+                has_content = true;
+                lexer->mark_end(lexer);
+            }
+            candidate = false;
         }
-
-        if (lexer->eof(lexer)) {
-            // Without a terminator line, the body is left unfinished for the parser to report.
-            lexer->mark_end(lexer);
-            lexer->result_symbol = HEREDOC_CONTENT;
-            return has_content;
+        if (lexer->eof(lexer)) break;
+        if (heredoc->allows_interpolation && lexer->lookahead == '\\') {
+            heredoc->mid_line = true;
+            break;
         }
-
-        char bytes[4];
-        uint8_t length = encode_utf8(lexer->lookahead, bytes);
-        if (look_for_heredoc_end && position_in_word + length <= heredoc->word.size &&
-            memcmp(bytes, array_get(&heredoc->word, position_in_word), length) == 0) {
+        if (heredoc->allows_interpolation && lexer->lookahead == '#') {
+            lexer->mark_end(lexer);
             advance(lexer);
-            position_in_word += length;
-        } else {
-            // A matched prefix of the label is body text.
-            if (look_for_heredoc_end && !is_at_line_start(lexer)) {
-                has_content = true;
-                lexer->mark_end(lexer);
-            }
-            position_in_word = 0;
-            look_for_heredoc_end = false;
-
-            if (heredoc->allows_interpolation && lexer->lookahead == '\\') {
+            if (lexer->lookahead == '{') {
                 heredoc->mid_line = true;
-                if (has_content) {
-                    lexer->result_symbol = HEREDOC_CONTENT;
-                    return true;
-                }
-                return false;
+                break;
             }
-
-            if (heredoc->allows_interpolation && lexer->lookahead == '#') {
-                lexer->mark_end(lexer);
-                advance(lexer);
-                if (lexer->lookahead == '{') {
-                    heredoc->mid_line = true;
-                    if (has_content) {
-                        lexer->result_symbol = HEREDOC_CONTENT;
-                        return true;
-                    }
-                    return false;
-                }
-                if (scan_short_interpolation(lexer, has_content, HEREDOC_CONTENT)) {
-                    heredoc->mid_line = true;
-                    return true;
-                }
-                has_content = true;
-                lexer->mark_end(lexer);
-            } else if (lexer->lookahead == '\r' || lexer->lookahead == '\n') {
-                // The body of a heredoc opened on this line of the body starts at its end.
-                if (index > 0) {
-                    if (has_content) {
-                        lexer->result_symbol = HEREDOC_CONTENT;
-                        return true;
-                    }
-                    array_get(&scanner->open_heredocs, 0)->started = true;
-                    lexer->result_symbol = HEREDOC_BODY_START;
-                    return true;
-                }
-                if (lexer->lookahead == '\r') {
-                    advance(lexer);
-                    if (lexer->lookahead == '\n') {
-                        advance(lexer);
-                    }
-                } else {
-                    advance(lexer);
-                }
-                has_content = true;
-                look_for_heredoc_end = true;
-                lexer->mark_end(lexer);
-            } else {
-                has_content = true;
-                advance(lexer);
-                lexer->mark_end(lexer);
+            if (scan_short_interpolation(lexer, has_content, HEREDOC_CONTENT)) {
+                heredoc->mid_line = true;
+                return true;
             }
+        } else {
+            if (index > 0 && (lexer->lookahead == '\r' || lexer->lookahead == '\n')) {
+                if (has_content) break;
+                return start_heredoc(scanner->open_heredocs.contents, lexer);
+            }
+            candidate = lexer->lookahead == '\n';
+            advance(lexer);
         }
+        has_content = true;
+        lexer->mark_end(lexer);
     }
+    lexer->result_symbol = HEREDOC_CONTENT;
+    return has_content;
 }
 
 static inline bool scan_literal_content(Scanner *scanner, TSLexer *lexer, Heredoc *pending) {
@@ -1155,14 +1117,14 @@ static inline bool scan_literal_content(Scanner *scanner, TSLexer *lexer, Heredo
                 lexer->result_symbol = STRING_CONTENT;
                 return true;
             }
-            if (body) return start_heredoc(pending, lexer, false);
+            if (body) return start_heredoc(pending, lexer);
             // The scanner reads separators so that an escape starting a word stays in that word.
             lexer->mark_end(lexer);
             while (lexer->lookahead == ' ' || lexer->lookahead == '\t') {
                 advance(lexer);
             }
             if (pending && (lexer->lookahead == '\n' || lexer->lookahead == '\r'))
-                return start_heredoc(pending, lexer, false);
+                return start_heredoc(pending, lexer);
             while (is_ascii_space(lexer->lookahead)) {
                 advance(lexer);
             }
@@ -1216,15 +1178,16 @@ static inline bool scan_literal_content(Scanner *scanner, TSLexer *lexer, Heredo
             advance(lexer);
             // Keep literal continuations separate from line-continuation extras between code tokens.
             bool cr = lexer->lookahead == '\r';
-            bool newline = cr || lexer->lookahead == '\n';
-            if (literal->allows_interpolation && !newline) return false;
-            advance(lexer);
-            if (cr && lexer->lookahead == '\n') advance(lexer);
-            if (newline && (literal->allows_interpolation || pending)) {
+            if (cr) advance(lexer);
+            if (lexer->lookahead == '\n') {
+                advance(lexer);
+                if (pending) pending->escaped_newline = true;
                 lexer->mark_end(lexer);
                 lexer->result_symbol = literal->allows_interpolation ? LITERAL_CONTINUATION : STRING_CONTENT;
                 return true;
             }
+            if (literal->allows_interpolation) return false;
+            if (!cr && !lexer->eof(lexer)) advance(lexer);
         } else if (lexer->eof(lexer)) {
             advance(lexer);
             lexer->mark_end(lexer);
@@ -1266,7 +1229,7 @@ static inline bool scan(Scanner *scanner, TSLexer *lexer, const bool *valid_symb
     Heredoc *pending = valid_symbols[HEREDOC_BODY_START] && scanner->open_heredocs.size > 0
                            ? &scanner->open_heredocs.contents[0] : NULL;
     if (pending && pending->started) pending = NULL;
-    if (pending && is_at_line_start(lexer)) return start_heredoc(pending, lexer, true);
+    if (pending && pending->escaped_newline) return start_heredoc(pending, lexer);
 
     // Contents of literals, which match any character except for some close delimiter
     if (!valid_symbols[STRING_START]) {
