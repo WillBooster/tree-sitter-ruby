@@ -1188,22 +1188,22 @@ module.exports = grammar({
 
     hash: ($) => seq('{', optional(seq(commaSep1(choice($.pair, $.hash_splat_argument)), optional(','))), '}'),
 
+    _keyword_key: ($) =>
+      choice(
+        $.hash_key_symbol,
+        alias(reserved('name', $.identifier), $.hash_key_symbol),
+        alias($.constant, $.hash_key_symbol),
+        alias($.identifier_suffix, $.hash_key_symbol),
+        alias($.constant_suffix, $.hash_key_symbol)
+      ),
+
     pair: ($) =>
       prec.right(
         choice(
           seq(field('key', $._arg), '=>', field('value', $._arg)),
-          seq(field('key', choice($.string)), token.immediate(':'), field('value', $._arg)),
+          seq(field('key', $.string), token.immediate(':'), field('value', $._arg)),
           seq(
-            field(
-              'key',
-              choice(
-                $.hash_key_symbol,
-                alias(reserved('name', $.identifier), $.hash_key_symbol),
-                alias($.constant, $.hash_key_symbol),
-                alias($.identifier_suffix, $.hash_key_symbol),
-                alias($.constant_suffix, $.hash_key_symbol)
-              )
-            ),
+            field('key', $._keyword_key),
             token.immediate(':'),
             choice(
               field('value', optional($._arg)),

@@ -8654,6 +8654,55 @@
         }
       ]
     },
+    "_keyword_key": {
+      "type": "CHOICE",
+      "members": [
+        {
+          "type": "SYMBOL",
+          "name": "hash_key_symbol"
+        },
+        {
+          "type": "ALIAS",
+          "content": {
+            "type": "RESERVED",
+            "content": {
+              "type": "SYMBOL",
+              "name": "identifier"
+            },
+            "context_name": "name"
+          },
+          "named": true,
+          "value": "hash_key_symbol"
+        },
+        {
+          "type": "ALIAS",
+          "content": {
+            "type": "SYMBOL",
+            "name": "constant"
+          },
+          "named": true,
+          "value": "hash_key_symbol"
+        },
+        {
+          "type": "ALIAS",
+          "content": {
+            "type": "SYMBOL",
+            "name": "identifier_suffix"
+          },
+          "named": true,
+          "value": "hash_key_symbol"
+        },
+        {
+          "type": "ALIAS",
+          "content": {
+            "type": "SYMBOL",
+            "name": "constant_suffix"
+          },
+          "named": true,
+          "value": "hash_key_symbol"
+        }
+      ]
+    },
     "pair": {
       "type": "PREC_RIGHT",
       "value": 0,
@@ -8692,13 +8741,8 @@
                 "type": "FIELD",
                 "name": "key",
                 "content": {
-                  "type": "CHOICE",
-                  "members": [
-                    {
-                      "type": "SYMBOL",
-                      "name": "string"
-                    }
-                  ]
+                  "type": "SYMBOL",
+                  "name": "string"
                 }
               },
               {
@@ -8725,53 +8769,8 @@
                 "type": "FIELD",
                 "name": "key",
                 "content": {
-                  "type": "CHOICE",
-                  "members": [
-                    {
-                      "type": "SYMBOL",
-                      "name": "hash_key_symbol"
-                    },
-                    {
-                      "type": "ALIAS",
-                      "content": {
-                        "type": "RESERVED",
-                        "content": {
-                          "type": "SYMBOL",
-                          "name": "identifier"
-                        },
-                        "context_name": "name"
-                      },
-                      "named": true,
-                      "value": "hash_key_symbol"
-                    },
-                    {
-                      "type": "ALIAS",
-                      "content": {
-                        "type": "SYMBOL",
-                        "name": "constant"
-                      },
-                      "named": true,
-                      "value": "hash_key_symbol"
-                    },
-                    {
-                      "type": "ALIAS",
-                      "content": {
-                        "type": "SYMBOL",
-                        "name": "identifier_suffix"
-                      },
-                      "named": true,
-                      "value": "hash_key_symbol"
-                    },
-                    {
-                      "type": "ALIAS",
-                      "content": {
-                        "type": "SYMBOL",
-                        "name": "constant_suffix"
-                      },
-                      "named": true,
-                      "value": "hash_key_symbol"
-                    }
-                  ]
+                  "type": "SYMBOL",
+                  "name": "_keyword_key"
                 }
               },
               {
