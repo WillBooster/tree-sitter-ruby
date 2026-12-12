@@ -105,7 +105,7 @@ typedef struct {
     // During the body, the next token continues a logical line and cannot start a terminator.
     bool mid_line;
     bool escaped_newline;
-    bool has_pattern_key;
+    bool has_pattern_key, bare_pattern_key;
     uint32_t pattern_key;
 } Heredoc;
 
@@ -202,7 +202,7 @@ static inline unsigned serialize(Scanner *scanner, char *buffer) {
             size += bytes;
         }
         buffer[size++] = (char)(heredoc->end_word_indentation_allowed | heredoc->allows_interpolation << 1 | heredoc->live_depth << 2);
-        buffer[size++] = (char)(heredoc->started | heredoc->mid_line << 1 | heredoc->escaped_newline << 2 | heredoc->has_pattern_key << 3);
+        buffer[size++] = (char)(heredoc->started | heredoc->mid_line << 1 | heredoc->escaped_newline << 2 | heredoc->has_pattern_key << 3 | heredoc->bare_pattern_key << 4);
         if (extra) memcpy(buffer + size, &heredoc->pattern_key, extra);
         size += extra;
         buffer[size++] = (char)heredoc->word.size;
@@ -246,7 +246,8 @@ static inline void deserialize(Scanner *scanner, const char *buffer, unsigned le
         heredoc.started = buffer[size] & 1;
         heredoc.mid_line = (buffer[size] >> 1) & 1;
         heredoc.escaped_newline = (buffer[size] >> 2) & 1;
-        heredoc.has_pattern_key = buffer[size++] & 8;
+        heredoc.has_pattern_key = buffer[size] & 8;
+        heredoc.bare_pattern_key = buffer[size++] & 16;
         if (heredoc.has_pattern_key) {
             memcpy(&heredoc.pattern_key, buffer + size, sizeof(uint32_t));
             size += sizeof(uint32_t);
@@ -1126,8 +1127,9 @@ static inline bool scan_terminator(TSLexer *lexer, const Heredoc *heredoc, bool 
     return lexer->lookahead == '\n' || lexer->eof(lexer);
 }
 
-static bool pattern_value_omitted(TSLexer *lexer) {
+static bool pattern_value_omitted(TSLexer *lexer, bool bare) {
     scan_inline_space(lexer);
+    if (bare && (lexer->lookahead == '#' || lexer->lookahead == '\n')) return true;
     binding_line_break(lexer);
     if (lexer->lookahead < 128 && strchr(",})];", lexer->lookahead)) return true;
     char word[MAX_KEYWORD_LENGTH + 1];
@@ -1140,18 +1142,19 @@ static bool shorthand_key(Scanner *scanner, TSLexer *lexer, const bool *valid_sy
     advance(lexer);
     while (is_ascii_space(lexer->lookahead) && lexer->lookahead != '\n') advance(lexer);
     bool newline = lexer->lookahead == '#' || lexer->lookahead == '\n';
-    bool bare = newline && valid_symbols[BARE_PATTERN_KEY];
-    if (!bare && (newline || lexer->lookahead == '\\')) {
+    bool bare = valid_symbols[BARE_PATTERN_KEY];
+    if ((!bare && newline) || lexer->lookahead == '\\') {
         uint32_t count = 0;
         while (count < scanner->open_heredocs.size && !scanner->open_heredocs.contents[count].started) count++;
         if (count) {
             Heredoc *last = &scanner->open_heredocs.contents[count - 1];
             last->has_pattern_key = true;
+            last->bare_pattern_key = bare;
             last->pattern_key = hash;
             return true;
         }
     }
-    if (!bare && !pattern_value_omitted(lexer)) return false;
+    if (!pattern_value_omitted(lexer, bare)) return false;
     bind_local(&scanner->bindings, hash);
     return true;
 }
@@ -1213,7 +1216,7 @@ static inline bool scan_heredoc_content(Scanner *scanner, TSLexer *lexer) {
                 }
                 if (heredoc->live_depth) merge_heredoc_bindings(scanner, index);
                 if (heredoc->depth == UINT8_MAX) scanner->bindings = heredoc->saved;
-                if (heredoc->has_pattern_key && pattern_value_omitted(lexer))
+                if (heredoc->has_pattern_key && pattern_value_omitted(lexer, heredoc->bare_pattern_key))
                     bind_local(&scanner->bindings, heredoc->pattern_key);
                 array_delete(&heredoc->word);
                 array_erase(&scanner->open_heredocs, index);
