@@ -45,7 +45,7 @@ const ALPHA_CHAR = /[^\x00-\x1F\s0-9:;`"'@$#.,|^&<=>+\-*/\\%?!~()\[\]{}]/;
 // oxlint-disable-next-line unicorn/prefer-module -- This package is CommonJS, so tree-sitter loads grammar.js as CommonJS.
 module.exports = grammar({
   name: 'ruby',
-  inline: ($) => [$._arg_rhs, $._call_operator],
+  inline: ($) => [$._arg_rhs, $._call_operator, $._method_identifier],
   externals: ($) => [
     $._line_break,
     $._no_line_break,
@@ -1032,14 +1032,19 @@ module.exports = grammar({
 
     _method_name: ($) =>
       choice(
-        reserved('name', $.identifier),
+        $._method_identifier,
         $._function_identifier,
         $.constant,
         $.setter,
         $.simple_symbol,
         $.delimited_symbol,
         $.operator,
-        $._nonlocal_variable,
+        $._nonlocal_variable
+      ),
+
+    _method_identifier: ($) =>
+      choice(
+        reserved('name', $.identifier),
         alias($.self, $.identifier),
         alias($.super, $.identifier),
         alias($.true, $.identifier),
@@ -1050,18 +1055,7 @@ module.exports = grammar({
     _nonlocal_variable: ($) => choice($.instance_variable, $.class_variable, $.global_variable),
 
     setter: ($) =>
-      seq(
-        field(
-          'name',
-          choice(
-            reserved('name', $.identifier),
-            alias($.constant, $.identifier),
-            alias($.self, $.identifier),
-            alias($.super, $.identifier)
-          )
-        ),
-        token.immediate('=')
-      ),
+      seq(field('name', choice($._method_identifier, alias($.constant, $.identifier))), token.immediate('=')),
 
     undef: ($) => seq('undef', commaSep1($._method_name)),
     alias: ($) => seq('alias', field('name', $._method_name), field('alias', $._method_name)),

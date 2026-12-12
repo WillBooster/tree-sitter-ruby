@@ -7553,12 +7553,8 @@
       "type": "CHOICE",
       "members": [
         {
-          "type": "RESERVED",
-          "content": {
-            "type": "SYMBOL",
-            "name": "identifier"
-          },
-          "context_name": "name"
+          "type": "SYMBOL",
+          "name": "_method_identifier"
         },
         {
           "type": "SYMBOL",
@@ -7587,6 +7583,19 @@
         {
           "type": "SYMBOL",
           "name": "_nonlocal_variable"
+        }
+      ]
+    },
+    "_method_identifier": {
+      "type": "CHOICE",
+      "members": [
+        {
+          "type": "RESERVED",
+          "content": {
+            "type": "SYMBOL",
+            "name": "identifier"
+          },
+          "context_name": "name"
         },
         {
           "type": "ALIAS",
@@ -7662,36 +7671,14 @@
             "type": "CHOICE",
             "members": [
               {
-                "type": "RESERVED",
-                "content": {
-                  "type": "SYMBOL",
-                  "name": "identifier"
-                },
-                "context_name": "name"
+                "type": "SYMBOL",
+                "name": "_method_identifier"
               },
               {
                 "type": "ALIAS",
                 "content": {
                   "type": "SYMBOL",
                   "name": "constant"
-                },
-                "named": true,
-                "value": "identifier"
-              },
-              {
-                "type": "ALIAS",
-                "content": {
-                  "type": "SYMBOL",
-                  "name": "self"
-                },
-                "named": true,
-                "value": "identifier"
-              },
-              {
-                "type": "ALIAS",
-                "content": {
-                  "type": "SYMBOL",
-                  "name": "super"
                 },
                 "named": true,
                 "value": "identifier"
@@ -9605,7 +9592,8 @@
   ],
   "inline": [
     "_arg_rhs",
-    "_call_operator"
+    "_call_operator",
+    "_method_identifier"
   ],
   "supertypes": [
     "_statement",

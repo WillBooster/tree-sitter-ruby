@@ -25,3 +25,15 @@ TEXT
 after]
 ---
 (program (string_array (bare_string (interpolation (heredoc_beginning)) (escape_sequence) (heredoc_body (heredoc_content) (heredoc_end)) (string_content))))
+
+==================
+Keyword names with a setter suffix
+==================
+def self.false=(v); end
+alias x true=
+undef nil=
+---
+(program
+  (singleton_method (self) (setter (identifier)) (method_parameters (identifier)))
+  (alias (identifier) (setter (identifier)))
+  (undef (setter (identifier))))
