@@ -529,22 +529,22 @@ static bool binding_end(TSLexer *lexer, BindingTrivia trivia) {
     return is_keyword(word) && strcmp(word, "do");
 }
 
-static TokenType local_variable_token(Scanner *scanner, TSLexer *lexer, uint32_t hash, const bool *valid_symbols, bool pending, bool binding);
+static TokenType local_variable_token(Scanner *scanner, TSLexer *lexer, uint32_t hash, const bool *valid_symbols, bool pending, bool binding, bool numbered);
 
-static inline bool scan_local_variable(Scanner *scanner, TSLexer *lexer, uint32_t hash, const bool *valid_symbols, bool pending) {
+static inline bool scan_local_variable(Scanner *scanner, TSLexer *lexer, uint32_t hash, const bool *valid_symbols, bool pending, bool numbered) {
     bool binding = valid_symbols[BINDING_TARGET] && !valid_symbols[UNARY_MINUS];
     TokenType token = valid_symbols[LOCAL_VARIABLE]
-        ? local_variable_token(scanner, lexer, hash, valid_symbols, pending, binding)
+        ? local_variable_token(scanner, lexer, hash, valid_symbols, pending, binding, numbered)
         : binding ? BINDING_TARGET : NONE;
     if (token == NONE) return false;
-    bind_local(&scanner->bindings, hash);
+    if (!numbered) bind_local(&scanner->bindings, hash);
     lexer->result_symbol = token;
     return true;
 }
 
-static TokenType local_variable_token(Scanner *scanner, TSLexer *lexer, uint32_t hash, const bool *valid_symbols, bool pending, bool binding) {
+static TokenType local_variable_token(Scanner *scanner, TSLexer *lexer, uint32_t hash, const bool *valid_symbols, bool pending, bool binding, bool numbered) {
     bool gap = scan_inline_space(lexer);
-    bool local = gap && is_local(&scanner->bindings, hash);
+    bool local = gap && (numbered || is_local(&scanner->bindings, hash));
     BindingTrivia trivia = binding || lexer->lookahead == '=' ? binding_trivia(lexer, pending) : INLINE_TRIVIA;
     if (trivia == OTHER_OPERATOR) return NONE;
     bool operand = trivia == INLINE_TRIVIA && local && lexer->lookahead > 0 && lexer->lookahead < 128 && strchr("<+-*&%/[", lexer->lookahead);
@@ -1701,12 +1701,11 @@ static inline bool scan(Scanner *scanner, TSLexer *lexer, const bool *valid_symb
             lexer->result_symbol = valid_symbols[BARE_PATTERN_KEY] ? BARE_PATTERN_KEY : BINDING_TARGET;
             return true;
         }
-        if (scanner->bindings.scope_count && !(scanner->bindings.scopes[scanner->bindings.scope_count - 1] & ISOLATED_SCOPE) &&
-            word[0] == '_' && word[1] >= '1' && word[1] <= '9' && !word[2]) bind_local(&scanner->bindings, hash);
         if (lexer->lookahead == ':' || lexer->lookahead == '!') {
             return scan_suffixed_word_rest(lexer, valid_symbols);
         }
-        return lexer->lookahead != '?' && !is_keyword(word) && scan_local_variable(scanner, lexer, hash, valid_symbols, pending != NULL);
+        bool numbered = word[0] == '_' && word[1] >= '1' && word[1] <= '9' && !word[2];
+        return lexer->lookahead != '?' && !is_keyword(word) && scan_local_variable(scanner, lexer, hash, valid_symbols, pending != NULL, numbered);
     }
 
     if (((valid_symbols[HASH_KEY_SYMBOL] || valid_symbols[IDENTIFIER_SUFFIX]) &&

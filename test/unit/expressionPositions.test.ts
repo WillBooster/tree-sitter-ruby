@@ -48,6 +48,7 @@ test.each([
 test.each([
   ['def result = fetch(2) \\\n=begin\nnote\n=end\n::Entry', ['identifier', 'scope_resolution']],
   ['def result = fetch 2 \\\n=begin\nnote\n=end\nin Integer', ['method', 'constant']],
+  ['def bucket = _2 %q + 1', ['identifier', 'binary']],
   ['def target = @factory ::Item', ['identifier', 'scope_resolution']],
   ['def target = A::B ::C', ['identifier', 'call']],
   ['def target = A::B::C', ['identifier', 'scope_resolution']],
