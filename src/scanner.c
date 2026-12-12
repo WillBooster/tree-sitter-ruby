@@ -423,7 +423,7 @@ static inline bool scan_local_variable(Scanner *scanner, TSLexer *lexer, uint32_
     bool operand = gap && lexer->lookahead > 0 && lexer->lookahead < 128 && strchr("<+-*&%/[", lexer->lookahead) != NULL && is_local(scanner, hash);
     bool first = valid_symbols[MULTI_TARGET] && lexer->lookahead == ',';
     // An expression after => in an argument list can be a hash value instead of a pattern.
-    bool target = valid_symbols[BINDING_TARGET] && !valid_symbols[UNARY_MINUS] && binding_end(lexer, pending, valid_symbols[BARE_PATTERN_KEY]);
+    bool target = valid_symbols[BINDING_TARGET] && !valid_symbols[UNARY_MINUS] && binding_end(lexer, pending, !valid_symbols[LOCAL_VARIABLE]);
     if (!first && !target && !operand && !scan_assignment(lexer)) return false;
     bind_local(scanner, hash);
     lexer->result_symbol = first ? MULTI_TARGET : target ? BINDING_TARGET : LOCAL_VARIABLE;
@@ -1249,12 +1249,6 @@ static inline bool scan(Scanner *scanner, TSLexer *lexer, const bool *valid_symb
     if (!scan_whitespace(scanner, lexer, valid_symbols, pending)) {
         return false;
     }
-    if (endless && lexer->lookahead == '=' && !valid_symbols[COMMAND_SCOPE_CLOSE]) {
-        lexer->mark_end(lexer);
-        advance(lexer);
-        return lexer->lookahead == '>' && scan_scope_token(scanner, lexer, valid_symbols);
-    }
-    if (endless && lexer->lookahead == ',' && !valid_symbols[COMMAND_SCOPE_CLOSE]) return scan_scope_token(scanner, lexer, valid_symbols);
     if (endless && (lexer->result_symbol == LINE_BREAK ||
         (lexer->result_symbol == NONE && lexer->lookahead < 128 && strchr(";)]}", lexer->lookahead))))
         return scan_scope_token(scanner, lexer, valid_symbols);
@@ -1262,6 +1256,12 @@ static inline bool scan(Scanner *scanner, TSLexer *lexer, const bool *valid_symb
         return true;
     }
 
+    if (endless && lexer->lookahead == '=' && !valid_symbols[COMMAND_SCOPE_CLOSE]) {
+        lexer->mark_end(lexer);
+        advance(lexer);
+        return lexer->lookahead == '>' && scan_scope_token(scanner, lexer, valid_symbols);
+    }
+    if (endless && lexer->lookahead == ',' && !valid_symbols[COMMAND_SCOPE_CLOSE]) return scan_scope_token(scanner, lexer, valid_symbols);
     switch (lexer->lookahead) {
         case '#':
             if (!raw_data && valid_symbols[LINE_COMMENT] && scan_line_comment(lexer)) {
@@ -1392,14 +1392,19 @@ static inline bool scan(Scanner *scanner, TSLexer *lexer, const bool *valid_symb
             break;
 
         case ':':
+            if (endless && valid_symbols[COMMAND_SCOPE_CLOSE] && !scanner->has_leading_whitespace) return false;
             if (endless && !valid_symbols[SYMBOL_START]) return scan_scope_token(scanner, lexer, valid_symbols);
             if (valid_symbols[SYMBOL_START]) {
-                if (endless) lexer->mark_end(lexer);
+                TSLexerCheckpoint colon;
+                if (endless) lexer->get_checkpoint(lexer, &colon);
                 Literal literal = {0};
                 literal.type = SYMBOL_START;
                 literal.nesting_depth = 1;
                 advance(lexer);
-                if (endless && is_ascii_space(lexer->lookahead)) return scan_scope_token(scanner, lexer, valid_symbols);
+                if (endless && is_ascii_space(lexer->lookahead)) {
+                    lexer->mark_end_at(lexer, &colon);
+                    return scan_scope_token(scanner, lexer, valid_symbols);
+                }
 
                 switch (lexer->lookahead) {
                     case '"':
@@ -1450,7 +1455,7 @@ static inline bool scan(Scanner *scanner, TSLexer *lexer, const bool *valid_symb
         char word[MAX_KEYWORD_LENGTH + 1] = {0};
         if (endless) lexer->mark_end(lexer);
         uint32_t hash = scan_local_name(lexer, word);
-        if (endless && lexer->lookahead != '?' && lexer->lookahead != '!' && lexer->lookahead != ':' &&
+        if (endless && lexer->lookahead != '?' && lexer->lookahead != '!' && (lexer->lookahead != ':' || !valid_symbols[HASH_KEY_SYMBOL]) &&
             ((clause_keyword(word) && strcmp(word, "rescue")) || !strcmp(word, "then") ||
             !strcmp(word, "if") || !strcmp(word, "unless") || !strcmp(word, "while") ||
             !strcmp(word, "until") || !strcmp(word, "and") || !strcmp(word, "or")))
