@@ -754,7 +754,7 @@
             "name": "handler",
             "content": {
               "type": "SYMBOL",
-              "name": "_arg"
+              "name": "_expression"
             }
           }
         ]
@@ -5545,6 +5545,28 @@
         "value": "{"
       }
     },
+    "_command_rhs": {
+      "type": "PREC_RIGHT",
+      "value": 15,
+      "content": {
+        "type": "CHOICE",
+        "members": [
+          {
+            "type": "SYMBOL",
+            "name": "_expression"
+          },
+          {
+            "type": "ALIAS",
+            "content": {
+              "type": "SYMBOL",
+              "name": "rescue_modifier_expression"
+            },
+            "named": true,
+            "value": "rescue_modifier"
+          }
+        ]
+      }
+    },
     "_arg_rhs": {
       "type": "CHOICE",
       "members": [
@@ -5640,16 +5662,7 @@
               "members": [
                 {
                   "type": "SYMBOL",
-                  "name": "_expression"
-                },
-                {
-                  "type": "ALIAS",
-                  "content": {
-                    "type": "SYMBOL",
-                    "name": "rescue_modifier_expression"
-                  },
-                  "named": true,
-                  "value": "rescue_modifier"
+                  "name": "_command_rhs"
                 },
                 {
                   "type": "ALIAS",
@@ -5692,22 +5705,8 @@
             "type": "FIELD",
             "name": "right",
             "content": {
-              "type": "CHOICE",
-              "members": [
-                {
-                  "type": "SYMBOL",
-                  "name": "_expression"
-                },
-                {
-                  "type": "ALIAS",
-                  "content": {
-                    "type": "SYMBOL",
-                    "name": "rescue_modifier_expression"
-                  },
-                  "named": true,
-                  "value": "rescue_modifier"
-                }
-              ]
+              "type": "SYMBOL",
+              "name": "_command_rhs"
             }
           }
         ]
@@ -5878,22 +5877,8 @@
             "type": "FIELD",
             "name": "right",
             "content": {
-              "type": "CHOICE",
-              "members": [
-                {
-                  "type": "SYMBOL",
-                  "name": "_expression"
-                },
-                {
-                  "type": "ALIAS",
-                  "content": {
-                    "type": "SYMBOL",
-                    "name": "rescue_modifier_expression"
-                  },
-                  "named": true,
-                  "value": "rescue_modifier"
-                }
-              ]
+              "type": "SYMBOL",
+              "name": "_command_rhs"
             }
           }
         ]

@@ -245,7 +245,7 @@ module.exports = grammar({
     rescue_modifier_arg: ($) => prec(PREC.RESCUE, seq(field('body', $._arg), 'rescue', field('handler', $._arg))),
 
     rescue_modifier_expression: ($) =>
-      prec(PREC.RESCUE, seq(field('body', $._expression), 'rescue', field('handler', $._arg))),
+      prec(PREC.RESCUE, seq(field('body', $._expression), 'rescue', field('handler', $._expression))),
 
     // The body of an endless definition is read in the enclosing scope, as no token marks where it ends.
     _body_expr: ($) =>
@@ -823,6 +823,8 @@ module.exports = grammar({
     // in Ruby.
     _block_open: () => prec(PREC.CURLY_BLOCK, '{'),
 
+    _command_rhs: ($) =>
+      prec.right(PREC.ASSIGN, choice($._expression, alias($.rescue_modifier_expression, $.rescue_modifier))),
     _arg_rhs: ($) => choice($._arg, alias($.rescue_modifier_arg, $.rescue_modifier)),
     _assignment_value: ($) => choice($._arg_rhs, alias($._splat_value, $.splat_argument), $.right_assignment_list),
     assignment: ($) => prec.right(PREC.ASSIGN, seq(field('left', $._lhs), '=', field('right', $._assignment_value))),
@@ -832,27 +834,11 @@ module.exports = grammar({
         seq(
           field('left', $.left_assignment_list),
           '=',
-          field(
-            'right',
-            choice(
-              $._expression,
-              alias($.rescue_modifier_expression, $.rescue_modifier),
-              alias($._splat_value, $.splat_argument),
-              $.right_assignment_list
-            )
-          )
+          field('right', choice($._command_rhs, alias($._splat_value, $.splat_argument), $.right_assignment_list))
         )
       ),
 
-    command_assignment: ($) =>
-      prec.right(
-        PREC.ASSIGN,
-        seq(
-          field('left', $._lhs),
-          '=',
-          field('right', choice($._expression, alias($.rescue_modifier_expression, $.rescue_modifier)))
-        )
-      ),
+    command_assignment: ($) => prec.right(PREC.ASSIGN, seq(field('left', $._lhs), '=', field('right', $._command_rhs))),
 
     operator_assignment: ($) =>
       prec.right(
@@ -870,7 +856,7 @@ module.exports = grammar({
         seq(
           field('left', $._lhs),
           field('operator', choice('+=', '-=', '*=', '**=', '/=', '||=', '|=', '&&=', '&=', '%=', '>>=', '<<=', '^=')),
-          field('right', choice($._expression, alias($.rescue_modifier_expression, $.rescue_modifier)))
+          field('right', $._command_rhs)
         )
       ),
 
