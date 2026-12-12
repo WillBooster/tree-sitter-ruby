@@ -55,6 +55,7 @@ function characterClass(ranges) {
 // oxlint-disable-next-line unicorn/prefer-module -- This package is CommonJS, so tree-sitter loads grammar.js as CommonJS.
 module.exports = grammar({
   name: 'ruby',
+  conflicts: ($) => [[$.scope_resolution, $._call_prefix]],
   inline: ($) => [$._call_operator, $._method_identifier],
   externals: ($) => [
     $._line_break,
@@ -740,12 +741,12 @@ module.exports = grammar({
       ),
 
     _call_operator: () => choice('.', '&.', token.immediate('::')),
+    _call_prefix: ($) => prec(PREC.CALL + 1, seq(field('receiver', $._primary), field('operator', $._call_operator))),
     _call: ($) =>
       prec.left(
         PREC.CALL,
         seq(
-          field('receiver', $._primary),
-          field('operator', $._call_operator),
+          $._call_prefix,
           field('method', choice(reserved('name', $.identifier), $.operator, $.constant, $._function_identifier))
         )
       ),
@@ -761,10 +762,7 @@ module.exports = grammar({
 
       const args = field('arguments', $.argument_list);
       const commandArgs = field('arguments', alias($.command_argument_list, $.argument_list));
-      const receiverArguments = seq(
-        choice(receiver, prec.left(PREC.CALL, seq(field('receiver', $._primary), field('operator', $._call_operator)))),
-        args
-      );
+      const receiverArguments = seq(choice(receiver, $._call_prefix), args);
 
       const block = field('block', $.block);
       const doBlock = field('block', $.do_block);

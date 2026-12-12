@@ -4634,9 +4634,9 @@
         }
       ]
     },
-    "_call": {
-      "type": "PREC_LEFT",
-      "value": 56,
+    "_call_prefix": {
+      "type": "PREC",
+      "value": 57,
       "content": {
         "type": "SEQ",
         "members": [
@@ -4655,6 +4655,19 @@
               "type": "SYMBOL",
               "name": "_call_operator"
             }
+          }
+        ]
+      }
+    },
+    "_call": {
+      "type": "PREC_LEFT",
+      "value": 56,
+      "content": {
+        "type": "SEQ",
+        "members": [
+          {
+            "type": "SYMBOL",
+            "name": "_call_prefix"
           },
           {
             "type": "FIELD",
@@ -4768,29 +4781,8 @@
                   ]
                 },
                 {
-                  "type": "PREC_LEFT",
-                  "value": 56,
-                  "content": {
-                    "type": "SEQ",
-                    "members": [
-                      {
-                        "type": "FIELD",
-                        "name": "receiver",
-                        "content": {
-                          "type": "SYMBOL",
-                          "name": "_primary"
-                        }
-                      },
-                      {
-                        "type": "FIELD",
-                        "name": "operator",
-                        "content": {
-                          "type": "SYMBOL",
-                          "name": "_call_operator"
-                        }
-                      }
-                    ]
-                  }
+                  "type": "SYMBOL",
+                  "name": "_call_prefix"
                 }
               ]
             },
@@ -4965,29 +4957,8 @@
                         ]
                       },
                       {
-                        "type": "PREC_LEFT",
-                        "value": 56,
-                        "content": {
-                          "type": "SEQ",
-                          "members": [
-                            {
-                              "type": "FIELD",
-                              "name": "receiver",
-                              "content": {
-                                "type": "SYMBOL",
-                                "name": "_primary"
-                              }
-                            },
-                            {
-                              "type": "FIELD",
-                              "name": "operator",
-                              "content": {
-                                "type": "SYMBOL",
-                                "name": "_call_operator"
-                              }
-                            }
-                          ]
-                        }
+                        "type": "SYMBOL",
+                        "name": "_call_prefix"
                       }
                     ]
                   },
@@ -5051,29 +5022,8 @@
                         ]
                       },
                       {
-                        "type": "PREC_LEFT",
-                        "value": 56,
-                        "content": {
-                          "type": "SEQ",
-                          "members": [
-                            {
-                              "type": "FIELD",
-                              "name": "receiver",
-                              "content": {
-                                "type": "SYMBOL",
-                                "name": "_primary"
-                              }
-                            },
-                            {
-                              "type": "FIELD",
-                              "name": "operator",
-                              "content": {
-                                "type": "SYMBOL",
-                                "name": "_call_operator"
-                              }
-                            }
-                          ]
-                        }
+                        "type": "SYMBOL",
+                        "name": "_call_prefix"
                       }
                     ]
                   },
@@ -9473,7 +9423,12 @@
       "value": "\\\\\\r?\\n"
     }
   ],
-  "conflicts": [],
+  "conflicts": [
+    [
+      "scope_resolution",
+      "_call_prefix"
+    ]
+  ],
   "precedences": [],
   "externals": [
     {
