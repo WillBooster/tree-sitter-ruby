@@ -542,11 +542,12 @@ static inline bool start_heredoc(Heredoc *pending, TSLexer *lexer) {
 }
 
 static inline bool scan_whitespace(Scanner *scanner, TSLexer *lexer, const bool *valid_symbols, Heredoc *pending) {
+    bool line_break = valid_symbols[LINE_BREAK] || (valid_symbols[SCOPE_CLOSE] && !valid_symbols[SCOPE_OPEN]);
     bool crossed_newline = false;
     bool after_shorthand_line = false;
 
     for (;;) {
-        if (!valid_symbols[NO_LINE_BREAK] && valid_symbols[LINE_BREAK] && lexer->is_at_included_range_start(lexer)) {
+        if (!valid_symbols[NO_LINE_BREAK] && line_break && lexer->is_at_included_range_start(lexer)) {
             lexer->mark_end(lexer);
             lexer->result_symbol = LINE_BREAK;
             return true;
@@ -566,12 +567,12 @@ static inline bool scan_whitespace(Scanner *scanner, TSLexer *lexer, const bool 
                 skip(scanner, lexer);
                 break;
             case '\n':
-                if (!valid_symbols[NO_LINE_BREAK] && valid_symbols[LINE_BREAK] && !crossed_newline) {
+                if (!valid_symbols[NO_LINE_BREAK] && line_break && !crossed_newline) {
                     lexer->mark_end(lexer);
                     // Keep the saved LINE_BREAK endpoint, but exclude this newline from a following external token.
                     lexer->advance(lexer, true);
                     crossed_newline = true;
-                } else if (valid_symbols[NO_LINE_BREAK] && valid_symbols[LINE_BREAK] && !crossed_newline) {
+                } else if (valid_symbols[NO_LINE_BREAK] && line_break && !crossed_newline) {
                     // A shorthand pair at the end of a line (`log user:`) takes its value from the next line,
                     // unless that line starts a clause of the enclosing statement.
                     skip(scanner, lexer);
@@ -1209,7 +1210,8 @@ static inline bool scan(Scanner *scanner, TSLexer *lexer, const bool *valid_symb
     scanner->has_leading_whitespace = false;
     // All tokens are valid only during error recovery, where scopes are not tracked.
     bool error_recovery = valid_symbols[SCOPE_OPEN] && valid_symbols[SCOPE_CLOSE];
-    if (!error_recovery && (valid_symbols[SCOPE_OPEN] || valid_symbols[BLOCK_SCOPE_OPEN] || valid_symbols[SCOPE_CLOSE])) {
+    bool endless = !error_recovery && valid_symbols[SCOPE_CLOSE] && valid_symbols[FORWARD_SLASH];
+    if (!error_recovery && !endless && (valid_symbols[SCOPE_OPEN] || valid_symbols[BLOCK_SCOPE_OPEN] || valid_symbols[SCOPE_CLOSE])) {
         return scan_scope_token(scanner, lexer, valid_symbols);
     }
 
@@ -1239,6 +1241,9 @@ static inline bool scan(Scanner *scanner, TSLexer *lexer, const bool *valid_symb
     if (!scan_whitespace(scanner, lexer, valid_symbols, pending)) {
         return false;
     }
+    if (endless && (lexer->result_symbol == LINE_BREAK ||
+        (lexer->result_symbol == NONE && lexer->lookahead < 128 && strchr(";)]}", lexer->lookahead))))
+        return scan_scope_token(scanner, lexer, valid_symbols);
     if (lexer->result_symbol != NONE) {
         return true;
     }
@@ -1423,10 +1428,15 @@ static inline bool scan(Scanner *scanner, TSLexer *lexer, const bool *valid_symb
     }
 
     bool pattern_key = valid_symbols[BARE_PATTERN_KEY] || valid_symbols[BINDING_TARGET];
-    if (!error_recovery && (valid_symbols[LOCAL_VARIABLE] || valid_symbols[PARAMETER_BINDING] || pattern_key) &&
+    if (!error_recovery && (endless || valid_symbols[LOCAL_VARIABLE] || valid_symbols[PARAMETER_BINDING] || pattern_key) &&
         (lexer->lookahead == '_' || (lexer->lookahead >= 'a' && lexer->lookahead <= 'z') || (lexer->lookahead > 0x7f && !ruby_unicode_uppercase(lexer->lookahead)))) {
         char word[MAX_KEYWORD_LENGTH + 1] = {0};
+        if (endless) lexer->mark_end(lexer);
         uint32_t hash = scan_local_name(lexer, word);
+        if (endless && (!strcmp(word, "if") || !strcmp(word, "unless") || !strcmp(word, "while") ||
+            !strcmp(word, "until") || !strcmp(word, "and") || !strcmp(word, "or")))
+            return scan_scope_token(scanner, lexer, valid_symbols);
+        if (endless && !valid_symbols[LOCAL_VARIABLE]) return false;
         lexer->mark_end(lexer);
         if (valid_symbols[PARAMETER_BINDING]) {
             // Keywords that can follow where a parameter may start (`-> do`, `**nil`), unless they label a keyword

@@ -173,9 +173,9 @@ module.exports = grammar({
 
     _statement_expression: ($) => choice($.match_pattern, $._expression),
 
-    method: ($) => seq('def', $._scope_open, $._method_rest),
+    method: ($) => seq('def', $._scope_open, $._method_rest, $._scope_close),
 
-    singleton_method: ($) => seq('def', $._scope_open, $._singleton_method_object, $._method_rest),
+    singleton_method: ($) => seq('def', $._scope_open, $._singleton_method_object, $._method_rest, $._scope_close),
 
     _singleton_method_object: ($) =>
       seq(
@@ -185,16 +185,16 @@ module.exports = grammar({
 
     // An endless definition whose body is a command call (`def name = raise Error, "message"`) ends its statement, so
     // it is no primary expression.
-    _command_method: ($) => seq('def', $._scope_open, $._command_method_rest),
+    _command_method: ($) => seq('def', $._scope_open, $._command_method_rest, $._scope_close),
 
-    _command_singleton_method: ($) => seq('def', $._scope_open, $._singleton_method_object, $._command_method_rest),
+    _command_singleton_method: ($) =>
+      seq('def', $._scope_open, $._singleton_method_object, $._command_method_rest, $._scope_close),
 
     _command_method_rest: ($) =>
       seq(
         field('name', $._method_name),
         optional(field('parameters', alias($.parameters, $.method_parameters))),
         '=',
-        $._scope_close,
         field(
           'body',
           choice(
@@ -227,17 +227,13 @@ module.exports = grammar({
           $._body_expr,
           seq(
             field('parameters', alias($.parameters, $.method_parameters)),
-            choice(
-              seq(optional($._terminator), optional(field('body', $.body_statement)), 'end', $._scope_close),
-              $._body_expr
-            )
+            choice(seq(optional($._terminator), optional(field('body', $.body_statement)), 'end'), $._body_expr)
           ),
           seq(
             optional(field('parameters', alias($.bare_parameters, $.method_parameters))),
             $._terminator,
             optional(field('body', $.body_statement)),
-            'end',
-            $._scope_close
+            'end'
           )
         )
       ),
@@ -247,9 +243,7 @@ module.exports = grammar({
     rescue_modifier_expression: ($) =>
       prec(PREC.RESCUE, seq(field('body', $._expression), 'rescue', field('handler', $._expression))),
 
-    // The body of an endless definition is read in the enclosing scope, as no token marks where it ends.
-    _body_expr: ($) =>
-      seq('=', $._scope_close, field('body', choice($._arg, alias($.rescue_modifier_arg, $.rescue_modifier)))),
+    _body_expr: ($) => seq('=', field('body', choice($._arg, alias($.rescue_modifier_arg, $.rescue_modifier)))),
 
     parameters: ($) => seq('(', commaSep($._formal_parameter), ')'),
 
