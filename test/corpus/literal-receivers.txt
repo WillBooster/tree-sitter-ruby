@@ -38,3 +38,29 @@ undef nil=
   (singleton_method (self) (setter (identifier)) (method_parameters (identifier)))
   (alias (identifier) (setter (identifier)))
   (undef (setter (identifier))))
+
+==================
+Empty heredoc after an escaped newline
+==================
+%W[#{<<~TEXT}\
+  TEXT
+after]
+---
+(program (string_array (bare_string (interpolation (heredoc_beginning)) (escape_sequence) (heredoc_body (heredoc_end)) (string_content))))
+
+==================
+Heredoc inside a non-interpolating word
+==================
+[<<T, %w[a\
+line
+T
+b]]
+---
+(program
+  (array
+    (heredoc_beginning)
+    (string_array
+      (bare_string
+        (string_content)
+        (heredoc_body (heredoc_content) (heredoc_end))
+        (string_content)))))

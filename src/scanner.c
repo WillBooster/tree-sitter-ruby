@@ -463,6 +463,13 @@ static inline bool scan_whitespace(Scanner *scanner, TSLexer *lexer, const bool 
                 if (lexer->lookahead == '\r') {
                     skip(scanner, lexer);
                 }
+                if (heredoc_body_start_is_valid && lexer->lookahead == '\n') {
+                    scanner->open_heredocs.contents[0].started = true;
+                    scanner->open_heredocs.contents[0].escaped_newline = true;
+                    advance(lexer);
+                    lexer->result_symbol = HEREDOC_BODY_START;
+                    return true;
+                }
                 if (is_ascii_space(lexer->lookahead)) {
                     skip(scanner, lexer);
                 } else {
@@ -1023,6 +1030,11 @@ static inline bool scan_short_interpolation(TSLexer *lexer, const bool has_conte
     return false;
 }
 
+static inline void scan_heredoc_indent(TSLexer *lexer, const Heredoc *heredoc) {
+    if (!heredoc->end_word_indentation_allowed) return;
+    while (lexer->lookahead == ' ' || lexer->lookahead == '\t') advance(lexer);
+}
+
 static inline bool scan_heredoc_content(Scanner *scanner, TSLexer *lexer) {
     uint32_t index = 0;
     while (index + 1 < scanner->open_heredocs.size && !array_get(&scanner->open_heredocs, index)->started) {
@@ -1032,6 +1044,9 @@ static inline bool scan_heredoc_content(Scanner *scanner, TSLexer *lexer) {
     size_t position_in_word = 0;
     bool look_for_heredoc_end = !heredoc->mid_line;
     bool has_content = false;
+    if (look_for_heredoc_end && heredoc->escaped_newline && is_at_line_start(lexer)) {
+        scan_heredoc_indent(lexer, heredoc);
+    }
     heredoc->mid_line = false;
 
     for (;;) {
@@ -1131,12 +1146,7 @@ static inline bool scan_heredoc_content(Scanner *scanner, TSLexer *lexer) {
                 }
                 has_content = true;
                 look_for_heredoc_end = true;
-                while (lexer->lookahead == ' ' || lexer->lookahead == '\t') {
-                    advance(lexer);
-                    if (!heredoc->end_word_indentation_allowed) {
-                        look_for_heredoc_end = false;
-                    }
-                }
+                scan_heredoc_indent(lexer, heredoc);
                 lexer->mark_end(lexer);
             } else {
                 has_content = true;
@@ -1250,6 +1260,11 @@ static inline bool scan_literal_content(Scanner *scanner, TSLexer *lexer, const 
             advance(lexer);
             if (escaped_cr && lexer->lookahead == '\n') {
                 advance(lexer);
+            }
+            if (heredoc_body_start_is_valid && is_at_line_start(lexer)) {
+                lexer->mark_end(lexer);
+                lexer->result_symbol = STRING_CONTENT;
+                return true;
             }
 
         } else if (lexer->eof(lexer)) {
