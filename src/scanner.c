@@ -106,7 +106,8 @@ typedef struct {
 typedef struct {
     bool has_leading_whitespace;
     // The continuation decision depends only on source bytes, so parse branches share it across deserialization.
-    uint32_t continued_start, continued_end;
+    uint32_t comments_start, comments_end;
+    bool comments_continue;
     Array(Literal) literal_stack;
     Array(Heredoc) open_heredocs;
     Bindings bindings;
@@ -1306,21 +1307,22 @@ static inline bool scan(Scanner *scanner, TSLexer *lexer, const bool *valid_symb
     switch (lexer->lookahead) {
         case '#':
             if (endless && !pending) {
-                TSLexerPosition start, end;
-                lexer->get_position(lexer, &start);
-                if (start.bytes >= scanner->continued_start && start.bytes < scanner->continued_end) return false;
+                TSLexerPosition pos;
+                lexer->get_position(lexer, &pos);
                 lexer->mark_end_at(lexer, &before_space);
-                do {
-                    if (scan_line_comment(lexer)) return false;
-                    while (is_ascii_space(lexer->lookahead)) advance(lexer);
-                } while (lexer->lookahead == '#');
-                lexer->get_position(lexer, &end);
-                if (continues_expression(lexer)) {
-                    scanner->continued_start = start.bytes;
-                    scanner->continued_end = end.bytes;
-                    return false;
+                if (pos.bytes < scanner->comments_start || pos.bytes >= scanner->comments_end) {
+                    scanner->comments_start = pos.bytes;
+                    bool boundary;
+                    do {
+                        boundary = scan_line_comment(lexer);
+                        if (boundary) break;
+                        while (is_ascii_space(lexer->lookahead)) advance(lexer);
+                    } while (lexer->lookahead == '#');
+                    lexer->get_position(lexer, &pos);
+                    scanner->comments_end = pos.bytes;
+                    scanner->comments_continue = !boundary && continues_expression(lexer);
                 }
-                return scan_scope_token(scanner, lexer, valid_symbols);
+                return !scanner->comments_continue && scan_scope_token(scanner, lexer, valid_symbols);
             }
             if (!raw_data && valid_symbols[LINE_COMMENT] && scan_line_comment(lexer)) {
                 lexer->mark_end(lexer);
