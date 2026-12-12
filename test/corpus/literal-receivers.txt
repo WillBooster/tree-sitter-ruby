@@ -3,9 +3,10 @@ Unicode class and constant names
 ==================
 class École
   Δ = 3
+  ꟎name = 4
 end
 ---
-(program (class (constant) (body_statement (assignment (constant) (integer)))))
+(program (class (constant) (body_statement (assignment (constant) (integer)) (assignment (constant) (integer)))))
 
 ==================
 Immediate singleton receivers

@@ -97,10 +97,6 @@ typedef struct {
     uint16_t scope_overflow;
 } Scanner;
 
-const char NON_IDENTIFIER_CHARS[] = {
-    '\0', '\n', '\r', '\t', '\f', '\v', ' ', ':', ';', '`',  '"', '\'', '@', '$', '#', '.', ',', '|', '^', '&',
-    '<',  '=',  '>',  '+',  '-', '*', '/', '\\', '%', '?',  '!', '~', '(', ')', '[', ']', '{', '}',
-};
 
 static inline void skip(Scanner *scanner, TSLexer *lexer) {
     scanner->has_leading_whitespace = true;
@@ -607,7 +603,7 @@ static inline bool scan_operator(TSLexer *lexer) {
 }
 
 static inline bool is_iden_char(int32_t c) {
-    return c > 0x7f || memchr(&NON_IDENTIFIER_CHARS, c, sizeof(NON_IDENTIFIER_CHARS)) == NULL;
+    return ruby_identifier_character(c);
 }
 
 typedef enum { NOT_SPECIAL, SPECIAL_GLOBAL, INVALID_GLOBAL } SpecialGlobal;
