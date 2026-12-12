@@ -42,6 +42,19 @@ test.each([
   }
 });
 
+test('a comment after an unfinished tag leaves later Ruby visible during recovery', () => {
+  const source = '<% do %>\n<%# note %>\n<% [1, %>\n<% value %>';
+  const tree = parser.parse(source, { includedRanges: includedRanges(source) })!;
+  try {
+    expect(tree.rootNode.descendantsOfType(['comment', 'identifier']).map((node) => node.text)).toEqual([
+      '# note ',
+      'value',
+    ]);
+  } finally {
+    tree.delete();
+  }
+});
+
 test.each([
   ['<%x=1%><%item%>', '(integer)'],
   ['<%x=1r%><%i%>', '(rational (integer))'],
@@ -59,7 +72,7 @@ test.each([
   ['\n# ordinary\nvalue', '(program (comment) (identifier))', ['# ordinary']],
   ['value # trailing', '(program (identifier) (comment))', ['# trailing']],
   ['value\n__END__\n# data', '(program (identifier) (uninterpreted))', []],
-  ['=begin\nblock\n=end\nvalue', '(program (comment) (identifier))', ['=begin\nblock\n=end']],
+  ['=begin\nblock\n=end\nvalue', '(program (comment) (identifier))', ['=begin\nblock\n=end\n']],
 ] as const)('preserves ordinary comment tokens and their spans: %s', (source, expected, comments) => {
   const tree = parser.parse(source)!;
   try {

@@ -44,6 +44,7 @@ typedef enum {
     UNARY_PLUS,
     BINARY_PLUS,
     LINE_COMMENT,
+    END_OF_SOURCE,
     UNINTERPRETED,
     WORD_SEPARATOR,
     LITERAL_CONTINUATION,
@@ -56,6 +57,15 @@ typedef enum {
     IMAGINARY_SUFFIX,
     RATIONAL_SUFFIX,
     RATIONAL_IMAGINARY_SUFFIX,
+    OPERAND_HEREDOC,
+    MULTI_TARGET,
+    BINDING_TARGET,
+    BARE_PATTERN_KEY,
+    COMMAND_SCOPE_CLOSE,
+    METHOD_SCOPE_OPEN,
+    CLASS_SCOPE_OPEN,
+    STATE_LIMIT,
+    QUALIFIED_COLON,
 
     NONE
 } TokenType;
@@ -70,33 +80,59 @@ typedef struct {
     bool allows_interpolation;
 } Literal;
 
+enum { ISOLATED_SCOPE = 0x8000, MAX_SCOPES = 64, MAX_LOCALS = 2176, PAGE_NAMES = 128 };
+
 typedef struct {
-    String word;
+    uint32_t snapshot;
+    uint16_t local_count;
+    // For each open scope, innermost last, `local_count` at its start, with ISOLATED_SCOPE for an isolated one.
+    uint8_t scope_count;
+    uint16_t scopes[MAX_SCOPES];
+    // Hashes of the names bound by assignments and parameters, oldest first. The parser opens a scope at each
+    // definition, class and module (isolated from the enclosing names) and at each block and lambda (seeing them), and
+    // closes it at its end, dropping the names bound inside.
+    uint32_t locals[MAX_LOCALS];
+} Bindings;
+
+typedef struct {
+    uint32_t offsets[(MAX_LOCALS + PAGE_NAMES - 1) / PAGE_NAMES];
+    uint16_t local_count;
+    uint8_t scope_count;
+    uint32_t scope_offset;
+} BindingRef;
+
+typedef enum { UNCONTINUED, CONTINUED, SEPARATED_NAME } Continuation;
+
+typedef struct {
+    uint32_t snapshot, label, saved;
+    uint8_t depth, binding_source;
+    uint8_t live_depth;
+    uint16_t at_opener;
     bool end_word_indentation_allowed;
     bool allows_interpolation;
     bool started;
     // Before start, the previous terminator left its newline for this queued body.
     // During the body, the next token continues a logical line and cannot start a terminator.
     bool mid_line;
-    bool escaped_newline;
+    Continuation continuation;
+    bool has_pattern_key, bare_pattern_key;
+    uint32_t pattern_key;
 } Heredoc;
-
-enum { MAX_LOCALS = 32, MAX_SCOPES = 16, ISOLATED_SCOPE = 0x80 };
 
 typedef struct {
     bool has_leading_whitespace;
+    // The continuation decision depends only on source bytes, so parse branches share it across deserialization.
+    uint32_t break_start, break_end;
+    uint32_t comment_start, comment_end;
     Array(Literal) literal_stack;
+    // The runtime creates a scanner for each full parse. Serialized queues share immutable labels within that parse.
+    Array(String) labels;
+    Array(Heredoc) snapshots;
+    Array(BindingRef) outer_bindings;
+    Array(uint32_t) names;
+    Array(uint16_t) scope_starts;
     Array(Heredoc) open_heredocs;
-    // Hashes of the names bound by assignments and parameters, oldest first. The parser opens a scope at each
-    // definition, class and module (isolated from the enclosing names) and at each block and lambda (seeing them), and
-    // closes it at its end, dropping the names bound inside. Names past MAX_LOCALS are not bound.
-    uint8_t local_count;
-    uint32_t locals[MAX_LOCALS];
-    // For each open scope, innermost last, `local_count` at its start, with ISOLATED_SCOPE for an isolated one.
-    uint8_t scope_count;
-    uint8_t scopes[MAX_SCOPES];
-    // The number of scopes opened past MAX_SCOPES and not closed yet.
-    uint16_t scope_overflow;
+    Bindings bindings;
 } Scanner;
 
 
@@ -107,25 +143,73 @@ static inline void skip(Scanner *scanner, TSLexer *lexer) {
 
 static inline void advance(TSLexer *lexer) { lexer->advance(lexer, false); }
 
-static inline void reset(Scanner *scanner) {
-    array_delete(&scanner->literal_stack);
-    for (uint32_t i = 0; i < scanner->open_heredocs.size; i++) {
-        array_delete(&array_get(&scanner->open_heredocs, i)->word);
+// A branch can revisit an earlier queue. Share unchanged records across tokens and retain old versions until reset by the runtime.
+static uint32_t save_heredoc(Scanner *scanner, Heredoc *h) {
+    if (!h->snapshot || memcmp(h, array_get(&scanner->snapshots, h->snapshot - 1), sizeof *h)) {
+        h->snapshot = scanner->snapshots.size + 1;
+        array_push(&scanner->snapshots, *h);
     }
-    array_delete(&scanner->open_heredocs);
-    scanner->local_count = 0;
-    scanner->scope_count = 0;
-    scanner->scope_overflow = 0;
+    return h->snapshot;
 }
 
-// code-gauge-allow functionNcss -- Keep the serialized field order visible alongside its decoder.
+static bool can_open(const Scanner *scanner, TSLexer *lexer, bool heredoc) {
+    unsigned literals = scanner->literal_stack.size + !heredoc;
+    unsigned bodies = scanner->open_heredocs.size + heredoc;
+    if (1 + 5 * literals + (1 + bodies) * sizeof(uint32_t) <= TREE_SITTER_SERIALIZATION_BUFFER_SIZE) return true;
+    lexer->result_symbol = STATE_LIMIT;
+    return false;
+}
+
+static unsigned page_length(unsigned count, unsigned start) {
+    return count <= start ? 0 : count - start < PAGE_NAMES ? count - start : PAGE_NAMES;
+}
+
+static uint32_t recent_bindings(const Scanner *scanner, const Bindings *b) {
+    for (uint32_t j = 0, count = scanner->outer_bindings.size; j < count && j <= 16; j++) {
+        uint32_t id = j ? count - j : b->snapshot;
+        const BindingRef *prior = array_get(&scanner->outer_bindings, id);
+        if (prior->local_count != b->local_count || prior->scope_count != b->scope_count ||
+            (b->scope_count && memcmp(array_get(&scanner->scope_starts, prior->scope_offset), b->scopes, b->scope_count * sizeof *b->scopes))) continue;
+        unsigned i = 0;
+        while (i < b->local_count && !memcmp(b->locals + i, array_get(&scanner->names, prior->offsets[i / PAGE_NAMES]),
+                                              page_length(b->local_count, i) * sizeof(uint32_t))) i += PAGE_NAMES;
+        if (i >= b->local_count) return id;
+    }
+    return 0;
+}
+
+// code-gauge-allow functionCognitiveComplexity -- Pages may extend in place only when no sibling has appended a different suffix.
+static uint32_t save_bindings(Scanner *scanner, const Bindings *b) {
+    uint32_t id = recent_bindings(scanner, b);
+    if (id || (!b->local_count && !b->scope_count)) return id;
+    BindingRef ref = {.scope_offset = scanner->scope_starts.size, .local_count = b->local_count, .scope_count = b->scope_count};
+    if (b->scope_count) array_extend(&scanner->scope_starts, b->scope_count, b->scopes);
+    const BindingRef *prior = array_get(&scanner->outer_bindings, b->snapshot);
+    for (unsigned i = 0; i < b->local_count; i += PAGE_NAMES) {
+        unsigned page = i / PAGE_NAMES, n = page_length(b->local_count, i);
+        unsigned shared = page_length(prior->local_count < b->local_count ? prior->local_count : b->local_count, i);
+        uint32_t start = prior->offsets[page];
+        if (shared && ((shared < n && start + shared != scanner->names.size) ||
+            memcmp(b->locals + i, array_get(&scanner->names, start), shared * sizeof(uint32_t)))) shared = 0;
+        ref.offsets[page] = shared ? start : scanner->names.size;
+        if (shared < n) array_extend(&scanner->names, n - shared, b->locals + i + shared);
+    }
+    array_push(&scanner->outer_bindings, ref);
+    return scanner->outer_bindings.size - 1;
+}
+
+static void restore_bindings(const Scanner *scanner, uint32_t id, Bindings *b) {
+    const BindingRef *ref = array_get(&scanner->outer_bindings, id);
+    b->snapshot = id;
+    b->local_count = ref->local_count;
+    b->scope_count = ref->scope_count;
+    if (b->scope_count) memcpy(b->scopes, array_get(&scanner->scope_starts, ref->scope_offset), b->scope_count * sizeof *b->scopes);
+    for (unsigned i = 0; i < b->local_count; i += PAGE_NAMES)
+        memcpy(b->locals + i, array_get(&scanner->names, ref->offsets[i / PAGE_NAMES]), page_length(b->local_count, i) * sizeof(uint32_t));
+}
+
 static inline unsigned serialize(Scanner *scanner, char *buffer) {
     unsigned size = 0;
-
-    if (scanner->literal_stack.size * 5 + 2 >= TREE_SITTER_SERIALIZATION_BUFFER_SIZE) {
-        return 0;
-    }
-
     buffer[size++] = (char)scanner->literal_stack.size;
     for (uint32_t i = 0; i < scanner->literal_stack.size; i++) {
         Literal *literal = array_get(&scanner->literal_stack, i);
@@ -136,47 +220,24 @@ static inline unsigned serialize(Scanner *scanner, char *buffer) {
         buffer[size++] = (char)literal->allows_interpolation;
     }
 
-    buffer[size++] = (char)scanner->open_heredocs.size;
+    uint32_t binding_id = save_bindings(scanner, &scanner->bindings);
+    memcpy(buffer + size, &binding_id, sizeof binding_id);
+    size += sizeof binding_id;
     for (uint32_t i = 0; i < scanner->open_heredocs.size; i++) {
-        Heredoc *heredoc = array_get(&scanner->open_heredocs, i);
-        // Each heredoc takes 4 bytes plus its word, whose size is stored in one byte.
-        if (heredoc->word.size > UINT8_MAX || size + 4 + heredoc->word.size > TREE_SITTER_SERIALIZATION_BUFFER_SIZE) {
-            return 0;
-        }
-        buffer[size++] = (char)heredoc->end_word_indentation_allowed;
-        buffer[size++] = (char)heredoc->allows_interpolation;
-        buffer[size++] = (char)(heredoc->started | heredoc->mid_line << 1 | heredoc->escaped_newline << 2);
-        buffer[size++] = (char)heredoc->word.size;
-        if (heredoc->word.size > 0) {
-            memcpy(&buffer[size], heredoc->word.contents, heredoc->word.size);
-        }
-        size += heredoc->word.size;
+        uint32_t id = save_heredoc(scanner, array_get(&scanner->open_heredocs, i));
+        memcpy(buffer + size, &id, sizeof id);
+        size += sizeof id;
     }
-
-    if (scanner->local_count > 0 || scanner->scope_count > 0 || scanner->scope_overflow > 0) {
-        if (size + 4 + sizeof(uint32_t) * scanner->local_count + scanner->scope_count > TREE_SITTER_SERIALIZATION_BUFFER_SIZE) {
-            return size;
-        }
-        buffer[size++] = (char)scanner->local_count;
-        memcpy(&buffer[size], scanner->locals, sizeof(uint32_t) * scanner->local_count);
-        size += sizeof(uint32_t) * scanner->local_count;
-        buffer[size++] = (char)scanner->scope_count;
-        memcpy(&buffer[size], scanner->scopes, scanner->scope_count);
-        size += scanner->scope_count;
-        memcpy(&buffer[size], &scanner->scope_overflow, sizeof(uint16_t));
-        size += sizeof(uint16_t);
-    }
-
     return size;
 }
 
-// code-gauge-allow functionNcss -- Read each field in the order written by serialize.
 static inline void deserialize(Scanner *scanner, const char *buffer, unsigned length) {
     unsigned size = 0;
     scanner->has_leading_whitespace = false;
-    reset(scanner);
-
-    if (length == 0) {
+    array_clear(&scanner->literal_stack);
+    array_clear(&scanner->open_heredocs);
+    if (!length) {
+        restore_bindings(scanner, 0, &scanner->bindings);
         return;
     }
 
@@ -191,46 +252,25 @@ static inline void deserialize(Scanner *scanner, const char *buffer, unsigned le
         array_push(&scanner->literal_stack, literal);
     }
 
-    uint8_t open_heredoc_count = buffer[size++];
-    for (unsigned j = 0; j < open_heredoc_count; j++) {
-        Heredoc heredoc = {0};
-        heredoc.end_word_indentation_allowed = buffer[size++];
-        heredoc.allows_interpolation = buffer[size++];
-        heredoc.started = buffer[size] & 1;
-        heredoc.mid_line = (buffer[size] >> 1) & 1;
-        heredoc.escaped_newline = (buffer[size++] >> 2) & 1;
-
-        heredoc.word = (String)array_new();
-        uint8_t word_length = buffer[size++];
-        if (word_length > 0) {
-            array_reserve(&heredoc.word, word_length);
-            memcpy(heredoc.word.contents, &buffer[size], word_length);
-        }
-        heredoc.word.size = word_length;
-        size += word_length;
-        array_push(&scanner->open_heredocs, heredoc);
+    uint32_t binding_id;
+    memcpy(&binding_id, buffer + size, sizeof binding_id);
+    size += sizeof binding_id;
+    restore_bindings(scanner, binding_id, &scanner->bindings);
+    while (size < length) {
+        uint32_t id;
+        memcpy(&id, buffer + size, sizeof id);
+        size += sizeof id;
+        array_push(&scanner->open_heredocs, *array_get(&scanner->snapshots, id - 1));
     }
-
-    if (size < length) {
-        scanner->local_count = (uint8_t)buffer[size++];
-        memcpy(scanner->locals, &buffer[size], sizeof(uint32_t) * scanner->local_count);
-        size += sizeof(uint32_t) * scanner->local_count;
-        scanner->scope_count = (uint8_t)buffer[size++];
-        memcpy(scanner->scopes, &buffer[size], scanner->scope_count);
-        size += scanner->scope_count;
-        memcpy(&scanner->scope_overflow, &buffer[size], sizeof(uint16_t));
-        size += sizeof(uint16_t);
-    }
-
     assert(size == length);
 }
 
 static inline bool is_iden_char(int32_t c);
 
-static inline bool is_at_line_start(const TSLexer *lexer) {
+static inline TSLexerPosition lexer_position(const TSLexer *lexer) {
     TSLexerPosition position;
     lexer->get_position(lexer, &position);
-    return position.column == 0;
+    return position;
 }
 
 // Ruby separates tokens and percent-array words with ASCII whitespace only, whatever the C locale says.
@@ -271,64 +311,135 @@ static inline bool line_starts_with_and_or(TSLexer *lexer) {
            (strcmp(word, "and") == 0 || strcmp(word, "or") == 0);
 }
 
-static inline bool is_local(const Scanner *scanner, uint32_t hash) {
-    uint8_t first_visible = 0;
-    for (uint8_t i = scanner->scope_count; i > 0; i--) {
-        if (scanner->scopes[i - 1] & ISOLATED_SCOPE) {
-            first_visible = scanner->scopes[i - 1] & ~ISOLATED_SCOPE;
-            break;
-        }
-    }
-    for (uint8_t i = scanner->local_count; i > first_visible; i--) {
-        if (scanner->locals[i - 1] == hash) {
-            return true;
-        }
+static uint8_t visible_scope(const Bindings *bindings, uint8_t depth) {
+    while (depth && !(bindings->scopes[depth - 1] & ISOLATED_SCOPE)) depth--;
+    return depth;
+}
+
+static uint16_t first_visible_local(const Bindings *bindings) {
+    uint8_t depth = visible_scope(bindings, bindings->scope_count);
+    return depth ? bindings->scopes[depth - 1] & ~ISOLATED_SCOPE : 0;
+}
+
+static inline bool is_local(const Bindings *bindings, uint32_t hash) {
+    for (uint16_t i = first_visible_local(bindings); i < bindings->local_count; i++) {
+        if (bindings->locals[i] == hash) return true;
     }
     return false;
 }
 
-static inline void bind_local(Scanner *scanner, uint32_t hash) {
-    if (scanner->local_count < MAX_LOCALS && !is_local(scanner, hash)) {
-        scanner->locals[scanner->local_count++] = hash;
+static inline void bind_local(Bindings *bindings, uint32_t hash) {
+    if (bindings->local_count < MAX_LOCALS && !is_local(bindings, hash)) {
+        bindings->locals[bindings->local_count++] = hash;
     }
 }
 
-static inline bool scan_scope_token(Scanner *scanner, TSLexer *lexer, const bool *valid_symbols) {
-    if (valid_symbols[SCOPE_CLOSE]) {
-        if (scanner->scope_overflow > 0) {
-            scanner->scope_overflow--;
-        } else if (scanner->scope_count > 0) {
-            scanner->local_count = scanner->scopes[--scanner->scope_count] & ~ISOLATED_SCOPE;
+// code-gauge-allow functionCognitiveComplexity -- One pass links each deferred body to its nearest visible source while preserving the isolation boundary.
+static void save_pending_bindings(Scanner *scanner, uint8_t depth, bool live) {
+    Heredoc *previous = NULL;
+    uint8_t floor = visible_scope(&scanner->bindings, depth);
+    uint16_t boundary = floor ? scanner->bindings.scopes[floor - 1] : ISOLATED_SCOPE;
+    for (uint32_t i = 0; i < scanner->open_heredocs.size; i++) {
+        Heredoc *h = array_get(&scanner->open_heredocs, i);
+        if (h->started) break;
+        if (!h->allows_interpolation || h->depth < floor || h->depth == UINT8_MAX) continue;
+        if (h->depth == depth) {
+            h->binding_source = previous ? (uint8_t)(h - previous) : 0;
+            h->live_depth = live ? depth + 1 : 0;
+            Bindings saved = scanner->bindings;
+            saved.scope_count = 1;
+            saved.scopes[0] = boundary;
+            if (h->at_opener < saved.local_count) saved.local_count = h->at_opener;
+            h->saved = save_bindings(scanner, &saved);
+            h->depth = UINT8_MAX;
         }
-        lexer->result_symbol = SCOPE_CLOSE;
-        return true;
+        previous = h;
     }
-    bool isolated = valid_symbols[SCOPE_OPEN];
-    if (scanner->scope_count == MAX_SCOPES) {
-        scanner->scope_overflow++;
-    } else {
-        scanner->scopes[scanner->scope_count++] = scanner->local_count | (isolated ? ISOLATED_SCOPE : 0);
-    }
-    lexer->result_symbol = isolated ? SCOPE_OPEN : BLOCK_SCOPE_OPEN;
+}
+
+static bool scan_inline_space(TSLexer *lexer);
+typedef enum { INLINE_TRIVIA, LOGICAL_BREAK, ASSIGNMENT_SIGN, OTHER_OPERATOR } BindingTrivia;
+static BindingTrivia binding_trivia(TSLexer *lexer, bool pending);
+
+static bool scan_qualification(TSLexer *lexer, const bool *valid_symbols) {
+    if (!valid_symbols[QUALIFIED_COLON]) return false;
+    advance(lexer);
+    lexer->mark_end(lexer);
+    lexer->result_symbol = QUALIFIED_COLON;
     return true;
 }
 
-enum { MAX_KEYWORD_LENGTH = 8 };
+static void close_scope(Scanner *scanner) {
+    if (scanner->bindings.scope_count > 0) {
+        save_pending_bindings(scanner, scanner->bindings.scope_count, false);
+        scanner->bindings.local_count = scanner->bindings.scopes[--scanner->bindings.scope_count] & ~ISOLATED_SCOPE;
+    }
+}
 
-// Whether `word` is a lowercase reserved word, which never names a local (`if /= "no"$/ =~ x`).
+// code-gauge-allow functionCognitiveComplexity -- Receiver lookahead and the selected scope token must agree before changing the binding stack.
+static inline bool scan_scope_token(Scanner *scanner, TSLexer *lexer, const bool *valid_symbols) {
+    if (valid_symbols[SCOPE_CLOSE] || valid_symbols[COMMAND_SCOPE_CLOSE]) {
+        close_scope(scanner);
+        lexer->result_symbol = valid_symbols[SCOPE_CLOSE] ? SCOPE_CLOSE : COMMAND_SCOPE_CLOSE;
+        return true;
+    }
+    TokenType open = valid_symbols[METHOD_SCOPE_OPEN] ? METHOD_SCOPE_OPEN :
+                     valid_symbols[CLASS_SCOPE_OPEN] ? CLASS_SCOPE_OPEN :
+                     valid_symbols[SCOPE_OPEN] ? SCOPE_OPEN : BLOCK_SCOPE_OPEN;
+    if (open == METHOD_SCOPE_OPEN || open == CLASS_SCOPE_OPEN) {
+        lexer->mark_end(lexer);
+        if (open == METHOD_SCOPE_OPEN) {
+            scan_inline_space(lexer);
+            binding_trivia(lexer, false);
+            if (lexer->lookahead == '(') return false;
+        } else if (lexer->lookahead == '<') {
+            advance(lexer);
+            if (lexer->lookahead != '<') return false;
+        } else if (!scanner->has_leading_whitespace && lexer->lookahead == ':') {
+            advance(lexer);
+            if (lexer->lookahead == ':') return scan_qualification(lexer, valid_symbols);
+        }
+    }
+    if (scanner->bindings.scope_count == MAX_SCOPES) {
+        lexer->result_symbol = STATE_LIMIT;
+        return true;
+    }
+    scanner->bindings.scopes[scanner->bindings.scope_count++] = scanner->bindings.local_count | (open == BLOCK_SCOPE_OPEN ? 0 : ISOLATED_SCOPE);
+    lexer->result_symbol = open;
+    return true;
+}
+
+enum { MAX_KEYWORD_LENGTH = 12 };
+
 static inline bool is_keyword(const char *word) {
     static const char KEYWORDS[][MAX_KEYWORD_LENGTH + 1] = {
-        "alias", "and",  "begin",  "break",  "case",  "class", "def",   "do",   "else",  "elsif",
+        "__FILE__", "__LINE__", "__ENCODING__", "alias", "and",  "begin",  "break",  "case",  "class", "def",   "do",   "else",  "elsif",
         "end",   "ensure", "false", "for",   "if",    "in",    "module", "next",   "nil",  "not",   "or",
         "redo",  "rescue", "retry", "return", "self", "super", "then",  "true",   "undef", "unless", "until",
         "when",  "while", "yield",
     };
     for (size_t i = 0; i < sizeof(KEYWORDS) / sizeof(KEYWORDS[0]); i++) {
-        if (strcmp(word, KEYWORDS[i]) == 0) {
-            return true;
-        }
+        if (strcmp(word, KEYWORDS[i]) == 0) return true;
     }
     return false;
+}
+
+static inline uint8_t encode_utf8(int32_t c, char bytes[4]) {
+    static const uint8_t prefix[] = {0, 0, 0xc0, 0xe0, 0xf0};
+    uint8_t length = 1 + (c >= 0x80) + (c >= 0x800) + (c >= 0x10000);
+    for (uint8_t i = length - 1; i > 0; i--) {
+        bytes[i] = (char)(0x80 | (c & 0x3f));
+        c >>= 6;
+    }
+    bytes[0] = (char)(prefix[length] | c);
+    return length;
+}
+
+static uint32_t hash_character(uint32_t hash, int32_t c) {
+    char bytes[4];
+    uint8_t length = encode_utf8(c, bytes);
+    for (uint8_t i = 0; i < length; i++) hash = (hash ^ (uint8_t)bytes[i]) * 16777619u;
+    return hash;
 }
 
 // Reads an identifier and returns its hash, keeping it in `word` when it is shorter than `word`.
@@ -337,9 +448,9 @@ static inline uint32_t scan_local_name(TSLexer *lexer, char word[MAX_KEYWORD_LEN
     uint32_t length = 0;
     while (is_iden_char(lexer->lookahead)) {
         if (length < MAX_KEYWORD_LENGTH) {
-            word[length] = (char)lexer->lookahead;
+            word[length] = lexer->lookahead < 128 ? (char)lexer->lookahead : (char)0xff;
         }
-        hash = (hash ^ (uint32_t)lexer->lookahead) * 16777619u;
+        hash = hash_character(hash, lexer->lookahead);
         length++;
         advance(lexer);
     }
@@ -347,65 +458,199 @@ static inline uint32_t scan_local_name(TSLexer *lexer, char word[MAX_KEYWORD_LEN
     return hash;
 }
 
-// Reads an assignment operator after a target and returns whether it was one.
 static inline bool scan_assignment(TSLexer *lexer) {
-    char operator[4] = {0};
-    size_t operator_length = 0;
-    while (operator_length < 3 && lexer->lookahead != 0 && strchr("+-*/%|&^<>", lexer->lookahead) != NULL) {
-        operator[operator_length++] = (char)lexer->lookahead;
-        advance(lexer);
-    }
-    if (lexer->lookahead != '=') {
-        return false;
-    }
+    int32_t first = lexer->lookahead;
+    if (first <= 0 || first > 127 || !strchr("+-*/%|&^<>", first)) return false;
     advance(lexer);
-    static const char ASSIGNMENT_OPERATORS[][4] = {"", "+", "-", "*", "/", "%", "**", "|", "&", "^", "<<", ">>", "||", "&&"};
-    for (size_t i = 0; i < sizeof(ASSIGNMENT_OPERATORS) / sizeof(ASSIGNMENT_OPERATORS[0]); i++) {
-        if (strcmp(operator, ASSIGNMENT_OPERATORS[i]) == 0) {
-            return operator_length > 0 || (lexer->lookahead != '=' && lexer->lookahead != '~' && lexer->lookahead != '>');
-        }
-    }
-    return false;
+    if (lexer->lookahead == first && strchr("*|&<>", first)) advance(lexer);
+    else if (first == '<' || first == '>') return false;
+    return lexer->lookahead == '=';
 }
 
-// After an identifier, returns whether it is assigned, which binds it, or is a bound local followed by a gap and an
-// operator that could otherwise start an argument (`items <<item`, `total -1`), so that the parser reads it as a
-// LOCAL_VARIABLE rather than a command.
-static inline bool scan_local_variable(Scanner *scanner, TSLexer *lexer, uint32_t hash) {
+static bool scan_inline_space(TSLexer *lexer) {
     bool gap = false;
-    while (lexer->lookahead == ' ' || lexer->lookahead == '\t') {
+    while ((is_ascii_space(lexer->lookahead) && lexer->lookahead != '\n') || lexer->lookahead == '\\') {
+        if (lexer->lookahead == '\\') {
+            advance(lexer);
+            if (lexer->lookahead == '\r') advance(lexer);
+            if (lexer->lookahead != '\n') return false;
+        }
         gap = true;
         advance(lexer);
     }
-    bool operand = gap && lexer->lookahead != 0 && strchr("<+-*&%/[", lexer->lookahead) != NULL && is_local(scanner, hash);
-    if (!operand && !scan_assignment(lexer)) {
-        return false;
+    return gap;
+}
+
+static bool document_line(TSLexer *lexer) {
+    if (lexer->is_at_included_range_start(lexer) || lexer->eof(lexer)) return false;
+    if (lexer->lookahead != '\n') scan_line_comment(lexer);
+    if (lexer->lookahead != '\n' || lexer->is_at_included_range_start(lexer)) return false;
+    advance(lexer);
+    return !lexer->is_at_included_range_start(lexer);
+}
+
+static bool document_marker(TSLexer *lexer, const char *marker) {
+    while (*marker) {
+        if (lexer->lookahead != *marker++) return false;
+        advance(lexer);
+        if (lexer->is_at_included_range_start(lexer)) return !*marker;
     }
-    bind_local(scanner, hash);
-    lexer->result_symbol = LOCAL_VARIABLE;
+    return is_ascii_space(lexer->lookahead) || lexer->eof(lexer);
+}
+
+static BindingTrivia scan_equals(TSLexer *lexer) {
+    bool line_start = lexer_position(lexer).column == 0;
+    advance(lexer);
+    if (lexer->lookahead == '>' || lexer->lookahead == '=' || lexer->lookahead == '~') return OTHER_OPERATOR;
+    if (!line_start || lexer->is_at_included_range_start(lexer) || !document_marker(lexer, "begin")) return ASSIGNMENT_SIGN;
+    while (document_line(lexer)) {
+        if (!document_marker(lexer, "=end")) continue;
+        document_line(lexer);
+        return INLINE_TRIVIA;
+    }
+    return ASSIGNMENT_SIGN;
+}
+
+static BindingTrivia binding_trivia(TSLexer *lexer, bool pending) {
+    bool newline = false;
+    for (;;) {
+        newline |= lexer->lookahead == '#' || lexer->lookahead == '\n';
+        if (pending && newline) return LOGICAL_BREAK;
+        if (lexer->lookahead == '#') scan_line_comment(lexer);
+        else if (lexer->lookahead == '\n') advance(lexer);
+        else if (lexer->lookahead == '=') {
+            BindingTrivia token = scan_equals(lexer);
+            if (token != INLINE_TRIVIA) return token;
+        } else break;
+        scan_inline_space(lexer);
+    }
+    return newline ? LOGICAL_BREAK : INLINE_TRIVIA;
+}
+
+static bool binding_end(TSLexer *lexer, BindingTrivia trivia) {
+    if (trivia == ASSIGNMENT_SIGN || (lexer->lookahead < 128 && strchr(",;)]}|", lexer->lookahead))) return true;
+    if (trivia == LOGICAL_BREAK) {
+        int32_t c = lexer->lookahead;
+        if (c != '.' && c != '&') return true;
+        advance(lexer);
+        return (c == '.') == (lexer->lookahead == '.');
+    }
+    char word[MAX_KEYWORD_LENGTH + 1];
+    scan_local_name(lexer, word);
+    return is_keyword(word) && strcmp(word, "do");
+}
+
+static TokenType local_variable_token(Scanner *scanner, TSLexer *lexer, uint32_t hash, const bool *valid_symbols, bool pending, bool binding, bool numbered);
+
+static inline bool scan_local_variable(Scanner *scanner, TSLexer *lexer, uint32_t hash, const bool *valid_symbols, bool pending, bool numbered) {
+    bool binding = valid_symbols[BINDING_TARGET] && !valid_symbols[UNARY_MINUS];
+    TokenType token = valid_symbols[LOCAL_VARIABLE]
+        ? local_variable_token(scanner, lexer, hash, valid_symbols, pending, binding, numbered)
+        : binding ? BINDING_TARGET : NONE;
+    if (token == NONE) return false;
+    if (!numbered) bind_local(&scanner->bindings, hash);
+    lexer->result_symbol = token;
     return true;
 }
 
-static inline bool scan_clause_keyword(TSLexer *lexer) {
+static TokenType local_variable_token(Scanner *scanner, TSLexer *lexer, uint32_t hash, const bool *valid_symbols, bool pending, bool binding, bool numbered) {
+    bool gap = scan_inline_space(lexer);
+    bool local = gap && (numbered || is_local(&scanner->bindings, hash));
+    BindingTrivia trivia = binding || lexer->lookahead == '=' ? binding_trivia(lexer, pending) : INLINE_TRIVIA;
+    if (trivia == OTHER_OPERATOR) return NONE;
+    bool operand = trivia == INLINE_TRIVIA && local && lexer->lookahead > 0 && lexer->lookahead < 128 && strchr("<+-*&%/[", lexer->lookahead);
+    bool first = trivia == INLINE_TRIVIA && valid_symbols[MULTI_TARGET] && lexer->lookahead == ',';
+    // An expression after => in an argument list can be a hash value instead of a pattern.
+    bool target = binding && binding_end(lexer, trivia);
+    if (!first && !target && !operand && trivia != ASSIGNMENT_SIGN && (trivia != INLINE_TRIVIA || !scan_assignment(lexer))) return NONE;
+    return first ? MULTI_TARGET : target ? BINDING_TARGET : LOCAL_VARIABLE;
+}
+
+static inline bool clause_keyword(const char *word) {
     static const char KEYWORDS[][7] = {"rescue", "ensure", "else", "elsif", "end", "when", "in"};
-    char word[7] = {0};
-    size_t length = 0;
-    while (length < sizeof(word) - 1 && lexer->lookahead >= 'a' && lexer->lookahead <= 'z') {
-        word[length++] = (char)lexer->lookahead;
+
+    for (size_t i = 0; i < sizeof(KEYWORDS) / sizeof(KEYWORDS[0]); i++)
+        if (strcmp(word, KEYWORDS[i]) == 0) return true;
+    return false;
+}
+
+static int32_t read_key_escape(TSLexer *lexer, int base, int limit) {
+    int32_t value = 0;
+    for (int i = 0; i < limit; i++) {
+        int32_t c = lexer->lookahead;
+        if (c > 127 || !iswxdigit(c)) break;
+        int digit = c <= '9' ? c - '0' : (c | 32) - 'a' + 10;
+        if (digit >= base) break;
+        value = value * base + digit;
         advance(lexer);
     }
-    if (is_iden_char(lexer->lookahead) || lexer->lookahead == '?' || lexer->lookahead == '!') {
-        return false;
+    return value;
+}
+
+static bool scan_unicode_key_escape(TSLexer *lexer, uint32_t *hash) {
+    advance(lexer);
+    scan_inline_space(lexer);
+    while (lexer->lookahead != '}') {
+        int32_t c = read_key_escape(lexer, 16, 6);
+        if (!c) return false;
+        *hash = hash_character(*hash, c);
+        scan_inline_space(lexer);
     }
-    for (size_t i = 0; i < sizeof(KEYWORDS) / sizeof(KEYWORDS[0]); i++) {
-        if (strcmp(word, KEYWORDS[i]) == 0) {
-            return true;
-        }
+    advance(lexer);
+    return true;
+}
+
+static uint8_t read_key_byte(TSLexer *lexer) {
+    uint8_t mask = 0xff, meta = 0;
+    int32_t c = lexer->lookahead;
+    while (c == 'M' || c == 'C' || c == 'c') {
+        if (c == 'M') meta = 0x80;
+        else mask = 0x9f;
+        advance(lexer);
+        if (c != 'c' && lexer->lookahead == '-') advance(lexer);
+        c = lexer->lookahead;
+        advance(lexer);
+        if (c != '\\') return (c & mask) | meta;
+        c = lexer->lookahead;
+    }
+    if (c >= '0' && c <= '7') return (read_key_escape(lexer, 8, 3) & mask) | meta;
+    advance(lexer);
+    if (c == 'x') return (read_key_escape(lexer, 16, 2) & mask) | meta;
+    static const char mnemonics[] = "abefnrstv";
+    const char *code = strchr(mnemonics, c);
+    if (code) c = "\a\b\x1b\f\n\r \t\v"[code - mnemonics];
+    return (c & mask) | meta;
+}
+
+static bool hash_key_escape(TSLexer *lexer, uint32_t *hash) {
+    int32_t c = lexer->lookahead;
+    if (c > 127) {
+        advance(lexer);
+        *hash = hash_character(*hash, c);
+    } else if (c == 'u') {
+        advance(lexer);
+        if (lexer->lookahead == '{') return scan_unicode_key_escape(lexer, hash);
+        *hash = hash_character(*hash, read_key_escape(lexer, 16, 4));
+    } else if (c == '\r' || c == '\n') {
+        advance(lexer);
+        if (c == '\r' && lexer->lookahead == '\n') advance(lexer);
+    } else *hash = (*hash ^ read_key_byte(lexer)) * 16777619u;
+    return true;
+}
+
+static bool scan_quoted_key(TSLexer *lexer, Literal literal, uint32_t *hash) {
+    while (!lexer->eof(lexer)) {
+        int32_t c = lexer->lookahead;
+        advance(lexer);
+        if (c == literal.close_delimiter) return true;
+        if (c == '\\' && literal.allows_interpolation) {
+            if (!hash_key_escape(lexer, hash)) return false;
+        } else if (is_iden_char(c)) *hash = hash_character(*hash, c);
+        else return false;
     }
     return false;
 }
 
-// A physical continuation consumes the host break, so the terminator must consume its own break too.
 static inline bool scan_continuation(TSLexer *lexer, Heredoc *pending, bool raw) {
     advance(lexer);
     bool cr = lexer->lookahead == '\r';
@@ -415,29 +660,44 @@ static inline bool scan_continuation(TSLexer *lexer, Heredoc *pending, bool raw)
         return false;
     }
     advance(lexer);
-    if (pending) pending->escaped_newline = true;
+    if (pending) pending->continuation = CONTINUED;
     return true;
 }
 
-static inline bool start_heredoc(Heredoc *pending, TSLexer *lexer) {
+static inline bool start_heredoc(Scanner *scanner, Heredoc *pending, TSLexer *lexer) {
+    if (pending->allows_interpolation && pending->depth != UINT8_MAX) save_pending_bindings(scanner, pending->depth, true);
+    if (pending->depth == UINT8_MAX) {
+        uint32_t outer = save_bindings(scanner, &scanner->bindings);
+        restore_bindings(scanner, pending->saved, &scanner->bindings);
+        pending->at_opener = scanner->bindings.local_count;
+        pending->saved = outer;
+    }
     pending->started = true;
     lexer->result_symbol = HEREDOC_BODY_START;
     return true;
 }
 
-static inline bool scan_whitespace(Scanner *scanner, TSLexer *lexer, const bool *valid_symbols, Heredoc *pending) {
+static inline bool continues_expression(TSLexer *lexer) {
+    int32_t first = lexer->lookahead;
+    if (first != '.' && first != '&' && first != '|') return false;
+    advance(lexer);
+    if (first == '.') return lexer->lookahead != '.';
+    return lexer->lookahead == first || (first == '&' && lexer->lookahead == '.');
+}
+
+static inline bool scan_whitespace(Scanner *scanner, TSLexer *lexer, const bool *valid_symbols, Heredoc *pending, bool *after_operand_newline) {
+    bool line_break = valid_symbols[LINE_BREAK] || ((valid_symbols[SCOPE_CLOSE] || valid_symbols[COMMAND_SCOPE_CLOSE]) && !valid_symbols[SCOPE_OPEN]);
     bool crossed_newline = false;
-    bool after_shorthand_line = false;
 
     for (;;) {
-        if (!valid_symbols[NO_LINE_BREAK] && valid_symbols[LINE_BREAK] && lexer->is_at_included_range_start(lexer)) {
+        if (!valid_symbols[NO_LINE_BREAK] && line_break && lexer->is_at_included_range_start(lexer)) {
             lexer->mark_end(lexer);
             lexer->result_symbol = LINE_BREAK;
             return true;
         }
 
         if (pending && (lexer->lookahead == '\r' || lexer->lookahead == '\n' || lexer->eof(lexer)))
-            return start_heredoc(pending, lexer);
+            return start_heredoc(scanner, pending, lexer);
 
         switch (lexer->lookahead) {
             case ' ':
@@ -450,67 +710,46 @@ static inline bool scan_whitespace(Scanner *scanner, TSLexer *lexer, const bool 
                 skip(scanner, lexer);
                 break;
             case '\n':
-                if (!valid_symbols[NO_LINE_BREAK] && valid_symbols[LINE_BREAK] && !crossed_newline) {
+                if (valid_symbols[CLASS_SCOPE_OPEN] && !valid_symbols[SCOPE_CLOSE]) return true;
+                if (!valid_symbols[NO_LINE_BREAK] && line_break && !crossed_newline) {
                     lexer->mark_end(lexer);
                     // Keep the saved LINE_BREAK endpoint, but exclude this newline from a following external token.
                     lexer->advance(lexer, true);
                     crossed_newline = true;
-                } else if (valid_symbols[NO_LINE_BREAK] && valid_symbols[LINE_BREAK] && !crossed_newline) {
-                    // A shorthand pair at the end of a line (`log user:`) takes its value from the next line,
-                    // unless that line starts a clause of the enclosing statement.
-                    skip(scanner, lexer);
-                    after_shorthand_line = true;
                 } else {
+                    if (valid_symbols[NO_LINE_BREAK]) *after_operand_newline = true;
                     skip(scanner, lexer);
                 }
                 break;
             case '\\':
                 if (pending) {
-                    if (scan_continuation(lexer, pending, false)) return start_heredoc(pending, lexer);
-                } else {
-                    advance(lexer);
-                    if (lexer->lookahead == '\r') skip(scanner, lexer);
+                    if (!scan_continuation(lexer, pending, false)) return false;
+                    if (valid_symbols[CLASS_SCOPE_OPEN] && !valid_symbols[SCOPE_CLOSE] && scanner->has_leading_whitespace)
+                        pending->continuation = SEPARATED_NAME;
+                    return start_heredoc(scanner, pending, lexer);
                 }
-                if (is_ascii_space(lexer->lookahead)) {
-                    skip(scanner, lexer);
-                } else {
-                    return false;
-                }
+                advance(lexer);
+                if (lexer->lookahead == '\r') skip(scanner, lexer);
+                if (!is_ascii_space(lexer->lookahead)) return false;
+                skip(scanner, lexer);
                 break;
             default:
-                if (after_shorthand_line && lexer->lookahead >= 'a' && lexer->lookahead <= 'z' &&
+                if (*after_operand_newline && valid_symbols[LINE_BREAK] && lexer->lookahead >= 'a' && lexer->lookahead <= 'z' &&
                     strchr("eirw", lexer->lookahead) != NULL) {
                     lexer->mark_end(lexer);
-                    if (scan_clause_keyword(lexer)) {
+                    char word[MAX_KEYWORD_LENGTH + 1];
+                    scan_local_name(lexer, word);
+                    if (lexer->lookahead != '?' && lexer->lookahead != '!' && clause_keyword(word)) {
                         lexer->result_symbol = LINE_BREAK;
                         return true;
                     }
                     return scan_suffixed_word_rest(lexer, valid_symbols);
                 }
-                if (crossed_newline) {
-                    if (lexer->lookahead == '|') {
-                        // Ruby 4.0 continues a line before one starting with `||`, `and`, or `or`.
-                        advance(lexer);
-                        if (lexer->lookahead == '|') {
-                            return false;
-                        }
-                        lexer->result_symbol = LINE_BREAK;
-                    } else if (lexer->lookahead != '.' && lexer->lookahead != '&' && lexer->lookahead != '#') {
-                        lexer->result_symbol = LINE_BREAK;
-                        if (line_starts_with_and_or(lexer)) {
-                            return false;
-                        }
-                    } else if (lexer->lookahead == '.') {
-                        // Don't return LINE_BREAK for the call operator (`.`) but do return one for range
-                        // operators
-                        // (`..` and `...`)
-                        advance(lexer);
-                        if (!lexer->eof(lexer) && lexer->lookahead == '.') {
-                            lexer->result_symbol = LINE_BREAK;
-                        } else {
-                            return false;
-                        }
-                    }
+                if (crossed_newline && lexer->lookahead != '#') {
+                    if (continues_expression(lexer)) return false;
+                    if (!valid_symbols[SCOPE_CLOSE] && !valid_symbols[COMMAND_SCOPE_CLOSE] && line_starts_with_and_or(lexer))
+                        return false;
+                    lexer->result_symbol = LINE_BREAK;
                 }
                 return true;
         }
@@ -697,26 +936,12 @@ static inline void scan_symbol_name_suffix(TSLexer *lexer) {
 static inline bool scan_open_delimiter(Scanner *scanner, TSLexer *lexer, Literal *literal, const bool *valid_symbols) {
     switch (lexer->lookahead) {
         case '"':
-            literal->type = STRING_START;
-            literal->open_delimiter = literal->close_delimiter = lexer->lookahead;
-            literal->allows_interpolation = true;
-            advance(lexer);
-            return true;
-
         case '\'':
-            literal->type = STRING_START;
-            literal->open_delimiter = literal->close_delimiter = lexer->lookahead;
-            literal->allows_interpolation = false;
-            advance(lexer);
-            return true;
-
         case '`':
-            if (!valid_symbols[SUBSHELL_START]) {
-                return false;
-            }
-            literal->type = SUBSHELL_START;
+            literal->type = lexer->lookahead == '`' ? SUBSHELL_START : STRING_START;
+            if (!valid_symbols[literal->type]) return false;
             literal->open_delimiter = literal->close_delimiter = lexer->lookahead;
-            literal->allows_interpolation = true;
+            literal->allows_interpolation = lexer->lookahead != '\'';
             advance(lexer);
             return true;
 
@@ -751,101 +976,34 @@ static inline bool scan_open_delimiter(Scanner *scanner, TSLexer *lexer, Literal
                 return false;
             }
             advance(lexer);
-
-            switch (lexer->lookahead) {
-                case 's':
-                    if (!valid_symbols[SIMPLE_SYMBOL]) {
-                        return false;
-                    }
-                    literal->type = SYMBOL_START;
-                    literal->allows_interpolation = false;
-                    advance(lexer);
-                    break;
-
-                case 'r':
-                    if (!valid_symbols[REGEX_START]) {
-                        return false;
-                    }
-                    literal->type = REGEX_START;
-                    literal->allows_interpolation = true;
-                    advance(lexer);
-                    break;
-
-                case 'x':
-                    if (!valid_symbols[SUBSHELL_START]) {
-                        return false;
-                    }
-                    literal->type = SUBSHELL_START;
-                    literal->allows_interpolation = true;
-                    advance(lexer);
-                    break;
-
+            int32_t prefix = lexer->lookahead;
+            literal->allows_interpolation = true;
+            bool typed = true;
+            switch (prefix) {
+                case 's': literal->type = SYMBOL_START; literal->allows_interpolation = false; break;
+                case 'r': literal->type = REGEX_START; break;
+                case 'x': literal->type = SUBSHELL_START; break;
                 case 'q':
-                    if (!valid_symbols[STRING_START]) {
-                        return false;
-                    }
-                    literal->type = STRING_START;
-                    literal->allows_interpolation = false;
-                    advance(lexer);
-                    break;
-
                 case 'Q':
-                    if (!valid_symbols[STRING_START]) {
-                        return false;
-                    }
                     literal->type = STRING_START;
-                    literal->allows_interpolation = true;
-                    advance(lexer);
+                    literal->allows_interpolation = prefix == 'Q';
                     break;
-
                 case 'w':
-                    if (!valid_symbols[STRING_ARRAY_START]) {
-                        return false;
-                    }
-                    literal->type = STRING_ARRAY_START;
-                    literal->allows_interpolation = false;
-                    advance(lexer);
-                    break;
-
-                case 'i':
-                    if (!valid_symbols[SYMBOL_ARRAY_START]) {
-                        return false;
-                    }
-                    literal->type = SYMBOL_ARRAY_START;
-                    literal->allows_interpolation = false;
-                    advance(lexer);
-                    break;
-
                 case 'W':
-                    if (!valid_symbols[STRING_ARRAY_START]) {
-                        return false;
-                    }
-                    literal->type = STRING_ARRAY_START;
-                    literal->allows_interpolation = true;
-                    advance(lexer);
-                    break;
-
+                case 'i':
                 case 'I':
-                    if (!valid_symbols[SYMBOL_ARRAY_START]) {
-                        return false;
-                    }
-                    literal->type = SYMBOL_ARRAY_START;
-                    literal->allows_interpolation = true;
-                    advance(lexer);
+                    literal->type = prefix == 'w' || prefix == 'W' ? STRING_ARRAY_START : SYMBOL_ARRAY_START;
+                    literal->allows_interpolation = prefix == 'W' || prefix == 'I';
+                    typed = false;
                     break;
-
                 default:
-                    if (!valid_symbols[STRING_START]) {
-                        return false;
-                    }
+                    if (prefix == '=' && valid_symbols[FORWARD_SLASH]) return false;
                     literal->type = STRING_START;
-                    literal->allows_interpolation = true;
-                    // As in Ruby, `%=` after an operand (`total %= 3`, `log %=a=`) is the modulo assignment.
-                    if (lexer->lookahead == '=' && valid_symbols[FORWARD_SLASH]) {
-                        return false;
-                    }
+                    typed = false;
                     break;
             }
+            if (!valid_symbols[literal->type == SYMBOL_START ? SIMPLE_SYMBOL : literal->type]) return false;
+            if (typed || literal->type != STRING_START) advance(lexer);
 
             switch (lexer->lookahead) {
                 case '(':
@@ -868,55 +1026,21 @@ static inline bool scan_open_delimiter(Scanner *scanner, TSLexer *lexer, Literal
                     literal->close_delimiter = '>';
                     break;
 
-                case '\r':
-                case '\n':
-                case ' ':
-                case '\t':
-                    // If the `/` operator is valid, then so is the `%` operator, which means
-                    // that a `%` followed by whitespace should be considered an operator,
-                    // not a percent string.
-                    if (valid_symbols[FORWARD_SLASH]) {
-                        return false;
-                    }
-                    literal->open_delimiter = literal->close_delimiter = lexer->lookahead;
+                default: {
+                    int32_t c = lexer->lookahead;
+                    if (is_ascii_space(c)) {
+                        if (!typed && valid_symbols[FORWARD_SLASH]) return false;
+                    } else if (c < '!' || c > '~' || iswalnum(c)) return false;
+                    literal->open_delimiter = literal->close_delimiter = c;
                     break;
-
-                case '|':
-                case '!':
-                case '#':
-                case '/':
-                case '\\':
-                case '@':
-                case '$':
-                case '%':
-                case '^':
-                case '&':
-                case '*':
-                case ')':
-                case ']':
-                case '}':
-                case '>':
-                case '=':
-                case '+':
-                case '-':
-                case '~':
-                case '`':
-                case ',':
-                case '.':
-                case '?':
-                case ':':
-                case ';':
-                case '_':
-                case '"':
-                case '\'':
-                    literal->open_delimiter = lexer->lookahead;
-                    literal->close_delimiter = lexer->lookahead;
-                    break;
-                default:
-                    return false;
+                }
             }
 
             advance(lexer);
+            if (literal->open_delimiter == '\r' && lexer->lookahead == '\n') {
+                literal->open_delimiter = literal->close_delimiter = '\n';
+                advance(lexer);
+            }
             return true;
 
         default:
@@ -926,40 +1050,14 @@ static inline bool scan_open_delimiter(Scanner *scanner, TSLexer *lexer, Literal
 
 static inline bool is_heredoc_word_char(int32_t c) { return c > 0x7f || iswalnum(c) || c == '_'; }
 
-static inline uint8_t encode_utf8(int32_t c, char bytes[4]) {
-    if (c < 0x80) {
-        bytes[0] = (char)c;
-        return 1;
-    }
-    if (c < 0x800) {
-        bytes[0] = (char)(0xc0 | (c >> 6));
-        bytes[1] = (char)(0x80 | (c & 0x3f));
-        return 2;
-    }
-    if (c < 0x10000) {
-        bytes[0] = (char)(0xe0 | (c >> 12));
-        bytes[1] = (char)(0x80 | ((c >> 6) & 0x3f));
-        bytes[2] = (char)(0x80 | (c & 0x3f));
-        return 3;
-    }
-    bytes[0] = (char)(0xf0 | (c >> 18));
-    bytes[1] = (char)(0x80 | ((c >> 12) & 0x3f));
-    bytes[2] = (char)(0x80 | ((c >> 6) & 0x3f));
-    bytes[3] = (char)(0x80 | (c & 0x3f));
-    return 4;
-}
-
 // Heredoc words are stored as UTF-8 so that a non-ASCII label is compared losslessly.
 static inline void push_heredoc_word_char(String *word, int32_t c) {
     char bytes[4];
     uint8_t length = encode_utf8(c, bytes);
-    for (uint8_t i = 0; i < length; i++) {
-        array_push(word, bytes[i]);
-    }
+    array_extend(word, length, bytes);
 }
 
-// Returns whether the label is quoted, which lets it be empty.
-static inline bool scan_heredoc_word(TSLexer *lexer, Heredoc *heredoc) {
+static inline bool scan_heredoc_word(Scanner *scanner, TSLexer *lexer, Heredoc *heredoc) {
     String word = array_new();
     int32_t quote = 0;
 
@@ -988,9 +1086,11 @@ static inline bool scan_heredoc_word(TSLexer *lexer, Heredoc *heredoc) {
             break;
     }
 
-    heredoc->word = word;
+    if (!word.size && !quote) return false;
+    heredoc->label = scanner->labels.size;
+    array_push(&scanner->labels, word);
     heredoc->allows_interpolation = quote != '\'';
-    return quote != 0;
+    return true;
 }
 
 static inline bool scan_short_interpolation(TSLexer *lexer, const bool has_content, const TSSymbol content_symbol) {
@@ -1032,8 +1132,7 @@ static inline bool scan_short_interpolation(TSLexer *lexer, const bool has_conte
 }
 
 // Probe one physical line without moving the preceding content token's endpoint.
-static inline bool scan_terminator(TSLexer *lexer, const Heredoc *heredoc, bool has_content) {
-    const String *word = &heredoc->word;
+static inline bool scan_terminator(TSLexer *lexer, const Heredoc *heredoc, const String *word, bool has_content) {
     if (heredoc->end_word_indentation_allowed) {
         while (lexer->lookahead != '\n' && is_ascii_space(lexer->lookahead)) {
             bool cr = lexer->lookahead == '\r';
@@ -1054,6 +1153,37 @@ static inline bool scan_terminator(TSLexer *lexer, const Heredoc *heredoc, bool 
     return lexer->lookahead == '\n' || lexer->eof(lexer);
 }
 
+static bool pattern_value_omitted(TSLexer *lexer, bool bare) {
+    scan_inline_space(lexer);
+    if (binding_trivia(lexer, false) == LOGICAL_BREAK && bare) return true;
+    if (lexer->lookahead < 128 && strchr(",})];", lexer->lookahead)) return true;
+    char word[MAX_KEYWORD_LENGTH + 1];
+    scan_local_name(lexer, word);
+    return !strcmp(word, "then") || !strcmp(word, "if") || !strcmp(word, "unless");
+}
+
+static bool shorthand_key(Scanner *scanner, TSLexer *lexer, const bool *valid_symbols, uint32_t hash) {
+    if (lexer->lookahead != ':') return false;
+    advance(lexer);
+    while (is_ascii_space(lexer->lookahead) && lexer->lookahead != '\n') advance(lexer);
+    bool newline = lexer->lookahead == '#' || lexer->lookahead == '\n';
+    bool bare = valid_symbols[BARE_PATTERN_KEY];
+    if ((!bare && newline) || lexer->lookahead == '\\') {
+        uint32_t count = 0;
+        while (count < scanner->open_heredocs.size && !scanner->open_heredocs.contents[count].started) count++;
+        if (count) {
+            Heredoc *last = &scanner->open_heredocs.contents[count - 1];
+            last->has_pattern_key = true;
+            last->bare_pattern_key = bare;
+            last->pattern_key = hash;
+            return true;
+        }
+    }
+    if (!pattern_value_omitted(lexer, bare)) return false;
+    bind_local(&scanner->bindings, hash);
+    return true;
+}
+
 static inline bool scan_literal_continuation(TSLexer *lexer, Heredoc *pending) {
     if (!scan_continuation(lexer, pending, false)) return false;
     lexer->mark_end(lexer);
@@ -1061,34 +1191,84 @@ static inline bool scan_literal_continuation(TSLexer *lexer, Heredoc *pending) {
     return true;
 }
 
+static void merge_heredoc_bindings(Scanner *scanner, uint32_t index, Bindings *outer) {
+    Heredoc *body = array_get(&scanner->open_heredocs, index);
+    Bindings prefix = *outer;
+    prefix.scope_count = body->live_depth - 1;
+    if (prefix.scope_count < outer->scope_count)
+        prefix.local_count = outer->scopes[prefix.scope_count] & ~ISOLATED_SCOPE;
+    uint16_t base = prefix.local_count;
+    uint16_t tail = outer->local_count - base;
+    for (unsigned i = body->at_opener; i < scanner->bindings.local_count && prefix.local_count + tail < MAX_LOCALS; i++)
+        bind_local(&prefix, scanner->bindings.locals[i]);
+    uint16_t added = prefix.local_count - base;
+    if (!added) return;
+    memmove(outer->locals + prefix.local_count, outer->locals + base, tail * sizeof(uint32_t));
+    memcpy(outer->locals + base, prefix.locals + base, added * sizeof(uint32_t));
+    outer->local_count += added;
+    for (unsigned i = prefix.scope_count; i < outer->scope_count; i++) outer->scopes[i] += added;
+    for (uint32_t i = index + 1; i < scanner->open_heredocs.size; i++) {
+        Heredoc *later = array_get(&scanner->open_heredocs, i);
+        if (later->started) break;
+        if (later->depth != UINT8_MAX && later->depth > prefix.scope_count) later->at_opener += added;
+    }
+}
+
+// code-gauge-allow functionCognitiveComplexity -- Propagation and scope restoration must precede removal of the current queue entry.
+static void finish_heredoc(Scanner *scanner, TSLexer *lexer, uint32_t index, const Heredoc *heredoc) {
+    Continuation continued = heredoc->continuation;
+    bool queued = index + 1 < scanner->open_heredocs.size && !array_get(&scanner->open_heredocs, index + 1)->started;
+    if (continued) {
+        if (lexer->lookahead == '\n') advance(lexer);
+        // Leave the final break before an absolute constant to preserve the gap preceding the backslash.
+        if (continued != SEPARATED_NAME || lexer->lookahead != ':' || queued) lexer->mark_end(lexer);
+    }
+    for (uint32_t j = index + 1; j < scanner->open_heredocs.size; j++) {
+        Heredoc *next = array_get(&scanner->open_heredocs, j);
+        if (next->started) break;
+        if (next->binding_source != j - index) continue;
+        Bindings saved = {0};
+        restore_bindings(scanner, next->saved, &saved);
+        Bindings merged = scanner->bindings;
+        unsigned i = 0;
+        while (i < saved.local_count && i < merged.local_count && saved.locals[i] == merged.locals[i]) i++;
+        for (; i < saved.local_count; i++) bind_local(&merged, saved.locals[i]);
+        next->saved = save_bindings(scanner, &merged);
+    }
+    if (heredoc->depth == UINT8_MAX) {
+        Bindings outer = {0};
+        restore_bindings(scanner, heredoc->saved, &outer);
+        if (heredoc->live_depth) merge_heredoc_bindings(scanner, index, &outer);
+        scanner->bindings = outer;
+    }
+    if (heredoc->has_pattern_key && pattern_value_omitted(lexer, heredoc->bare_pattern_key))
+        bind_local(&scanner->bindings, heredoc->pattern_key);
+    array_erase(&scanner->open_heredocs, index);
+    // A queued body inherits the previous terminator's unconsumed break, even for an empty label.
+    if (queued) {
+        Heredoc *next = array_get(&scanner->open_heredocs, index);
+        next->mid_line = !continued;
+        next->continuation = continued;
+    }
+    lexer->result_symbol = HEREDOC_BODY_END;
+}
+
 static inline bool scan_heredoc_content(Scanner *scanner, TSLexer *lexer) {
     uint32_t index = 0;
     while (index + 1 < scanner->open_heredocs.size && !array_get(&scanner->open_heredocs, index)->started) index++;
     Heredoc *heredoc = array_get(&scanner->open_heredocs, index);
-    bool candidate = !heredoc->mid_line && is_at_line_start(lexer);
+    bool candidate = !heredoc->mid_line && lexer_position(lexer).column == 0;
     bool has_content = false;
     heredoc->mid_line = false;
 
     for (;;) {
         if (candidate) {
-            if (scan_terminator(lexer, heredoc, has_content)) {
+            if (scan_terminator(lexer, heredoc, array_get(&scanner->labels, heredoc->label), has_content)) {
                 if (has_content) break;
-                bool continued = heredoc->escaped_newline;
-                if (continued) {
-                    if (lexer->lookahead == '\n') advance(lexer);
-                    lexer->mark_end(lexer);
-                }
-                array_delete(&heredoc->word);
-                array_erase(&scanner->open_heredocs, index);
-                // A queued body inherits the previous terminator's unconsumed break, even for an empty label.
-                if (scanner->open_heredocs.size && !scanner->open_heredocs.contents[0].started) {
-                    scanner->open_heredocs.contents[0].mid_line = !continued;
-                    scanner->open_heredocs.contents[0].escaped_newline = continued;
-                }
-                lexer->result_symbol = HEREDOC_BODY_END;
+                finish_heredoc(scanner, lexer, index, heredoc);
                 return true;
             }
-            if (!is_at_line_start(lexer)) {
+            if (lexer_position(lexer).column != 0) {
                 has_content = true;
                 lexer->mark_end(lexer);
             }
@@ -1115,7 +1295,7 @@ static inline bool scan_heredoc_content(Scanner *scanner, TSLexer *lexer) {
         } else {
             if (index > 0 && (lexer->lookahead == '\r' || lexer->lookahead == '\n')) {
                 if (has_content) break;
-                return start_heredoc(scanner->open_heredocs.contents, lexer);
+                return start_heredoc(scanner, scanner->open_heredocs.contents, lexer);
             }
             candidate = lexer->lookahead == '\n';
             advance(lexer);
@@ -1136,22 +1316,36 @@ static inline bool scan_literal_content(Scanner *scanner, TSLexer *lexer, Heredo
         bool body = pending && (lexer->lookahead == '\n' || lexer->lookahead == '\r');
         if (body || (stop_on_space && is_ascii_space(lexer->lookahead))) {
             if (has_content) break;
-            if (body) return start_heredoc(pending, lexer);
+            if (body) return start_heredoc(scanner, pending, lexer);
             // The scanner reads separators so that an escape starting a word stays in that word.
             lexer->mark_end(lexer);
             while (is_ascii_space(lexer->lookahead)) {
                 if (pending && (lexer->lookahead == '\n' || lexer->lookahead == '\r'))
-                    return start_heredoc(pending, lexer);
+                    return start_heredoc(scanner, pending, lexer);
                 advance(lexer);
             }
             lexer->mark_end(lexer);
             lexer->result_symbol = WORD_SEPARATOR;
             return true;
         }
-        if (lexer->lookahead == literal->close_delimiter) {
+        bool newline = literal->close_delimiter == '\n' || literal->close_delimiter == '\r';
+        bool carriage = newline && lexer->lookahead == '\r';
+        if (carriage) {
+            lexer->mark_end(lexer);
+            advance(lexer);
+            if ((lexer->lookahead == '\n') != (literal->close_delimiter == '\n')) {
+                has_content = true;
+                continue;
+            }
+        }
+        if (carriage || lexer->lookahead == literal->close_delimiter) {
+            if (!carriage) lexer->mark_end(lexer);
             if (literal->nesting_depth == 1) {
-                if (has_content) break;
-                advance(lexer);
+                if (has_content) {
+                    lexer->result_symbol = STRING_CONTENT;
+                    return true;
+                }
+                if (literal->close_delimiter != '\r') advance(lexer);
                 if (literal->type == REGEX_START) {
                     while (iswlower(lexer->lookahead)) advance(lexer);
                 }
@@ -1211,6 +1405,15 @@ static inline bool scan_numeric_suffix(TSLexer *lexer, const bool *valid_symbols
     return true;
 }
 
+static bool scan_included_comment(Scanner *scanner, TSLexer *lexer) {
+    uint32_t start = lexer_position(lexer).bytes;
+    if (start >= scanner->comment_start && start < scanner->comment_end) return false;
+    if (scan_line_comment(lexer)) return true;
+    scanner->comment_start = start;
+    scanner->comment_end = lexer_position(lexer).bytes;
+    return false;
+}
+
 static inline bool scan(Scanner *scanner, TSLexer *lexer, const bool *valid_symbols) {
     bool raw_data = valid_symbols[UNINTERPRETED] && !valid_symbols[STRING_START];
     if (raw_data && scanner->open_heredocs.size == 0 && scanner->literal_stack.size == 0) {
@@ -1219,16 +1422,19 @@ static inline bool scan(Scanner *scanner, TSLexer *lexer, const bool *valid_symb
     scanner->has_leading_whitespace = false;
     // All tokens are valid only during error recovery, where scopes are not tracked.
     bool error_recovery = valid_symbols[SCOPE_OPEN] && valid_symbols[SCOPE_CLOSE];
-    if (!error_recovery && (valid_symbols[SCOPE_OPEN] || valid_symbols[BLOCK_SCOPE_OPEN] || valid_symbols[SCOPE_CLOSE])) {
-        return scan_scope_token(scanner, lexer, valid_symbols);
-    }
-
+    bool closing = valid_symbols[SCOPE_CLOSE] || valid_symbols[COMMAND_SCOPE_CLOSE];
+    bool endless = !error_recovery && (valid_symbols[COMMAND_SCOPE_CLOSE] || (closing && valid_symbols[FORWARD_SLASH]));
     Heredoc *pending = valid_symbols[HEREDOC_BODY_START] && scanner->open_heredocs.size > 0
                            ? &scanner->open_heredocs.contents[0] : NULL;
     if (pending && pending->started) pending = NULL;
-    if (pending && (pending->mid_line || pending->escaped_newline)) return start_heredoc(pending, lexer);
+    if (pending && (pending->mid_line || pending->continuation)) return start_heredoc(scanner, pending, lexer);
 
-    // Contents of literals, which match any character except for some close delimiter
+    bool declaration = !error_recovery && (valid_symbols[METHOD_SCOPE_OPEN] || valid_symbols[CLASS_SCOPE_OPEN]);
+    if (!error_recovery && !endless && (valid_symbols[SCOPE_OPEN] || valid_symbols[BLOCK_SCOPE_OPEN] || closing ||
+        (valid_symbols[METHOD_SCOPE_OPEN] && !pending))) {
+        return scan_scope_token(scanner, lexer, valid_symbols);
+    }
+
     if (!valid_symbols[STRING_START]) {
         if ((valid_symbols[STRING_CONTENT] || valid_symbols[STRING_END]) && scanner->literal_stack.size > 0) {
             return scan_literal_content(scanner, lexer, pending);
@@ -1240,27 +1446,52 @@ static inline bool scan(Scanner *scanner, TSLexer *lexer, const bool *valid_symb
 
     if (!error_recovery && !lexer->is_at_included_range_start(lexer) &&
         ((lexer->lookahead == 'i' && valid_symbols[IMAGINARY_SUFFIX]) ||
-         (lexer->lookahead == 'r' && (valid_symbols[RATIONAL_SUFFIX] || valid_symbols[RATIONAL_IMAGINARY_SUFFIX])))) {
+         (lexer->lookahead == 'r' && (valid_symbols[RATIONAL_SUFFIX] || valid_symbols[RATIONAL_IMAGINARY_SUFFIX]))) &&
+        lexer_position(lexer).column != 0) {
         return scan_numeric_suffix(lexer, valid_symbols);
     }
 
-    // Whitespace
+    TSLexerCheckpoint before_space;
+    uint32_t start;
+    if (endless && !pending) {
+        start = lexer_position(lexer).bytes;
+        if (start >= scanner->break_start && start < scanner->break_end) {
+            lexer->mark_end(lexer);
+            return scan_scope_token(scanner, lexer, valid_symbols);
+        }
+        lexer->get_checkpoint(lexer, &before_space);
+    }
     lexer->result_symbol = NONE;
-    if (!scan_whitespace(scanner, lexer, valid_symbols, pending)) {
-        return false;
+    bool after_operand_newline = false;
+    if (!scan_whitespace(scanner, lexer, valid_symbols, pending, &after_operand_newline)) return false;
+    if (endless && lexer->result_symbol == LINE_BREAK) {
+        if (pending) return scan_scope_token(scanner, lexer, valid_symbols);
+        lexer->mark_end_at(lexer, &before_space);
+        scanner->break_start = start;
+        scanner->break_end = lexer_position(lexer).bytes;
+        return scan_scope_token(scanner, lexer, valid_symbols);
     }
-    if (lexer->result_symbol != NONE) {
-        return true;
-    }
+    if (endless && lexer->result_symbol == NONE && lexer->lookahead < 128 && strchr(";)]}", lexer->lookahead))
+        return scan_scope_token(scanner, lexer, valid_symbols);
+    if (lexer->result_symbol != NONE) return true;
 
+    if (declaration && lexer->lookahead != '#' && !(valid_symbols[CLASS_SCOPE_OPEN] && lexer->lookahead == '=')) return scan_scope_token(scanner, lexer, valid_symbols);
+    if (endless && lexer->lookahead == ',' && !valid_symbols[COMMAND_SCOPE_CLOSE]) return scan_scope_token(scanner, lexer, valid_symbols);
     switch (lexer->lookahead) {
+        case '=':
         case '#':
-            if (!raw_data && valid_symbols[LINE_COMMENT] && scan_line_comment(lexer)) {
+            if (raw_data || !valid_symbols[LINE_COMMENT]) return false;
+            if (lexer->lookahead == '=') {
+                // The grammar's document token leaves the newline for the pending operand or enclosing clause.
                 lexer->mark_end(lexer);
-                lexer->result_symbol = LINE_COMMENT;
-                return true;
-            }
-            return false;
+                BindingTrivia token = scan_equals(lexer);
+                if (endless && !valid_symbols[COMMAND_SCOPE_CLOSE] && token == OTHER_OPERATOR && lexer->lookahead == '>')
+                    return scan_scope_token(scanner, lexer, valid_symbols);
+                if (valid_symbols[NO_LINE_BREAK] || token != INLINE_TRIVIA) return false;
+            } else if (!scan_included_comment(scanner, lexer)) return false;
+            lexer->mark_end(lexer);
+            lexer->result_symbol = LINE_COMMENT;
+            return true;
 
         case '&':
             // As in Ruby, `&` right after an operand (`flags&mask`) is the bitwise operator.
@@ -1383,27 +1614,31 @@ static inline bool scan(Scanner *scanner, TSLexer *lexer, const bool *valid_symb
             break;
 
         case ':':
-            if (valid_symbols[SYMBOL_START]) {
+            if (endless || valid_symbols[SYMBOL_START] || valid_symbols[QUALIFIED_COLON]) {
+                TSLexerCheckpoint colon;
+                if (endless) lexer->get_checkpoint(lexer, &colon);
                 Literal literal = {0};
                 literal.type = SYMBOL_START;
                 literal.nesting_depth = 1;
                 advance(lexer);
+                if (lexer->lookahead == ':') {
+                    if (scanner->has_leading_whitespace && valid_symbols[SYMBOL_START]) return false;
+                    return scan_qualification(lexer, valid_symbols);
+                }
+                if (endless && valid_symbols[COMMAND_SCOPE_CLOSE] && !scanner->has_leading_whitespace) return false;
+                if (!endless && !valid_symbols[SYMBOL_START]) return false;
+                if (endless && (!valid_symbols[SYMBOL_START] || is_ascii_space(lexer->lookahead))) {
+                    lexer->mark_end_at(lexer, &colon);
+                    return scan_scope_token(scanner, lexer, valid_symbols);
+                }
 
                 switch (lexer->lookahead) {
                     case '"':
-                        advance(lexer);
-                        literal.open_delimiter = '"';
-                        literal.close_delimiter = '"';
-                        literal.allows_interpolation = true;
-                        array_push(&scanner->literal_stack, literal);
-                        lexer->result_symbol = SYMBOL_START;
-                        return true;
-
                     case '\'':
+                        literal.open_delimiter = literal.close_delimiter = lexer->lookahead;
+                        literal.allows_interpolation = lexer->lookahead == '"';
                         advance(lexer);
-                        literal.open_delimiter = '\'';
-                        literal.close_delimiter = '\'';
-                        literal.allows_interpolation = false;
+                        if (!can_open(scanner, lexer, false)) return true;
                         array_push(&scanner->literal_stack, literal);
                         lexer->result_symbol = SYMBOL_START;
                         return true;
@@ -1441,10 +1676,37 @@ static inline bool scan(Scanner *scanner, TSLexer *lexer, const bool *valid_symb
         return true;
     }
 
-    if (!error_recovery && (valid_symbols[LOCAL_VARIABLE] || valid_symbols[PARAMETER_BINDING]) &&
+    bool marker = (endless || valid_symbols[END_OF_SOURCE]) && lexer->lookahead == '_' && lexer_position(lexer).column == 0;
+    bool pattern_key = valid_symbols[BARE_PATTERN_KEY] || valid_symbols[BINDING_TARGET];
+    if (!error_recovery && (marker || endless || valid_symbols[LOCAL_VARIABLE] || valid_symbols[PARAMETER_BINDING] || pattern_key) &&
         (lexer->lookahead == '_' || (lexer->lookahead >= 'a' && lexer->lookahead <= 'z') || (lexer->lookahead > 0x7f && !ruby_unicode_uppercase(lexer->lookahead)))) {
         char word[MAX_KEYWORD_LENGTH + 1] = {0};
+        TSLexerCheckpoint start;
+        if (endless) lexer->get_checkpoint(lexer, &start);
         uint32_t hash = scan_local_name(lexer, word);
+        if (marker && !strcmp(word, "__END__") && lexer->get_column(lexer) == 7 &&
+            (lexer->lookahead == '\n' || lexer->lookahead == '\r' || lexer->eof(lexer))) {
+            lexer->mark_end(lexer);
+            if (lexer->lookahead == '\r') {
+                advance(lexer);
+                if (lexer->lookahead != '\n') return false;
+            }
+            if (endless) {
+                lexer->mark_end_at(lexer, &start);
+                return scan_scope_token(scanner, lexer, valid_symbols);
+            }
+            lexer->result_symbol = END_OF_SOURCE;
+            return true;
+        }
+        if (endless && lexer->lookahead != '?' && lexer->lookahead != '!' &&
+            ((clause_keyword(word) && (after_operand_newline || strcmp(word, "rescue"))) || !strcmp(word, "then") ||
+            !strcmp(word, "and") || !strcmp(word, "or") || (!valid_symbols[NO_LINE_BREAK] &&
+            (!strcmp(word, "if") || !strcmp(word, "unless") || !strcmp(word, "while") || !strcmp(word, "until"))))) {
+            if (lexer->lookahead == ':' && scan_suffixed_word_rest(lexer, valid_symbols)) return true;
+            lexer->mark_end_at(lexer, after_operand_newline && !pending ? &before_space : &start);
+            return scan_scope_token(scanner, lexer, valid_symbols);
+        }
+        if (endless && !valid_symbols[LOCAL_VARIABLE]) return false;
         lexer->mark_end(lexer);
         if (valid_symbols[PARAMETER_BINDING]) {
             // Keywords that can follow where a parameter may start (`-> do`, `**nil`), unless they label a keyword
@@ -1452,14 +1714,20 @@ static inline bool scan(Scanner *scanner, TSLexer *lexer, const bool *valid_symb
             if (lexer->lookahead != ':' && (strcmp(word, "do") == 0 || strcmp(word, "nil") == 0)) {
                 return false;
             }
-            bind_local(scanner, hash);
+            bind_local(&scanner->bindings, hash);
             lexer->result_symbol = PARAMETER_BINDING;
+            return true;
+        }
+        if (lexer->lookahead == ':' && pattern_key) {
+            if (!shorthand_key(scanner, lexer, valid_symbols, hash)) return false;
+            lexer->result_symbol = valid_symbols[BARE_PATTERN_KEY] ? BARE_PATTERN_KEY : BINDING_TARGET;
             return true;
         }
         if (lexer->lookahead == ':' || lexer->lookahead == '!') {
             return scan_suffixed_word_rest(lexer, valid_symbols);
         }
-        return lexer->lookahead != '?' && !is_keyword(word) && scan_local_variable(scanner, lexer, hash);
+        bool numbered = word[0] == '_' && word[1] >= '1' && word[1] <= '9' && !word[2];
+        return lexer->lookahead != '?' && !is_keyword(word) && scan_local_variable(scanner, lexer, hash, valid_symbols, pending != NULL, numbered);
     }
 
     if (((valid_symbols[HASH_KEY_SYMBOL] || valid_symbols[IDENTIFIER_SUFFIX]) &&
@@ -1496,7 +1764,8 @@ static inline bool scan(Scanner *scanner, TSLexer *lexer, const bool *valid_symb
         if (lexer->lookahead == '<') {
             // As in Ruby, `<<` right after an operand (`list<<item`) or after one that takes no arguments (`"a" <<"b"`) is a
             // shift, not a heredoc.
-            if (valid_symbols[BINARY_STAR] && (!scanner->has_leading_whitespace || !valid_symbols[SPLAT_STAR])) {
+            if (!valid_symbols[OPERAND_HEREDOC] && valid_symbols[BINARY_STAR] &&
+                (!scanner->has_leading_whitespace || !valid_symbols[SPLAT_STAR])) {
                 return false;
             }
             advance(lexer);
@@ -1505,33 +1774,32 @@ static inline bool scan(Scanner *scanner, TSLexer *lexer, const bool *valid_symb
             }
             advance(lexer);
 
-            Heredoc heredoc = {0};
+            Heredoc heredoc = {.depth = scanner->bindings.scope_count, .at_opener = scanner->bindings.local_count};
             if (lexer->lookahead == '-' || lexer->lookahead == '~') {
                 advance(lexer);
                 heredoc.end_word_indentation_allowed = true;
             }
 
-            bool quoted = scan_heredoc_word(lexer, &heredoc);
-            if (heredoc.word.size == 0 && !quoted) {
-                array_delete(&heredoc.word);
-                return false;
-            }
+            if (!scan_heredoc_word(scanner, lexer, &heredoc)) return false;
+            if (!can_open(scanner, lexer, true)) return true;
             // A heredoc opened in the interpolation of a body being read (`#{<<~INNER}`) starts its body on the next line of
             // that body, before the rest of it.
             uint32_t pending = 0;
             while (pending < scanner->open_heredocs.size && !array_get(&scanner->open_heredocs, pending)->started) {
                 pending++;
             }
-            if (pending < scanner->open_heredocs.size) {
-                array_insert(&scanner->open_heredocs, pending, heredoc);
-            } else {
-                array_push(&scanner->open_heredocs, heredoc);
-            }
+            array_insert(&scanner->open_heredocs, pending, heredoc);
             lexer->result_symbol = HEREDOC_START;
             return true;
         }
 
         if (scan_open_delimiter(scanner, lexer, &literal, valid_symbols)) {
+            if (!can_open(scanner, lexer, false)) return true;
+            if (literal.type == STRING_START && pattern_key) {
+                lexer->mark_end(lexer);
+                uint32_t hash = 2166136261u;
+                if (scan_quoted_key(lexer, literal, &hash)) shorthand_key(scanner, lexer, valid_symbols, hash);
+            }
             array_push(&scanner->literal_stack, literal);
             lexer->result_symbol = literal.type;
             return true;
@@ -1554,31 +1822,35 @@ static inline bool scan_line_comment(TSLexer *lexer) {
 }
 
 void *tree_sitter_ruby_external_scanner_create() {
-    Scanner *scanner = (Scanner *)ts_calloc(1, sizeof(Scanner));
+    Scanner *scanner = ts_calloc(1, sizeof(Scanner));
+    array_push(&scanner->outer_bindings, ((BindingRef){0}));
     return scanner;
 }
 
 bool tree_sitter_ruby_external_scanner_scan(void *payload, TSLexer *lexer, const bool *valid_symbols) {
-    Scanner *scanner = (Scanner *)payload;
-    return scan(scanner, lexer, valid_symbols);
+    Scanner *scanner = payload;
+    if (!scan(scanner, lexer, valid_symbols)) return false;
+    if (scanner->bindings.local_count == MAX_LOCALS && !valid_symbols[STATE_LIMIT]) lexer->result_symbol = STATE_LIMIT;
+    return true;
 }
 
 unsigned tree_sitter_ruby_external_scanner_serialize(void *payload, char *buffer) {
-    Scanner *scanner = (Scanner *)payload;
-    return serialize(scanner, buffer);
+    return serialize(payload, buffer);
 }
 
 void tree_sitter_ruby_external_scanner_deserialize(void *payload, const char *buffer, unsigned length) {
-    Scanner *scanner = (Scanner *)payload;
-    deserialize(scanner, buffer, length);
+    deserialize(payload, buffer, length);
 }
 
 void tree_sitter_ruby_external_scanner_destroy(void *payload) {
-    Scanner *scanner = (Scanner *)payload;
-    for (uint32_t i = 0; i < scanner->open_heredocs.size; i++) {
-        array_delete(&array_get(&scanner->open_heredocs, i)->word);
-    }
-    array_delete(&scanner->open_heredocs);
+    Scanner *scanner = payload;
+    for (uint32_t i = 0; i < scanner->labels.size; i++) array_delete(array_get(&scanner->labels, i));
+    array_delete(&scanner->labels);
+    array_delete(&scanner->snapshots);
+    array_delete(&scanner->names);
+    array_delete(&scanner->scope_starts);
+    array_delete(&scanner->outer_bindings);
     array_delete(&scanner->literal_stack);
-    ts_free(scanner);
+    array_delete(&scanner->open_heredocs);
+    ts_free(payload);
 }

@@ -16,7 +16,15 @@
         "named": true
       },
       {
+        "type": "break",
+        "named": true
+      },
+      {
         "type": "conditional",
+        "named": true
+      },
+      {
+        "type": "next",
         "named": true
       },
       {
@@ -25,6 +33,10 @@
       },
       {
         "type": "range",
+        "named": true
+      },
+      {
+        "type": "return",
         "named": true
       },
       {
@@ -55,10 +67,6 @@
       },
       {
         "type": "call",
-        "named": true
-      },
-      {
-        "type": "match_pattern",
         "named": true
       },
       {
@@ -384,10 +392,6 @@
         "named": true
       },
       {
-        "type": "break",
-        "named": true
-      },
-      {
         "type": "call",
         "named": true
       },
@@ -456,10 +460,6 @@
         "named": true
       },
       {
-        "type": "next",
-        "named": true
-      },
-      {
         "type": "parenthesized_statements",
         "named": true
       },
@@ -473,10 +473,6 @@
       },
       {
         "type": "retry",
-        "named": true
-      },
-      {
-        "type": "return",
         "named": true
       },
       {
@@ -564,6 +560,10 @@
         "named": true
       },
       {
+        "type": "assignment",
+        "named": true
+      },
+      {
         "type": "begin_block",
         "named": true
       },
@@ -573,6 +573,10 @@
       },
       {
         "type": "if_modifier",
+        "named": true
+      },
+      {
+        "type": "match_pattern",
         "named": true
       },
       {
@@ -1060,6 +1064,10 @@
           {
             "type": "_expression",
             "named": true
+          },
+          {
+            "type": "match_pattern",
+            "named": true
           }
         ]
       }
@@ -1278,11 +1286,19 @@
         "required": false,
         "types": [
           {
-            "type": "_variable",
+            "type": "constant",
+            "named": true
+          },
+          {
+            "type": "identifier",
             "named": true
           },
           {
             "type": "operator",
+            "named": true
+          },
+          {
+            "type": "super",
             "named": true
           }
         ]
@@ -2116,6 +2132,10 @@
           {
             "type": "_expression",
             "named": true
+          },
+          {
+            "type": "match_pattern",
+            "named": true
           }
         ]
       }
@@ -2142,6 +2162,10 @@
           {
             "type": "_expression",
             "named": true
+          },
+          {
+            "type": "match_pattern",
+            "named": true
           }
         ]
       }
@@ -2156,7 +2180,7 @@
       "required": true,
       "types": [
         {
-          "type": "_arg",
+          "type": "_statement",
           "named": true
         }
       ]
@@ -2473,6 +2497,14 @@
           {
             "type": "_arg",
             "named": true
+          },
+          {
+            "type": "method",
+            "named": true
+          },
+          {
+            "type": "singleton_method",
+            "named": true
           }
         ]
       }
@@ -2500,10 +2532,6 @@
           },
           {
             "type": "rescue_modifier",
-            "named": true
-          },
-          {
-            "type": "return",
             "named": true
           },
           {
@@ -2930,11 +2958,31 @@
         "required": false,
         "types": [
           {
-            "type": "_arg",
+            "type": "_pattern_primitive",
             "named": true
           },
           {
-            "type": "_pattern_primitive",
+            "type": "_primary",
+            "named": true
+          },
+          {
+            "type": "assignment",
+            "named": true
+          },
+          {
+            "type": "binary",
+            "named": true
+          },
+          {
+            "type": "conditional",
+            "named": true
+          },
+          {
+            "type": "operator_assignment",
+            "named": true
+          },
+          {
+            "type": "range",
             "named": true
           }
         ]
@@ -3083,6 +3131,10 @@
           {
             "type": "_expression",
             "named": true
+          },
+          {
+            "type": "match_pattern",
+            "named": true
           }
         ]
       }
@@ -3217,7 +3269,7 @@
         "required": true,
         "types": [
           {
-            "type": "_arg",
+            "type": "_expression",
             "named": true
           }
         ]
@@ -3246,10 +3298,6 @@
           },
           {
             "type": "rescue_modifier",
-            "named": true
-          },
-          {
-            "type": "return",
             "named": true
           },
           {
@@ -3449,6 +3497,14 @@
           {
             "type": "_arg",
             "named": true
+          },
+          {
+            "type": "method",
+            "named": true
+          },
+          {
+            "type": "singleton_method",
+            "named": true
           }
         ]
       }
@@ -3598,6 +3654,10 @@
           {
             "type": "_expression",
             "named": true
+          },
+          {
+            "type": "match_pattern",
+            "named": true
           }
         ]
       }
@@ -3623,6 +3683,10 @@
         "types": [
           {
             "type": "_expression",
+            "named": true
+          },
+          {
+            "type": "match_pattern",
             "named": true
           }
         ]
@@ -3675,6 +3739,10 @@
         "types": [
           {
             "type": "_expression",
+            "named": true
+          },
+          {
+            "type": "match_pattern",
             "named": true
           }
         ]
@@ -3773,6 +3841,10 @@
         "types": [
           {
             "type": "_expression",
+            "named": true
+          },
+          {
+            "type": "match_pattern",
             "named": true
           }
         ]
