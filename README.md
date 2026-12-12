@@ -21,8 +21,12 @@ logical operator (Ruby 4.0), and Unicode symbols, and ends line comments at incl
 [WillBooster/tree-sitter](https://github.com/WillBooster/tree-sitter), whose compact parse tables make the
 parser smaller. The parser carries that fork's own ABI number (`0x57420015`); upstream's tree-sitter runtime and
 incompatible ABI versions of the fork's runtime reject it.
-If the open heredocs and literals cannot fit the runtime's serialization buffer, the scanner drops them, so their
-bodies are parsed as code instead of aborting the process.
+
+Each full parse shares heredoc labels and local bindings across scanner states. The 1,024-byte scanner buffer
+uses five bytes for the binding reference and literal count, four per active heredoc, and five per stacked literal.
+An opener that exceeds this budget produces a syntax error. Up to 254 heredocs fit with no stacked literals.
+The scanner tracks up to 2,175 simultaneous local names and 64 nested binding scopes. A lambda uses separate
+scopes for its parameters and body. Exceeding either limit signals a syntax error to avoid losing local bindings.
 
 ## Support Scope
 
@@ -33,10 +37,15 @@ crashing, hanging, or taking more than linear time. Invalid input may parse with
 Incremental parsing is not supported, and no queries (highlights, locals, injections, tags) are shipped. Node types,
 field names, and the trees that error recovery produces may change; such changes are released as new major versions.
 
+In an endless method, group a call with a `do` block when the block belongs to the method body,
+as in `def total = (items.sum do |item| item.price end)`. Without grouping, the parser leaves
+`do` for an enclosing command such as `private def total = items.sum do |item| item.price end`.
+A standalone definition with no enclosing command can produce a syntax error.
+
 ## Usage
 
 The npm package ships `tree-sitter-ruby.wasm` for
-[@willbooster/web-tree-sitter](https://www.npmjs.com/package/@willbooster/web-tree-sitter) 33.4.0, which runs in Node.js,
+[@willbooster/web-tree-sitter](https://www.npmjs.com/package/@willbooster/web-tree-sitter) 34.1.0, which runs in Node.js,
 Bun, browsers, and Cloudflare Workers.
 
 In Node.js and Bun, load the grammar from its path:
@@ -80,11 +89,11 @@ parser.setLanguage(await Language.load(ruby));
 The package also ships the node types in `src/node-types.json`.
 
 In Rust, depend on the [crate](https://crates.io/crates/willbooster-tree-sitter-ruby) and on
-[willbooster-tree-sitter](https://crates.io/crates/willbooster-tree-sitter) 33.4.0, the runtime this package is tested and
+[willbooster-tree-sitter](https://crates.io/crates/willbooster-tree-sitter) 34.1.0, the runtime this package is tested and
 fuzzed with:
 
 ```sh
-cargo add willbooster-tree-sitter@33.4.0 --rename tree-sitter
+cargo add willbooster-tree-sitter@34.1.0 --rename tree-sitter
 cargo add willbooster-tree-sitter-ruby --rename tree-sitter-ruby
 ```
 

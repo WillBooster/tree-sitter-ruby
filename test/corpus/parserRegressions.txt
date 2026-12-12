@@ -1,0 +1,744 @@
+============================
+Grouped return operands
+============================
+
+def finish(log)
+  return(log << :done; log.length)
+end
+def grouped
+  return(first
+    second)
+end
+def leading_separator
+  return(; first)
+end
+
+---
+
+(program
+  (method
+    (identifier)
+    (method_parameters
+      (identifier))
+    (body_statement
+      (return
+        (argument_list
+          (parenthesized_statements
+            (binary
+              (identifier)
+              (simple_symbol))
+            (call
+              (identifier)
+              (identifier)))))))
+  (method
+    (identifier)
+    (body_statement
+      (return
+        (argument_list
+          (parenthesized_statements
+            (identifier)
+            (identifier))))))
+  (method
+    (identifier)
+    (body_statement
+      (return
+        (argument_list
+          (parenthesized_statements
+            (empty_statement)
+            (identifier)))))))
+
+====================================
+Whitespace-delimited typed literals
+====================================
+
+puts %q hello 
+puts %Q hello 
+puts %r hello 
+puts %q hello
+world 
+left = 8
+q = 3
+p left %q + 1
+
+---
+
+(program
+  (call
+    (identifier)
+    (argument_list
+      (string
+        (string_content))))
+  (call
+    (identifier)
+    (argument_list
+      (string
+        (string_content))))
+  (call
+    (identifier)
+    (argument_list
+      (regex
+        (string_content))))
+  (call
+    (identifier)
+    (argument_list
+      (string
+        (string_content))))
+  (assignment
+    (identifier)
+    (integer))
+  (assignment
+    (identifier)
+    (integer))
+  (call
+    (identifier)
+    (argument_list
+      (binary
+        (binary
+          (identifier)
+          (identifier))
+        (integer)))))
+
+=========================
+Continued heredoc openers
+=========================
+
+text = <<~TEXT \
+  body
+TEXT
+  if true
+puts(<<~TEXT \
+  body
+TEXT
+)
+
+---
+
+(program
+  (if_modifier
+    (assignment
+      (identifier)
+      (heredoc_beginning))
+    (heredoc_body
+      (heredoc_content)
+      (heredoc_end))
+    (true))
+  (call
+    (identifier)
+    (argument_list
+      (heredoc_beginning)
+      (heredoc_body
+        (heredoc_content)
+        (heredoc_end)))))
+
+=============================
+Heredocs in explicit operands
+=============================
+
+def message
+  return<<TEXT.upcase
+hello
+TEXT
+end
+range = "a".. <<~TEXT.strip
+  z
+TEXT
+
+---
+
+(program
+  (method
+    (identifier)
+    (body_statement
+      (return
+        (argument_list
+          (call
+            (heredoc_beginning)
+            (identifier))))
+      (heredoc_body
+        (heredoc_content)
+        (heredoc_end))))
+  (assignment
+    (identifier)
+    (range
+      (string
+        (string_content))
+      (call
+        (heredoc_beginning)
+        (identifier))))
+  (heredoc_body
+    (heredoc_content)
+    (heredoc_end)))
+
+===============================
+Expressions in lambda defaults
+===============================
+
+p (-> n=1+2 { n }).call
+items = [1, 2]
+puts (-> n=items.length { n }).call
+
+---
+
+(program
+  (call
+    (identifier)
+    (argument_list
+      (call
+        (parenthesized_statements
+          (lambda
+            (lambda_parameters
+              (optional_parameter
+                (identifier)
+                (binary
+                  (integer)
+                  (integer))))
+            (block
+              (block_body
+                (identifier)))))
+        (identifier))))
+  (assignment
+    (identifier)
+    (array
+      (integer)
+      (integer)))
+  (call
+    (identifier)
+    (argument_list
+      (call
+        (parenthesized_statements
+          (lambda
+            (lambda_parameters
+              (optional_parameter
+                (identifier)
+                (call
+                  (identifier)
+                  (identifier))))
+            (block
+              (block_body
+                (identifier)))))
+        (identifier)))))
+
+===================================
+Negated commands in endless methods
+===================================
+
+def flag?(input) = input > 0
+def answer(input) = not flag? input
+def invalid?(value) = not valid? value rescue false
+
+---
+
+(program
+  (method
+    (identifier)
+    (method_parameters
+      (identifier))
+    (binary
+      (identifier)
+      (integer)))
+  (method
+    (identifier)
+    (method_parameters
+      (identifier))
+    (unary
+      (call
+        (identifier)
+        (argument_list
+          (identifier)))))
+  (method
+    (identifier)
+    (method_parameters
+      (identifier))
+    (rescue_modifier
+      (unary
+        (call
+          (identifier)
+          (argument_list
+            (identifier))))
+      (false))))
+
+==================
+Block call result in a negated endless method
+==================
+
+def answer = not (f x do 1 end).to_s + "!"
+
+---
+
+(program
+  (method
+    (identifier)
+    (unary
+      (binary
+        (call
+          (parenthesized_statements
+            (call
+              (identifier)
+              (argument_list
+                (identifier))
+              (do_block
+                (body_statement
+                  (integer)))))
+          (identifier))
+        (string
+          (string_content))))))
+
+==================
+Multiple assignment and argument lists distinguish modulo from percent literals
+==================
+
+n, *rest = 10, 20
+puts n %r + nil
+foo(a, b = 1)
+a %q hello  if ready
+
+---
+
+(program
+  (assignment
+    (left_assignment_list
+      (identifier)
+      (rest_assignment
+        (identifier)))
+    (right_assignment_list
+      (integer)
+      (integer)))
+  (call
+    (identifier)
+    (argument_list
+      (binary
+        (binary
+          (identifier)
+          (identifier))
+        (nil))))
+  (call
+    (identifier)
+    (argument_list
+      (identifier)
+      (assignment
+        (identifier)
+        (integer))))
+  (if_modifier
+    (call
+      (identifier)
+      (argument_list
+        (string
+          (string_content))))
+    (identifier)))
+
+============================
+Pattern captures across a queued heredoc
+============================
+
+q = 3
+p(<<TEXT, (8 in value \
+body
+TEXT
+=> saved))
+p(value %q + 1, saved %q + 1)
+
+---
+
+(program
+  (assignment (identifier) (integer))
+  (call
+    (identifier)
+    (argument_list
+      (heredoc_beginning)
+      (parenthesized_statements
+        (test_pattern
+          (integer)
+          (as_pattern
+            (identifier)
+            (heredoc_body (heredoc_content) (heredoc_end))
+            (identifier))))))
+  (call
+    (identifier)
+    (argument_list
+      (binary (binary (identifier) (identifier)) (integer))
+      (binary (binary (identifier) (identifier)) (integer)))))
+
+========================================
+Operators bind before a range delimiter
+========================================
+
+a + 1..b
+a < b...c
+a || b..c
+-a..1
+
+---
+
+(program
+  (range
+    begin: (binary
+      left: (identifier)
+      right: (integer))
+    end: (identifier))
+  (range
+    begin: (binary
+      left: (identifier)
+      right: (identifier))
+    end: (identifier))
+  (range
+    begin: (binary
+      left: (identifier)
+      right: (identifier))
+    end: (identifier))
+  (range
+    begin: (unary
+      operand: (identifier))
+    end: (integer)))
+
+=========================================
+A comma destructures a loop element
+=========================================
+
+for a.b in y; end
+for a.b, in y; end
+
+---
+
+(program
+  (for
+    pattern: (call
+      receiver: (identifier)
+      method: (identifier))
+    value: (in
+      (identifier))
+    body: (do))
+  (for
+    pattern: (left_assignment_list
+      (call
+        receiver: (identifier)
+        method: (identifier)))
+    value: (in
+      (identifier))
+    body: (do)))
+
+===============================================
+Qualified command arguments and constant shifts
+===============================================
+
+A::B <<~X
+y
+X
+A::B << X
+
+---
+
+(program
+  (call
+    receiver: (constant)
+    method: (constant)
+    arguments: (argument_list
+      (heredoc_beginning)))
+  (heredoc_body
+    (heredoc_content)
+    (heredoc_end))
+  (binary
+    left: (scope_resolution
+      scope: (constant)
+      name: (constant))
+    right: (constant)))
+
+=============================================
+Range conditions and negated pattern tests
+=============================================
+
+a..b ? c : d
+..b ? c : d
+not a in x
+x = a in b
+!a in x
+
+---
+
+(program
+  (conditional
+    condition: (range
+      begin: (identifier)
+      end: (identifier))
+    consequence: (identifier)
+    alternative: (identifier))
+  (conditional
+    condition: (range
+      end: (identifier))
+    consequence: (identifier)
+    alternative: (identifier))
+  (unary
+    operand: (test_pattern
+      value: (identifier)
+      pattern: (identifier)))
+  (test_pattern
+    value: (assignment
+      left: (identifier)
+      right: (identifier))
+    pattern: (identifier))
+  (test_pattern
+    value: (unary
+      operand: (identifier))
+    pattern: (identifier)))
+
+=============================================
+Pattern tests after rescued commands
+=============================================
+
+x = puts 1 rescue b in y
+puts 1 rescue b in y
+
+---
+
+(program
+  (test_pattern
+    value: (assignment
+      left: (identifier)
+      right: (rescue_modifier
+        body: (call
+          method: (identifier)
+          arguments: (argument_list (integer)))
+        handler: (identifier)))
+    pattern: (identifier))
+  (rescue_modifier
+    body: (call
+      method: (identifier)
+      arguments: (argument_list (integer)))
+    handler: (test_pattern
+      value: (identifier)
+      pattern: (identifier))))
+
+=============================================
+Commands before case clauses and pattern tests
+=============================================
+
+case foo *a in y then render json: {} in p then y; obj.f *args in b then 2; end
+x if foo *a in p
+x if super 1 in p
+
+---
+
+(program
+  (case_match
+    value: (call
+      method: (identifier)
+      arguments: (argument_list
+        (splat_argument
+          (identifier))))
+    clauses: (in_clause
+      pattern: (identifier)
+      body: (then
+        (call
+          method: (identifier)
+          arguments: (argument_list
+            (pair
+              key: (hash_key_symbol)
+              value: (hash))))))
+    clauses: (in_clause
+      pattern: (identifier)
+      body: (then
+        (identifier)
+        (call
+          receiver: (identifier)
+          method: (identifier)
+          arguments: (argument_list
+            (splat_argument
+              (identifier))))))
+    clauses: (in_clause
+      pattern: (identifier)
+      body: (then
+        (integer))))
+  (test_pattern
+    value: (if_modifier
+      body: (identifier)
+      condition: (call
+        method: (identifier)
+        arguments: (argument_list
+          (splat_argument
+            (identifier)))))
+    pattern: (identifier))
+  (if_modifier
+    body: (identifier)
+    condition: (test_pattern
+      value: (call
+        method: (super)
+        arguments: (argument_list
+          (integer)))
+      pattern: (identifier))))
+
+=============================================
+A command rescue modifier stays inside the method body
+=============================================
+
+def m; a.foo *a rescue y; end
+
+---
+
+(program
+  (method
+    name: (identifier)
+    body: (body_statement
+      (rescue_modifier
+        body: (call
+          receiver: (identifier)
+          method: (identifier)
+          arguments: (argument_list
+            (splat_argument
+              (identifier))))
+        handler: (identifier)))))
+
+=============================================
+Assignments before adjacent pattern clauses
+=============================================
+
+case v; in a then obj.x = f 1 in b then x = *xs in c; end
+
+---
+
+(program
+  (case_match
+    value: (identifier)
+    clauses: (in_clause
+      pattern: (identifier)
+      body: (then
+        (assignment
+          left: (call
+            receiver: (identifier)
+            method: (identifier))
+          right: (call
+            method: (identifier)
+            arguments: (argument_list
+              (integer))))))
+    clauses: (in_clause
+      pattern: (identifier)
+      body: (then
+        (assignment
+          left: (identifier)
+          right: (splat_argument
+            (identifier)))))
+    clauses: (in_clause
+      pattern: (identifier))))
+
+=============================================
+Patterns after negated endless commands
+=============================================
+
+def f = not super a in p
+def g = not foo a in p
+
+---
+
+(program
+  (method
+    name: (identifier)
+    body: (unary
+      operand: (test_pattern
+        value: (call
+          method: (super)
+          arguments: (argument_list
+            (identifier)))
+        pattern: (identifier))))
+  (test_pattern
+    value: (method
+      name: (identifier)
+      body: (unary
+        operand: (call
+          method: (identifier)
+          arguments: (argument_list
+            (identifier)))))
+    pattern: (identifier)))
+
+=============================================
+A method argument leaves do for the outer command
+=============================================
+
+private def f = a.b do end
+register def g = 1 do end
+register !def f = compute do end
+def h = (a.b do end)
+
+---
+
+(program
+  (call
+    method: (identifier)
+    arguments: (argument_list
+      (method
+        name: (identifier)
+        body: (call
+          receiver: (identifier)
+          method: (identifier))))
+    block: (do_block))
+  (call
+    method: (identifier)
+    arguments: (argument_list
+      (method
+        name: (identifier)
+        body: (integer)))
+    block: (do_block))
+  (call
+    method: (identifier)
+    arguments: (argument_list
+      (unary
+        operand: (method
+          name: (identifier)
+          body: (identifier))))
+    block: (do_block))
+  (method
+    name: (identifier)
+    body: (parenthesized_statements
+      (call
+        receiver: (identifier)
+        method: (identifier)
+        block: (do_block)))))
+
+=============================================
+Negation before a second assignment value or command argument
+=============================================
+
+text = not <<DOC, 2
+body
+DOC
+x = not foo a, 2
+
+---
+
+(program
+  (assignment
+    left: (identifier)
+    right: (right_assignment_list
+      (unary
+        operand: (heredoc_beginning))
+      (integer)))
+  (heredoc_body
+    (heredoc_content)
+    (heredoc_end))
+  (assignment
+    left: (identifier)
+    right: (unary
+      operand: (call
+        method: (identifier)
+        arguments: (argument_list
+          (identifier)
+          (integer))))))
+
+=============================================
+Negated pattern inside a command argument
+=============================================
+
+def check = assert not x in String, *rest
+
+---
+
+(program
+  (method
+    name: (identifier)
+    body: (call
+      method: (identifier)
+      arguments: (argument_list
+        (unary
+          operand: (test_pattern
+            value: (identifier)
+            pattern: (array_pattern
+              (constant)
+              (splat_parameter
+                name: (identifier)))))))))
