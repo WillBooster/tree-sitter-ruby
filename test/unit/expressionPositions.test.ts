@@ -89,3 +89,17 @@ test.each([
     parser.delete();
   }
 });
+
+test('returns a beginless range with a heredoc endpoint', () => {
+  const parser = new Parser().setLanguage(language);
+  const tree = parser.parse('def f\n  return ...<<TEXT\nx\nTEXT\nend')!;
+  try {
+    expect(tree.rootNode.hasError).toBe(false);
+    const result = tree.rootNode.descendantsOfType('return')[0];
+    const range = result?.descendantsOfType('range')[0];
+    expect(range?.childForFieldName('end')?.type).toBe('heredoc_beginning');
+  } finally {
+    tree.delete();
+    parser.delete();
+  }
+});

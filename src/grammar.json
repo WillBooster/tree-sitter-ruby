@@ -4233,6 +4233,27 @@
       "type": "CHOICE",
       "members": [
         {
+          "type": "SYMBOL",
+          "name": "return"
+        },
+        {
+          "type": "SYMBOL",
+          "name": "break"
+        },
+        {
+          "type": "SYMBOL",
+          "name": "next"
+        },
+        {
+          "type": "SYMBOL",
+          "name": "_value_arg"
+        }
+      ]
+    },
+    "_value_arg": {
+      "type": "CHOICE",
+      "members": [
+        {
           "type": "ALIAS",
           "content": {
             "type": "SYMBOL",
@@ -4462,19 +4483,7 @@
         },
         {
           "type": "SYMBOL",
-          "name": "return"
-        },
-        {
-          "type": "SYMBOL",
           "name": "yield"
-        },
-        {
-          "type": "SYMBOL",
-          "name": "break"
-        },
-        {
-          "type": "SYMBOL",
-          "name": "next"
         },
         {
           "type": "SYMBOL",
@@ -5778,7 +5787,7 @@
                 "name": "begin",
                 "content": {
                   "type": "SYMBOL",
-                  "name": "_arg"
+                  "name": "_value_arg"
                 }
               },
               {

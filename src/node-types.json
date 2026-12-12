@@ -16,7 +16,15 @@
         "named": true
       },
       {
+        "type": "break",
+        "named": true
+      },
+      {
         "type": "conditional",
+        "named": true
+      },
+      {
+        "type": "next",
         "named": true
       },
       {
@@ -25,6 +33,10 @@
       },
       {
         "type": "range",
+        "named": true
+      },
+      {
+        "type": "return",
         "named": true
       },
       {
@@ -380,10 +392,6 @@
         "named": true
       },
       {
-        "type": "break",
-        "named": true
-      },
-      {
         "type": "call",
         "named": true
       },
@@ -452,10 +460,6 @@
         "named": true
       },
       {
-        "type": "next",
-        "named": true
-      },
-      {
         "type": "parenthesized_statements",
         "named": true
       },
@@ -469,10 +473,6 @@
       },
       {
         "type": "retry",
-        "named": true
-      },
-      {
-        "type": "return",
         "named": true
       },
       {
@@ -2535,10 +2535,6 @@
             "named": true
           },
           {
-            "type": "return",
-            "named": true
-          },
-          {
             "type": "yield",
             "named": true
           }
@@ -2962,11 +2958,31 @@
         "required": false,
         "types": [
           {
-            "type": "_arg",
+            "type": "_pattern_primitive",
             "named": true
           },
           {
-            "type": "_pattern_primitive",
+            "type": "_primary",
+            "named": true
+          },
+          {
+            "type": "assignment",
+            "named": true
+          },
+          {
+            "type": "binary",
+            "named": true
+          },
+          {
+            "type": "conditional",
+            "named": true
+          },
+          {
+            "type": "operator_assignment",
+            "named": true
+          },
+          {
+            "type": "range",
             "named": true
           }
         ]
@@ -3282,10 +3298,6 @@
           },
           {
             "type": "rescue_modifier",
-            "named": true
-          },
-          {
-            "type": "return",
             "named": true
           },
           {

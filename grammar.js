@@ -662,7 +662,8 @@ module.exports = grammar({
         seq(field('value', choice($._arg, $._command_definition)), 'in', field('pattern', $._pattern_top_expr_body))
       ),
 
-    _arg: ($) =>
+    _arg: ($) => choice($.return, $.break, $.next, $._value_arg),
+    _value_arg: ($) =>
       choice(
         alias($._unary_minus_pow, $.unary),
         $._primary,
@@ -716,10 +717,7 @@ module.exports = grammar({
         $.for,
         $.case,
         $.case_match,
-        $.return,
         $.yield,
-        $.break,
-        $.next,
         $.redo,
         $.retry,
         alias($.parenthesized_unary, $.unary),
@@ -867,7 +865,7 @@ module.exports = grammar({
       ),
 
     range: ($) => {
-      const begin = field('begin', $._arg);
+      const begin = field('begin', $._value_arg);
       const end = choice($._operand_heredoc, field('end', $._arg));
       const operator = field('operator', choice('..', '...'));
       // `_no_line_break` never matches; it tells the scanner that the end may follow on the next line.
