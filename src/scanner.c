@@ -1062,8 +1062,9 @@ static inline bool scan_heredoc_content(Scanner *scanner, TSLexer *lexer) {
                 }
                 array_delete(&heredoc->word);
                 array_erase(&scanner->open_heredocs, index);
-                if (continued && scanner->open_heredocs.size && !scanner->open_heredocs.contents[0].started)
-                    scanner->open_heredocs.contents[0].escaped_newline = true;
+                // A queued body inherits the previous terminator's unconsumed break, even for an empty label.
+                if (scanner->open_heredocs.size && !scanner->open_heredocs.contents[0].started)
+                    scanner->open_heredocs.contents[0].mid_line = !continued;
                 lexer->result_symbol = HEREDOC_BODY_END;
                 return true;
             }
@@ -1181,7 +1182,6 @@ static inline bool scan_literal_content(Scanner *scanner, TSLexer *lexer, Heredo
             if (cr) advance(lexer);
             if (lexer->lookahead == '\n') {
                 advance(lexer);
-                if (pending) pending->escaped_newline = true;
                 lexer->mark_end(lexer);
                 lexer->result_symbol = literal->allows_interpolation ? LITERAL_CONTINUATION : STRING_CONTENT;
                 return true;
@@ -1229,7 +1229,11 @@ static inline bool scan(Scanner *scanner, TSLexer *lexer, const bool *valid_symb
     Heredoc *pending = valid_symbols[HEREDOC_BODY_START] && scanner->open_heredocs.size > 0
                            ? &scanner->open_heredocs.contents[0] : NULL;
     if (pending && pending->started) pending = NULL;
-    if (pending && pending->escaped_newline) return start_heredoc(pending, lexer);
+    // The internal lexer can also consume a continuation, including a control escape.
+    if (pending && (pending->mid_line || is_at_line_start(lexer))) {
+        pending->escaped_newline = !pending->mid_line;
+        return start_heredoc(pending, lexer);
+    }
 
     // Contents of literals, which match any character except for some close delimiter
     if (!valid_symbols[STRING_START]) {
