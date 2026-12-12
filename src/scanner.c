@@ -365,7 +365,7 @@ static void save_pending_bindings(Scanner *scanner, uint8_t depth, bool live) {
 
 static bool scan_inline_space(TSLexer *lexer);
 typedef enum { INLINE_TRIVIA, LOGICAL_BREAK, ASSIGNMENT_SIGN } BindingTrivia;
-static BindingTrivia binding_trivia(TSLexer *lexer);
+static BindingTrivia binding_trivia(TSLexer *lexer, bool pending);
 
 // code-gauge-allow functionCognitiveComplexity -- Receiver lookahead and the selected scope token must agree before changing the binding stack.
 static inline bool scan_scope_token(Scanner *scanner, TSLexer *lexer, const bool *valid_symbols) {
@@ -386,7 +386,7 @@ static inline bool scan_scope_token(Scanner *scanner, TSLexer *lexer, const bool
         lexer->mark_end(lexer);
         bool gap = scan_inline_space(lexer);
         if (open == METHOD_SCOPE_OPEN) {
-            binding_trivia(lexer);
+            binding_trivia(lexer, false);
             if (lexer->lookahead == '(') return false;
         } else if (lexer->lookahead == '<' || (!gap && lexer->lookahead == ':')) {
             int32_t first = lexer->lookahead;
@@ -506,10 +506,11 @@ static bool skip_document(TSLexer *lexer) {
     return false;
 }
 
-static BindingTrivia binding_trivia(TSLexer *lexer) {
+static BindingTrivia binding_trivia(TSLexer *lexer, bool pending) {
     bool newline = false;
     for (;;) {
         newline |= lexer->lookahead == '#' || lexer->lookahead == '\n';
+        if (pending && newline) return LOGICAL_BREAK;
         if (lexer->lookahead == '#') scan_line_comment(lexer);
         else if (lexer->lookahead == '\n') advance(lexer);
         else if (lexer->lookahead == '=' && is_at_line_start(lexer)) {
@@ -520,9 +521,7 @@ static BindingTrivia binding_trivia(TSLexer *lexer) {
     return newline ? LOGICAL_BREAK : INLINE_TRIVIA;
 }
 
-static bool binding_end(TSLexer *lexer, bool pending, bool pattern) {
-    if (pending && (lexer->lookahead == '#' || lexer->lookahead == '\n')) return true;
-    BindingTrivia trivia = binding_trivia(lexer);
+static bool binding_end(TSLexer *lexer, BindingTrivia trivia, bool pattern) {
     if (trivia == ASSIGNMENT_SIGN || (lexer->lookahead < 128 && strchr(",=;)]}|", lexer->lookahead))) return true;
     if (trivia == LOGICAL_BREAK) {
         int32_t c = lexer->lookahead;
@@ -537,11 +536,14 @@ static bool binding_end(TSLexer *lexer, bool pending, bool pattern) {
 
 static inline bool scan_local_variable(Scanner *scanner, TSLexer *lexer, uint32_t hash, const bool *valid_symbols, bool pending) {
     bool gap = scan_inline_space(lexer);
-    bool operand = gap && lexer->lookahead > 0 && lexer->lookahead < 128 && strchr("<+-*&%/[", lexer->lookahead) != NULL && is_local(&scanner->bindings, hash);
-    bool first = valid_symbols[MULTI_TARGET] && lexer->lookahead == ',';
+    bool binding = valid_symbols[BINDING_TARGET] && !valid_symbols[UNARY_MINUS];
+    bool local = gap && is_local(&scanner->bindings, hash);
+    BindingTrivia trivia = binding || (local && lexer->lookahead == '=') ? binding_trivia(lexer, pending) : INLINE_TRIVIA;
+    bool operand = trivia == INLINE_TRIVIA && local && lexer->lookahead > 0 && lexer->lookahead < 128 && strchr("<+-*&%/[", lexer->lookahead);
+    bool first = trivia == INLINE_TRIVIA && valid_symbols[MULTI_TARGET] && lexer->lookahead == ',';
     // An expression after => in an argument list can be a hash value instead of a pattern.
-    bool target = valid_symbols[BINDING_TARGET] && !valid_symbols[UNARY_MINUS] && binding_end(lexer, pending, !valid_symbols[LOCAL_VARIABLE]);
-    if (!first && !target && !operand && !scan_assignment(lexer)) return false;
+    bool target = binding && binding_end(lexer, trivia, !valid_symbols[LOCAL_VARIABLE]);
+    if (!first && !target && !operand && trivia != ASSIGNMENT_SIGN && (trivia == LOGICAL_BREAK || !scan_assignment(lexer))) return false;
     bind_local(&scanner->bindings, hash);
     lexer->result_symbol = first ? MULTI_TARGET : target ? BINDING_TARGET : LOCAL_VARIABLE;
     return true;
@@ -1141,7 +1143,7 @@ static inline bool scan_terminator(TSLexer *lexer, const Heredoc *heredoc, bool 
 
 static bool pattern_value_omitted(TSLexer *lexer, bool bare) {
     scan_inline_space(lexer);
-    if (binding_trivia(lexer) == LOGICAL_BREAK && bare) return true;
+    if (binding_trivia(lexer, false) == LOGICAL_BREAK && bare) return true;
     if (lexer->lookahead < 128 && strchr(",})];", lexer->lookahead)) return true;
     char word[MAX_KEYWORD_LENGTH + 1];
     scan_local_name(lexer, word);
