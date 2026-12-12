@@ -448,6 +448,7 @@ Range conditions and negated pattern tests
 a..b ? c : d
 ..b ? c : d
 not a in x
+x = a in b
 !a in x
 
 ---
@@ -468,6 +469,11 @@ not a in x
     operand: (test_pattern
       value: (identifier)
       pattern: (identifier)))
+  (test_pattern
+    value: (assignment
+      left: (identifier)
+      right: (identifier))
+    pattern: (identifier))
   (test_pattern
     value: (unary
       operand: (identifier))

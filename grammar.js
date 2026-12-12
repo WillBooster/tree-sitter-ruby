@@ -12,6 +12,7 @@ const PREC = {
   AND: -2,
   OR: -2,
   NOT: 5,
+  PATTERN: 7,
   DEFINED: 10,
   ALIAS: 11,
   ASSIGN: 15,
@@ -652,22 +653,14 @@ module.exports = grammar({
 
     match_pattern: ($) =>
       prec(
-        PREC.ASSIGN - 1,
-        seq(
-          field('value', choice($._value_arg, $._command_definition)),
-          '=>',
-          field('pattern', $._pattern_top_expr_body)
-        )
+        PREC.PATTERN,
+        seq(field('value', choice($._arg, $._command_definition)), '=>', field('pattern', $._pattern_top_expr_body))
       ),
 
     test_pattern: ($) =>
       prec(
-        PREC.ASSIGN - 1,
-        seq(
-          field('value', choice($._value_arg, $._command_definition)),
-          'in',
-          field('pattern', $._pattern_top_expr_body)
-        )
+        PREC.PATTERN,
+        seq(field('value', choice($._arg, $._command_definition)), 'in', field('pattern', $._pattern_top_expr_body))
       ),
 
     _arg: ($) => $._operator_operand,
@@ -930,7 +923,8 @@ module.exports = grammar({
           alias($._unary_plus, '+'),
           alias($._binary_plus, '+')
         ),
-        $._operator_operand
+        $._operator_operand,
+        $._arg
       ),
 
     command_unary: ($) => unaryExpression(choice(alias($._unary_minus, '-'), alias($._unary_plus, '+')), $._expression),
@@ -1318,21 +1312,14 @@ function keywordPattern(binding, key, value) {
 /**
  * @param {RuleOrLiteral} sign
  * @param {RuleOrLiteral} operand
+ * @param {RuleOrLiteral} [argument]
  */
-function unaryExpression(sign, operand) {
-  // oxlint-disable typescript/unbound-method -- The DSL's `prec` functions do not use `this`.
-  /** @type {[(precedence: number, rule: RuleOrLiteral) => Rule, number, RuleOrLiteral][]} */
-  const operators = [
-    [prec, PREC.DEFINED, 'defined?'],
-    [prec.right, PREC.NOT, 'not'],
-    [prec.right, PREC.UNARY_MINUS, sign],
-    [prec.right, PREC.COMPLEMENT, choice('!', '~')],
-  ];
-  // oxlint-enable typescript/unbound-method
+function unaryExpression(sign, operand, argument = operand) {
   return choice(
-    ...operators.map(([fn, precedence, operator]) =>
-      fn(precedence, seq(field('operator', operator), field('operand', operand)))
-    )
+    prec(PREC.DEFINED, seq(field('operator', 'defined?'), field('operand', argument))),
+    prec.right(PREC.NOT, seq(field('operator', 'not'), field('operand', argument))),
+    prec.right(PREC.UNARY_MINUS, seq(field('operator', sign), field('operand', operand))),
+    prec.right(PREC.COMPLEMENT, seq(field('operator', choice('!', '~')), field('operand', operand)))
   );
 }
 

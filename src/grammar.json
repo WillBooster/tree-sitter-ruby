@@ -4155,7 +4155,7 @@
     },
     "match_pattern": {
       "type": "PREC",
-      "value": 14,
+      "value": 7,
       "content": {
         "type": "SEQ",
         "members": [
@@ -4167,7 +4167,7 @@
               "members": [
                 {
                   "type": "SYMBOL",
-                  "name": "_value_arg"
+                  "name": "_arg"
                 },
                 {
                   "type": "SYMBOL",
@@ -4193,7 +4193,7 @@
     },
     "test_pattern": {
       "type": "PREC",
-      "value": 14,
+      "value": 7,
       "content": {
         "type": "SEQ",
         "members": [
@@ -4205,7 +4205,7 @@
               "members": [
                 {
                   "type": "SYMBOL",
-                  "name": "_value_arg"
+                  "name": "_arg"
                 },
                 {
                   "type": "SYMBOL",
@@ -6460,7 +6460,7 @@
                 "name": "operand",
                 "content": {
                   "type": "SYMBOL",
-                  "name": "_operator_operand"
+                  "name": "_arg"
                 }
               }
             ]
@@ -6485,7 +6485,7 @@
                 "name": "operand",
                 "content": {
                   "type": "SYMBOL",
-                  "name": "_operator_operand"
+                  "name": "_arg"
                 }
               }
             ]

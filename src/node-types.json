@@ -2519,27 +2519,15 @@
         "required": true,
         "types": [
           {
-            "type": "_primary",
+            "type": "_arg",
             "named": true
           },
           {
-            "type": "assignment",
+            "type": "method",
             "named": true
           },
           {
-            "type": "binary",
-            "named": true
-          },
-          {
-            "type": "conditional",
-            "named": true
-          },
-          {
-            "type": "operator_assignment",
-            "named": true
-          },
-          {
-            "type": "range",
+            "type": "singleton_method",
             "named": true
           }
         ]
@@ -3535,27 +3523,15 @@
         "required": true,
         "types": [
           {
-            "type": "_primary",
+            "type": "_arg",
             "named": true
           },
           {
-            "type": "assignment",
+            "type": "method",
             "named": true
           },
           {
-            "type": "binary",
-            "named": true
-          },
-          {
-            "type": "conditional",
-            "named": true
-          },
-          {
-            "type": "operator_assignment",
-            "named": true
-          },
-          {
-            "type": "range",
+            "type": "singleton_method",
             "named": true
           }
         ]
@@ -3591,18 +3567,6 @@
         "types": [
           {
             "type": "_expression",
-            "named": true
-          },
-          {
-            "type": "_primary",
-            "named": true
-          },
-          {
-            "type": "conditional",
-            "named": true
-          },
-          {
-            "type": "range",
             "named": true
           }
         ]
