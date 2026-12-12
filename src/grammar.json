@@ -7057,26 +7057,22 @@
       }
     },
     "_binding_lhs": {
-      "type": "PREC",
-      "value": -2,
-      "content": {
-        "type": "CHOICE",
-        "members": [
-          {
-            "type": "ALIAS",
-            "content": {
-              "type": "SYMBOL",
-              "name": "_binding_target"
-            },
-            "named": true,
-            "value": "identifier"
-          },
-          {
+      "type": "CHOICE",
+      "members": [
+        {
+          "type": "ALIAS",
+          "content": {
             "type": "SYMBOL",
-            "name": "_lhs"
-          }
-        ]
-      }
+            "name": "_binding_target"
+          },
+          "named": true,
+          "value": "identifier"
+        },
+        {
+          "type": "SYMBOL",
+          "name": "_lhs"
+        }
+      ]
     },
     "_assignment_target": {
       "type": "CHOICE",

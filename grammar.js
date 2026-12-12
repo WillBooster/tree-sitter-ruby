@@ -978,7 +978,7 @@ module.exports = grammar({
           optional(',')
         )
       ),
-    _binding_lhs: ($) => prec(-2, choice(alias($._binding_target, $.identifier), $._lhs)),
+    _binding_lhs: ($) => choice(alias($._binding_target, $.identifier), $._lhs),
     _assignment_target: ($) => choice($._binding_lhs, $.rest_assignment, $.destructured_left_assignment),
     destructured_left_assignment: ($) => prec(-1, seq('(', $._mlhs, ')')),
     rest_assignment: ($) => prec(-1, seq('*', optional($._binding_lhs))),

@@ -388,3 +388,29 @@ a || b..c
     begin: (unary
       operand: (identifier))
     end: (integer)))
+
+=========================================
+A comma destructures a loop element
+=========================================
+
+for a.b in y; end
+for a.b, in y; end
+
+---
+
+(program
+  (for
+    pattern: (call
+      receiver: (identifier)
+      method: (identifier))
+    value: (in
+      (identifier))
+    body: (do))
+  (for
+    pattern: (left_assignment_list
+      (call
+        receiver: (identifier)
+        method: (identifier)))
+    value: (in
+      (identifier))
+    body: (do)))
