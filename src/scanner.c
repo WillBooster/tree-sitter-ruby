@@ -3,6 +3,7 @@
 #include "tree_sitter/parser.h"
 #include "unicode_character_classes.h"
 
+#include <stddef.h>
 #include <string.h>
 #include <wctype.h>
 
@@ -82,16 +83,16 @@ typedef struct {
 enum { ISOLATED_SCOPE = 0x80, MAX_LOCALS = ISOLATED_SCOPE - 1, MAX_SCOPES = 16 };
 
 typedef struct {
-    // Hashes of the names bound by assignments and parameters, oldest first. The parser opens a scope at each
-    // definition, class and module (isolated from the enclosing names) and at each block and lambda (seeing them), and
-    // closes it at its end, dropping the names bound inside. Names past MAX_LOCALS are not bound.
     uint8_t local_count;
-    uint32_t locals[MAX_LOCALS];
     // For each open scope, innermost last, `local_count` at its start, with ISOLATED_SCOPE for an isolated one.
     uint8_t scope_count;
     uint8_t scopes[MAX_SCOPES];
     // The number of scopes opened past MAX_SCOPES and not closed yet.
     uint16_t scope_overflow;
+    // Hashes of the names bound by assignments and parameters, oldest first. The parser opens a scope at each
+    // definition, class and module (isolated from the enclosing names) and at each block and lambda (seeing them), and
+    // closes it at its end, dropping the names bound inside. Names past MAX_LOCALS are not bound.
+    uint32_t locals[MAX_LOCALS];
 } Bindings;
 
 typedef struct {
@@ -118,7 +119,7 @@ typedef struct {
     // The runtime creates a scanner for each full parse. Serialized queues share immutable labels within that parse.
     Array(String) labels;
     Array(Heredoc) snapshots;
-    Array(Bindings) outer_bindings;
+    Array(uint8_t *) outer_bindings;
     uint32_t outer_id;
     Array(Heredoc) open_heredocs;
     Bindings bindings;
@@ -155,21 +156,26 @@ static bool can_open(const Scanner *scanner, TSLexer *lexer, bool heredoc) {
     return false;
 }
 
-static bool same_bindings(const Bindings *a, const Bindings *b) {
-    return a->local_count == b->local_count && a->scope_count == b->scope_count && a->scope_overflow == b->scope_overflow &&
-           !memcmp(a->scopes, b->scopes, a->scope_count) && !memcmp(a->locals, b->locals, sizeof(uint32_t) * a->local_count);
+static size_t binding_bytes(uint8_t count) {
+    return offsetof(Bindings, locals) + count * sizeof(uint32_t);
+}
+
+static bool same_bindings(const Bindings *a, const uint8_t *b) {
+    return a->local_count == b[0] && !memcmp(a, b, binding_bytes(b[0]));
 }
 
 static uint32_t save_bindings(Scanner *scanner) {
-    const Bindings *b = &scanner->bindings;
+    Bindings *b = &scanner->bindings;
+    memset(b->scopes + b->scope_count, 0, MAX_SCOPES - b->scope_count);
     if (!b->local_count && !b->scope_count && !b->scope_overflow) return 0;
-    if (scanner->outer_id && same_bindings(b, array_get(&scanner->outer_bindings, scanner->outer_id - 1))) return scanner->outer_id;
+    if (scanner->outer_id && same_bindings(b, *array_get(&scanner->outer_bindings, scanner->outer_id - 1))) return scanner->outer_id;
     // Branches that close the same scope must be able to merge again.
     uint32_t count = scanner->outer_bindings.size;
     for (uint32_t i = count; i && count - i < 16; i--) {
-        if (same_bindings(b, array_get(&scanner->outer_bindings, i - 1))) return i;
+        if (same_bindings(b, *array_get(&scanner->outer_bindings, i - 1))) return i;
     }
-    array_push(&scanner->outer_bindings, *b);
+    size_t bytes = binding_bytes(b->local_count);
+    array_push(&scanner->outer_bindings, memcpy(ts_malloc(bytes), b, bytes));
     return count + 1;
 }
 
@@ -216,7 +222,10 @@ static inline void deserialize(Scanner *scanner, const char *buffer, unsigned le
 
     memcpy(&scanner->outer_id, buffer + size, sizeof(uint32_t));
     size += sizeof(uint32_t);
-    if (scanner->outer_id) scanner->bindings = *array_get(&scanner->outer_bindings, scanner->outer_id - 1);
+    if (scanner->outer_id) {
+        const uint8_t *saved = *array_get(&scanner->outer_bindings, scanner->outer_id - 1);
+        memcpy(&scanner->bindings, saved, binding_bytes(saved[0]));
+    }
     while (size < length) {
         uint32_t id;
         memcpy(&id, buffer + size, sizeof id);
@@ -1770,6 +1779,7 @@ void tree_sitter_ruby_external_scanner_destroy(void *payload) {
     for (uint32_t i = 0; i < scanner->labels.size; i++) array_delete(array_get(&scanner->labels, i));
     array_delete(&scanner->labels);
     array_delete(&scanner->snapshots);
+    for (uint32_t i = 0; i < scanner->outer_bindings.size; i++) ts_free(*array_get(&scanner->outer_bindings, i));
     array_delete(&scanner->outer_bindings);
     reset(scanner);
     ts_free(payload);
