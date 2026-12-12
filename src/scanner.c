@@ -658,10 +658,9 @@ static inline bool continues_expression(TSLexer *lexer) {
     return lexer->lookahead == first || (first == '&' && lexer->lookahead == '.');
 }
 
-static inline bool scan_whitespace(Scanner *scanner, TSLexer *lexer, const bool *valid_symbols, Heredoc *pending) {
+static inline bool scan_whitespace(Scanner *scanner, TSLexer *lexer, const bool *valid_symbols, Heredoc *pending, bool *after_operand_newline) {
     bool line_break = valid_symbols[LINE_BREAK] || ((valid_symbols[SCOPE_CLOSE] || valid_symbols[COMMAND_SCOPE_CLOSE]) && !valid_symbols[SCOPE_OPEN]);
     bool crossed_newline = false;
-    bool after_shorthand_line = false;
 
     for (;;) {
         if (!valid_symbols[NO_LINE_BREAK] && line_break && lexer->is_at_included_range_start(lexer)) {
@@ -689,12 +688,8 @@ static inline bool scan_whitespace(Scanner *scanner, TSLexer *lexer, const bool 
                     // Keep the saved LINE_BREAK endpoint, but exclude this newline from a following external token.
                     lexer->advance(lexer, true);
                     crossed_newline = true;
-                } else if (valid_symbols[NO_LINE_BREAK] && valid_symbols[LINE_BREAK] && !crossed_newline) {
-                    // A shorthand pair at the end of a line (`log user:`) takes its value from the next line,
-                    // unless that line starts a clause of the enclosing statement.
-                    skip(scanner, lexer);
-                    after_shorthand_line = true;
                 } else {
+                    if (valid_symbols[NO_LINE_BREAK]) *after_operand_newline = true;
                     skip(scanner, lexer);
                 }
                 break;
@@ -712,7 +707,7 @@ static inline bool scan_whitespace(Scanner *scanner, TSLexer *lexer, const bool 
                 }
                 break;
             default:
-                if (after_shorthand_line && lexer->lookahead >= 'a' && lexer->lookahead <= 'z' &&
+                if (*after_operand_newline && valid_symbols[LINE_BREAK] && lexer->lookahead >= 'a' && lexer->lookahead <= 'z' &&
                     strchr("eirw", lexer->lookahead) != NULL) {
                     lexer->mark_end(lexer);
                     char word[MAX_KEYWORD_LENGTH + 1];
@@ -1421,7 +1416,8 @@ static inline bool scan(Scanner *scanner, TSLexer *lexer, const bool *valid_symb
         lexer->get_checkpoint(lexer, &before_space);
     }
     lexer->result_symbol = NONE;
-    if (!scan_whitespace(scanner, lexer, valid_symbols, pending)) return false;
+    bool after_operand_newline = false;
+    if (!scan_whitespace(scanner, lexer, valid_symbols, pending, &after_operand_newline)) return false;
     if (endless && lexer->result_symbol == LINE_BREAK) {
         if (pending) return scan_scope_token(scanner, lexer, valid_symbols);
         lexer->mark_end_at(lexer, &before_space);
@@ -1654,11 +1650,11 @@ static inline bool scan(Scanner *scanner, TSLexer *lexer, const bool *valid_symb
             return true;
         }
         if (endless && lexer->lookahead != '?' && lexer->lookahead != '!' &&
-            ((clause_keyword(word) && strcmp(word, "rescue")) || !strcmp(word, "then") ||
+            ((clause_keyword(word) && (after_operand_newline || strcmp(word, "rescue"))) || !strcmp(word, "then") ||
             !strcmp(word, "and") || !strcmp(word, "or") || (!valid_symbols[NO_LINE_BREAK] &&
             (!strcmp(word, "if") || !strcmp(word, "unless") || !strcmp(word, "while") || !strcmp(word, "until"))))) {
             if (lexer->lookahead == ':' && scan_suffixed_word_rest(lexer, valid_symbols)) return true;
-            lexer->mark_end_at(lexer, &start);
+            lexer->mark_end_at(lexer, after_operand_newline && !pending ? &before_space : &start);
             return scan_scope_token(scanner, lexer, valid_symbols);
         }
         if (endless && !valid_symbols[LOCAL_VARIABLE]) return false;

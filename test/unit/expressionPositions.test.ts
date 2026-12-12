@@ -41,3 +41,15 @@ test.each([
     parser.delete();
   }
 });
+
+test('keeps a rescue clause outside an endless method with an open range', () => {
+  const parser = new Parser().setLanguage(language);
+  const tree = parser.parse('begin\n  def upper = 2..\nrescue RangeError\n  recover\nend')!;
+  try {
+    expect(tree.rootNode.hasError).toBe(false);
+    expect(tree.rootNode.firstNamedChild?.namedChildren.map((node) => node?.type)).toEqual(['method', 'rescue']);
+  } finally {
+    tree.delete();
+    parser.delete();
+  }
+});
