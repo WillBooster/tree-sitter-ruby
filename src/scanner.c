@@ -661,6 +661,7 @@ static inline bool start_heredoc(Scanner *scanner, Heredoc *pending, TSLexer *le
     if (pending->depth == UINT8_MAX) {
         uint32_t outer = save_bindings(scanner, &scanner->bindings);
         restore_bindings(scanner, pending->saved, &scanner->bindings);
+        pending->at_opener = scanner->bindings.local_count;
         pending->saved = outer;
     }
     pending->started = true;
@@ -1190,7 +1191,7 @@ static void merge_heredoc_bindings(Scanner *scanner, uint32_t index, Bindings *o
         prefix.local_count = outer->scopes[prefix.scope_count] & ~ISOLATED_SCOPE;
     uint16_t base = prefix.local_count;
     uint16_t tail = outer->local_count - base;
-    for (unsigned i = 0; i < scanner->bindings.local_count && prefix.local_count + tail < MAX_LOCALS; i++)
+    for (unsigned i = body->at_opener; i < scanner->bindings.local_count && prefix.local_count + tail < MAX_LOCALS; i++)
         bind_local(&prefix, scanner->bindings.locals[i]);
     uint16_t added = prefix.local_count - base;
     if (!added) return;
@@ -1220,8 +1221,11 @@ static void finish_heredoc(Scanner *scanner, TSLexer *lexer, uint32_t index, con
         if (next->binding_source != j - index) continue;
         Bindings saved = {0};
         restore_bindings(scanner, next->saved, &saved);
-        for (unsigned i = 0; i < scanner->bindings.local_count; i++) bind_local(&saved, scanner->bindings.locals[i]);
-        next->saved = save_bindings(scanner, &saved);
+        Bindings merged = scanner->bindings;
+        unsigned i = 0;
+        while (i < saved.local_count && i < merged.local_count && saved.locals[i] == merged.locals[i]) i++;
+        for (; i < saved.local_count; i++) bind_local(&merged, saved.locals[i]);
+        next->saved = save_bindings(scanner, &merged);
     }
     if (heredoc->depth == UINT8_MAX) {
         Bindings outer = {0};
