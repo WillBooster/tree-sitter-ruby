@@ -299,14 +299,13 @@ static inline bool line_starts_with_and_or(TSLexer *lexer) {
            (strcmp(word, "and") == 0 || strcmp(word, "or") == 0);
 }
 
-static uint8_t visible_scope(const Bindings *bindings) {
-    uint8_t depth = bindings->scope_count;
+static uint8_t visible_scope(const Bindings *bindings, uint8_t depth) {
     while (depth && !(bindings->scopes[depth - 1] & ISOLATED_SCOPE)) depth--;
     return depth;
 }
 
 static uint8_t first_visible_local(const Bindings *bindings) {
-    uint8_t depth = visible_scope(bindings);
+    uint8_t depth = visible_scope(bindings, bindings->scope_count);
     return depth ? bindings->scopes[depth - 1] & ~ISOLATED_SCOPE : 0;
 }
 
@@ -324,15 +323,15 @@ static inline void bind_local(Bindings *bindings, uint32_t hash) {
 }
 
 // code-gauge-allow functionCognitiveComplexity -- One pass links each deferred body to its nearest visible source while capturing only new locals.
-static void save_pending_bindings(Scanner *scanner, bool live) {
+static void save_pending_bindings(Scanner *scanner, uint8_t depth, bool live) {
     Heredoc *previous = NULL;
-    uint8_t floor = visible_scope(&scanner->bindings);
-    uint8_t first = first_visible_local(&scanner->bindings);
+    uint8_t floor = visible_scope(&scanner->bindings, depth);
+    uint8_t first = floor ? scanner->bindings.scopes[floor - 1] & ~ISOLATED_SCOPE : 0;
     for (uint32_t i = 0; i < scanner->open_heredocs.size; i++) {
         Heredoc *h = array_get(&scanner->open_heredocs, i);
         if (h->started) break;
         if (!h->allows_interpolation || h->depth < floor || h->depth == UINT8_MAX) continue;
-        if (h->depth == scanner->bindings.scope_count) {
+        if (h->depth == depth) {
             h->binding_source = previous ? (uint8_t)(h - previous) : 0;
             uint8_t at_opener = h->saved.local_count;
             h->live = live;
@@ -355,7 +354,7 @@ static inline bool scan_scope_token(Scanner *scanner, TSLexer *lexer, const bool
         if (scanner->bindings.scope_overflow > 0) {
             scanner->bindings.scope_overflow--;
         } else if (scanner->bindings.scope_count > 0) {
-            save_pending_bindings(scanner, false);
+            save_pending_bindings(scanner, scanner->bindings.scope_count, false);
             scanner->bindings.local_count = scanner->bindings.scopes[--scanner->bindings.scope_count] & ~ISOLATED_SCOPE;
         }
         lexer->result_symbol = valid_symbols[SCOPE_CLOSE] ? SCOPE_CLOSE : COMMAND_SCOPE_CLOSE;
@@ -594,7 +593,7 @@ static inline bool scan_continuation(TSLexer *lexer, Heredoc *pending, bool raw)
 }
 
 static inline bool start_heredoc(Scanner *scanner, Heredoc *pending, TSLexer *lexer) {
-    if (pending->allows_interpolation && pending->depth != UINT8_MAX) save_pending_bindings(scanner, true);
+    if (pending->allows_interpolation && pending->depth != UINT8_MAX) save_pending_bindings(scanner, pending->depth, true);
     if (pending->depth == UINT8_MAX) {
         Bindings outer = scanner->bindings;
         scanner->bindings = pending->saved;
