@@ -620,7 +620,7 @@ static inline bool scan_whitespace(Scanner *scanner, TSLexer *lexer, const bool 
                         lexer->result_symbol = LINE_BREAK;
                     } else if (lexer->lookahead != '.' && lexer->lookahead != '&' && lexer->lookahead != '#') {
                         lexer->result_symbol = LINE_BREAK;
-                        if (line_starts_with_and_or(lexer)) {
+                        if (!valid_symbols[SCOPE_CLOSE] && line_starts_with_and_or(lexer)) {
                             return false;
                         }
                     } else if (lexer->lookahead == '.') {
@@ -1439,7 +1439,8 @@ static inline bool scan(Scanner *scanner, TSLexer *lexer, const bool *valid_symb
         char word[MAX_KEYWORD_LENGTH + 1] = {0};
         if (endless) lexer->mark_end(lexer);
         uint32_t hash = scan_local_name(lexer, word);
-        if (endless && (!strcmp(word, "if") || !strcmp(word, "unless") || !strcmp(word, "while") ||
+        if (endless && lexer->lookahead != '?' && lexer->lookahead != '!' && lexer->lookahead != ':' &&
+            (!strcmp(word, "if") || !strcmp(word, "unless") || !strcmp(word, "while") ||
             !strcmp(word, "until") || !strcmp(word, "and") || !strcmp(word, "or")))
             return scan_scope_token(scanner, lexer, valid_symbols);
         if (endless && !valid_symbols[LOCAL_VARIABLE]) return false;
