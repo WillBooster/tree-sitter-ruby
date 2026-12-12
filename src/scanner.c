@@ -404,7 +404,7 @@ static bool binding_line_break(TSLexer *lexer) {
     return newline;
 }
 
-static bool binding_end(TSLexer *lexer, bool pending) {
+static bool binding_end(TSLexer *lexer, bool pending, bool pattern) {
     if (pending && (lexer->lookahead == '#' || lexer->lookahead == '\n')) return true;
     if (binding_line_break(lexer)) {
         int32_t c = lexer->lookahead;
@@ -415,7 +415,7 @@ static bool binding_end(TSLexer *lexer, bool pending) {
     if (lexer->lookahead < 128 && strchr(",=;)]}|", lexer->lookahead)) return true;
     char word[MAX_KEYWORD_LENGTH + 1];
     scan_local_name(lexer, word);
-    return is_keyword(word) && strcmp(word, "do");
+    return is_keyword(word) && (pattern || strcmp(word, "do"));
 }
 
 static inline bool scan_local_variable(Scanner *scanner, TSLexer *lexer, uint32_t hash, const bool *valid_symbols, bool pending) {
@@ -423,7 +423,7 @@ static inline bool scan_local_variable(Scanner *scanner, TSLexer *lexer, uint32_
     bool operand = gap && lexer->lookahead > 0 && lexer->lookahead < 128 && strchr("<+-*&%/[", lexer->lookahead) != NULL && is_local(scanner, hash);
     bool first = valid_symbols[MULTI_TARGET] && lexer->lookahead == ',';
     // An expression after => in an argument list can be a hash value instead of a pattern.
-    bool target = valid_symbols[BINDING_TARGET] && !valid_symbols[UNARY_MINUS] && binding_end(lexer, pending);
+    bool target = valid_symbols[BINDING_TARGET] && !valid_symbols[UNARY_MINUS] && binding_end(lexer, pending, valid_symbols[BARE_PATTERN_KEY]);
     if (!first && !target && !operand && !scan_assignment(lexer)) return false;
     bind_local(scanner, hash);
     lexer->result_symbol = first ? MULTI_TARGET : target ? BINDING_TARGET : LOCAL_VARIABLE;
