@@ -58,10 +58,6 @@
         "named": true
       },
       {
-        "type": "match_pattern",
-        "named": true
-      },
-      {
         "type": "method",
         "named": true
       },
@@ -577,6 +573,10 @@
       },
       {
         "type": "if_modifier",
+        "named": true
+      },
+      {
+        "type": "match_pattern",
         "named": true
       },
       {

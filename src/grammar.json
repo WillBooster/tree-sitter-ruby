@@ -186,6 +186,10 @@
         },
         {
           "type": "SYMBOL",
+          "name": "match_pattern"
+        },
+        {
+          "type": "SYMBOL",
           "name": "undef"
         },
         {
@@ -3961,10 +3965,6 @@
           },
           "named": true,
           "value": "next"
-        },
-        {
-          "type": "SYMBOL",
-          "name": "match_pattern"
         },
         {
           "type": "SYMBOL",

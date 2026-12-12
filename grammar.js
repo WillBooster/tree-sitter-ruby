@@ -146,6 +146,7 @@ module.exports = grammar({
     _statement: ($) =>
       choice(
         alias($._multiple_assignment, $.assignment),
+        $.match_pattern,
         $.undef,
         $.alias,
         $.if_modifier,
@@ -636,7 +637,6 @@ module.exports = grammar({
         alias($.yield_command, $.yield),
         alias($.break_command, $.break),
         alias($.next_command, $.next),
-        $.match_pattern,
         $.test_pattern,
         $._arg
       ),

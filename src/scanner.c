@@ -317,7 +317,6 @@ static inline bool scan_scope_token(Scanner *scanner, TSLexer *lexer, const bool
 
 enum { MAX_KEYWORD_LENGTH = 12 };
 
-// Whether `word` is a lowercase reserved word, which never names a local (`if /= "no"$/ =~ x`).
 static inline bool is_keyword(const char *word) {
     static const char KEYWORDS[][MAX_KEYWORD_LENGTH + 1] = {
         "__FILE__", "__LINE__", "__ENCODING__", "alias", "and",  "begin",  "break",  "case",  "class", "def",   "do",   "else",  "elsif",
@@ -326,9 +325,7 @@ static inline bool is_keyword(const char *word) {
         "when",  "while", "yield",
     };
     for (size_t i = 0; i < sizeof(KEYWORDS) / sizeof(KEYWORDS[0]); i++) {
-        if (strcmp(word, KEYWORDS[i]) == 0) {
-            return true;
-        }
+        if (strcmp(word, KEYWORDS[i]) == 0) return true;
     }
     return false;
 }
@@ -349,32 +346,20 @@ static inline uint32_t scan_local_name(TSLexer *lexer, char word[MAX_KEYWORD_LEN
     return hash;
 }
 
-// Reads an assignment operator after a target and returns whether it was one.
 static inline bool scan_assignment(TSLexer *lexer) {
-    char operator[4] = {0};
-    size_t operator_length = 0;
-    while (operator_length < 3 && lexer->lookahead != 0 && strchr("+-*/%|&^<>", lexer->lookahead) != NULL) {
-        operator[operator_length++] = (char)lexer->lookahead;
+    int32_t first = lexer->lookahead;
+    if (first == '=') {
         advance(lexer);
+        return lexer->lookahead != '=' && lexer->lookahead != '~' && lexer->lookahead != '>';
     }
-    if (lexer->lookahead != '=') {
-        return false;
-    }
+    if (!first || !strchr("+-*/%|&^<>", first)) return false;
     advance(lexer);
-    static const char ASSIGNMENT_OPERATORS[][4] = {"", "+", "-", "*", "/", "%", "**", "|", "&", "^", "<<", ">>", "||", "&&"};
-    for (size_t i = 0; i < sizeof(ASSIGNMENT_OPERATORS) / sizeof(ASSIGNMENT_OPERATORS[0]); i++) {
-        if (strcmp(operator, ASSIGNMENT_OPERATORS[i]) == 0) {
-            return operator_length > 0 || (lexer->lookahead != '=' && lexer->lookahead != '~' && lexer->lookahead != '>');
-        }
-    }
-    return false;
+    if (lexer->lookahead == first && strchr("*|&<>", first)) advance(lexer);
+    else if (first == '<' || first == '>') return false;
+    return lexer->lookahead == '=';
 }
 
-// After an identifier, returns whether it is assigned, which binds it, or is a bound local followed by a gap and an
-// operator that could otherwise start an argument (`items <<item`, `total -1`), so that the parser reads it as a
-// LOCAL_VARIABLE rather than a command.
-// code-gauge-allow functionCognitiveComplexity -- The parser context and following token decide one binding before returning the identifier.
-static inline bool scan_local_variable(Scanner *scanner, TSLexer *lexer, uint32_t hash, const bool *valid_symbols) {
+static bool scan_inline_space(TSLexer *lexer) {
     bool gap = false;
     while ((is_ascii_space(lexer->lookahead) && lexer->lookahead != '\n') || lexer->lookahead == '\\') {
         if (lexer->lookahead == '\\') {
@@ -385,6 +370,11 @@ static inline bool scan_local_variable(Scanner *scanner, TSLexer *lexer, uint32_
         gap = true;
         advance(lexer);
     }
+    return gap;
+}
+
+static inline bool scan_local_variable(Scanner *scanner, TSLexer *lexer, uint32_t hash, const bool *valid_symbols) {
+    bool gap = scan_inline_space(lexer);
     bool operand = gap && lexer->lookahead != 0 && strchr("<+-*&%/[", lexer->lookahead) != NULL && is_local(scanner, hash);
     bool first = valid_symbols[MULTI_TARGET] && lexer->lookahead == ',';
     // An expression after => in an argument list can be a hash value instead of a pattern.
@@ -399,21 +389,23 @@ static inline bool scan_local_variable(Scanner *scanner, TSLexer *lexer, uint32_
 
 static inline bool scan_clause_keyword(TSLexer *lexer) {
     static const char KEYWORDS[][7] = {"rescue", "ensure", "else", "elsif", "end", "when", "in"};
-    char word[7] = {0};
-    size_t length = 0;
-    while (length < sizeof(word) - 1 && lexer->lookahead >= 'a' && lexer->lookahead <= 'z') {
-        word[length++] = (char)lexer->lookahead;
-        advance(lexer);
-    }
-    if (is_iden_char(lexer->lookahead) || lexer->lookahead == '?' || lexer->lookahead == '!') {
-        return false;
-    }
+    char word[MAX_KEYWORD_LENGTH + 1];
+    scan_local_name(lexer, word);
+    if (lexer->lookahead == '?' || lexer->lookahead == '!') return false;
     for (size_t i = 0; i < sizeof(KEYWORDS) / sizeof(KEYWORDS[0]); i++) {
-        if (strcmp(word, KEYWORDS[i]) == 0) {
-            return true;
-        }
+        if (strcmp(word, KEYWORDS[i]) == 0) return true;
     }
     return false;
+}
+
+static bool shorthand_key(TSLexer *lexer) {
+    if (lexer->lookahead != ':') return false;
+    advance(lexer);
+    scan_inline_space(lexer);
+    if (lexer->eof(lexer) || strchr(",})];#\n", lexer->lookahead)) return true;
+    char word[MAX_KEYWORD_LENGTH + 1];
+    scan_local_name(lexer, word);
+    return !strcmp(word, "then") || !strcmp(word, "if") || !strcmp(word, "unless");
 }
 
 static inline bool scan_whitespace(Scanner *scanner, TSLexer *lexer, const bool *valid_symbols) {
@@ -709,26 +701,12 @@ static inline void scan_symbol_name_suffix(TSLexer *lexer) {
 static inline bool scan_open_delimiter(Scanner *scanner, TSLexer *lexer, Literal *literal, const bool *valid_symbols) {
     switch (lexer->lookahead) {
         case '"':
-            literal->type = STRING_START;
-            literal->open_delimiter = literal->close_delimiter = lexer->lookahead;
-            literal->allows_interpolation = true;
-            advance(lexer);
-            return true;
-
         case '\'':
-            literal->type = STRING_START;
-            literal->open_delimiter = literal->close_delimiter = lexer->lookahead;
-            literal->allows_interpolation = false;
-            advance(lexer);
-            return true;
-
         case '`':
-            if (!valid_symbols[SUBSHELL_START]) {
-                return false;
-            }
-            literal->type = SUBSHELL_START;
+            literal->type = lexer->lookahead == '`' ? SUBSHELL_START : STRING_START;
+            if (!valid_symbols[literal->type]) return false;
             literal->open_delimiter = literal->close_delimiter = lexer->lookahead;
-            literal->allows_interpolation = true;
+            literal->allows_interpolation = lexer->lookahead != '\'';
             advance(lexer);
             return true;
 
@@ -1221,10 +1199,11 @@ static inline bool scan_literal_content(Scanner *scanner, TSLexer *lexer, const 
     }
 }
 
-static bool scan_capture_name(TSLexer *lexer, uint32_t *hash) {
+static bool scan_capture_name(TSLexer *lexer, Literal *literal, uint32_t *hash) {
     if (lexer->lookahead != '?') return false;
     advance(lexer);
     if (lexer->lookahead != '<' && lexer->lookahead != '\'') return false;
+    if (lexer->lookahead == literal->open_delimiter) literal->nesting_depth++;
     int32_t end = lexer->lookahead == '<' ? '>' : '\'';
     advance(lexer);
     if (!is_iden_char(lexer->lookahead)) return false;
@@ -1235,7 +1214,7 @@ static bool scan_capture_name(TSLexer *lexer, uint32_t *hash) {
 
 static bool scan_match_operator(TSLexer *lexer) {
     while (iswlower(lexer->lookahead)) advance(lexer);
-    while (lexer->lookahead == ' ' || lexer->lookahead == '\t') advance(lexer);
+    scan_inline_space(lexer);
     if (lexer->lookahead != '=') return false;
     advance(lexer);
     return lexer->lookahead == '~';
@@ -1243,6 +1222,7 @@ static bool scan_match_operator(TSLexer *lexer) {
 
 // Only a static regexp on the left of =~ binds captures. Inspect it once at its opener, before escape
 // sequences split its contents into separate tokens.
+// code-gauge-allow functionCognitiveComplexity -- The delimiter depth, escapes and character classes govern one scan for static captures.
 static void bind_regexp_captures(Scanner *scanner, TSLexer *lexer, Literal literal) {
     uint32_t captures[MAX_LOCALS];
     unsigned count = 0;
@@ -1264,7 +1244,7 @@ static void bind_regexp_captures(Scanner *scanner, TSLexer *lexer, Literal liter
         if (c == '[') in_class = true;
         if (c == ']') in_class = false;
         if (c == '(' && !in_class && literal.close_delimiter != '?' && count < MAX_LOCALS &&
-            scan_capture_name(lexer, &captures[count])) count++;
+            scan_capture_name(lexer, &literal, &captures[count])) count++;
     }
     if (!count || !scan_match_operator(lexer)) return;
     for (unsigned i = 0; i < count; i++) bind_local(scanner, captures[i]);
@@ -1459,22 +1439,11 @@ static inline bool scan(Scanner *scanner, TSLexer *lexer, const bool *valid_symb
 
                 switch (lexer->lookahead) {
                     case '"':
-                        advance(lexer);
-                        literal.open_delimiter = '"';
-                        literal.close_delimiter = '"';
-                        literal.allows_interpolation = true;
-                        if (literal.type == REGEX_START) bind_regexp_captures(scanner, lexer, literal);
-            array_push(&scanner->literal_stack, literal);
-                        lexer->result_symbol = SYMBOL_START;
-                        return true;
-
                     case '\'':
+                        literal.open_delimiter = literal.close_delimiter = lexer->lookahead;
+                        literal.allows_interpolation = lexer->lookahead == '"';
                         advance(lexer);
-                        literal.open_delimiter = '\'';
-                        literal.close_delimiter = '\'';
-                        literal.allows_interpolation = false;
-                        if (literal.type == REGEX_START) bind_regexp_captures(scanner, lexer, literal);
-            array_push(&scanner->literal_stack, literal);
+                        array_push(&scanner->literal_stack, literal);
                         lexer->result_symbol = SYMBOL_START;
                         return true;
 
@@ -1527,14 +1496,10 @@ static inline bool scan(Scanner *scanner, TSLexer *lexer, const bool *valid_symb
             return true;
         }
         if (lexer->lookahead == ':' && valid_symbols[BINDING_TARGET]) {
-            advance(lexer);
-            while (lexer->lookahead == ' ' || lexer->lookahead == '\t') advance(lexer);
-            if (lexer->lookahead == ',' || lexer->lookahead == '}' || lexer->lookahead == ')') {
-                bind_local(scanner, hash);
-                lexer->result_symbol = BINDING_TARGET;
-                return true;
-            }
-            return false;
+            if (!shorthand_key(lexer)) return false;
+            bind_local(scanner, hash);
+            lexer->result_symbol = BINDING_TARGET;
+            return true;
         }
         if (scanner->scope_count && !(scanner->scopes[scanner->scope_count - 1] & ISOLATED_SCOPE) &&
             word[0] == '_' && word[1] >= '1' && word[1] <= '9' && !word[2]) bind_local(scanner, hash);
@@ -1616,6 +1581,15 @@ static inline bool scan(Scanner *scanner, TSLexer *lexer, const bool *valid_symb
 
         if (scan_open_delimiter(scanner, lexer, &literal, valid_symbols)) {
             if (literal.type == REGEX_START) bind_regexp_captures(scanner, lexer, literal);
+            if (literal.type == STRING_START && valid_symbols[BINDING_TARGET] && is_iden_char(lexer->lookahead)) {
+                lexer->mark_end(lexer);
+                char word[MAX_KEYWORD_LENGTH + 1];
+                uint32_t hash = scan_local_name(lexer, word);
+                if (lexer->lookahead == literal.close_delimiter) {
+                    advance(lexer);
+                    if (shorthand_key(lexer)) bind_local(scanner, hash);
+                }
+            }
             array_push(&scanner->literal_stack, literal);
             lexer->result_symbol = literal.type;
             return true;
