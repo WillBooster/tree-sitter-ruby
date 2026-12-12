@@ -189,13 +189,7 @@ module.exports = grammar({
         )
       ),
 
-    _endless_command: ($) =>
-      choice(
-        alias($.command_call, $.call),
-        alias($.command_call_with_block, $.call),
-        prec.left(alias($._chained_command_call, $.call)),
-        alias($._chained_command_call_arguments, $.call)
-      ),
+    _endless_command: ($) => alias($.command_call, $.call),
 
     _negated_endless_command: ($) =>
       prec.right(PREC.NOT, seq(field('operator', 'not'), field('operand', $._endless_command))),
@@ -621,7 +615,7 @@ module.exports = grammar({
     //
     // The `_expression` rule can appear in relatively few places, but can
     // contain command calls. The `_arg` rule can appear in many more places,
-    // but cannot contain command calls (unless they are wrapped in parens).
+    // but requires a bare command call to be grouped or completed by a block.
     // This naming convention is based on Ruby's standard grammar.
     _expression: ($) =>
       choice(
@@ -630,11 +624,8 @@ module.exports = grammar({
         alias($.command_assignment, $.assignment),
         alias($.command_operator_assignment, $.operator_assignment),
         alias($.command_call, $.call),
-        alias($.command_call_with_block, $.call),
         alias($._command_method, $.method),
         alias($._command_singleton_method, $.singleton_method),
-        prec.left(alias($._chained_command_call, $.call)),
-        alias($._chained_command_call_arguments, $.call),
         alias($.return_command, $.return),
         alias($.yield_command, $.yield),
         alias($.break_command, $.break),
@@ -747,56 +738,15 @@ module.exports = grammar({
 
     command_call: ($) =>
       seq(
-        choice($._call, $._chained_command_call, field('method', choice($._callable, $._function_identifier))),
+        choice($._call, field('method', choice($._callable, $._function_identifier))),
         field('arguments', alias($.command_argument_list, $.argument_list))
       ),
-
-    command_call_with_block: ($) => {
-      const receiver = choice(
-        $._call,
-        $._chained_command_call,
-        field('method', choice($._callable, $._function_identifier))
-      );
-      const args = field('arguments', alias($.command_argument_list, $.argument_list));
-      const block = field('block', $.block);
-      const doBlock = field('block', $.do_block);
-      return choice(
-        seq(receiver, prec(PREC.CURLY_BLOCK, seq(args, block))),
-        seq(receiver, prec(PREC.DO_BLOCK, seq(args, doBlock)))
-      );
-    },
-
-    _chained_command_call: ($) =>
-      seq(
-        field(
-          'receiver',
-          choice(
-            alias($.command_call_with_block, $.call),
-            alias($._chained_command_call, $.call),
-            alias($._chained_command_call_arguments, $.call)
-          )
-        ),
-        field('operator', $._call_operator),
-        field('method', choice(reserved('name', $.identifier), $._function_identifier, $.operator, $.constant))
-      ),
-
-    // A call chained on a block-bearing command (`expect(x).to receive(:y) do ... end.and_return(1, 2)`) takes arguments,
-    // a block, and further calls here rather than as a primary, which would cost about a tenth of the parse states.
-    _chained_command_call_arguments: ($) => {
-      const withArguments = seq($._chained_command_call, field('arguments', $.argument_list));
-      return choice(
-        withArguments,
-        ...[withArguments, $._chained_command_call].flatMap((head) => [
-          prec(PREC.CURLY_BLOCK, seq(head, field('block', $.block))),
-          prec(PREC.DO_BLOCK, seq(head, field('block', $.do_block))),
-        ])
-      );
-    },
 
     call: ($) => {
       const receiver = choice($._call, field('method', choice($._callable, $._function_identifier)));
 
       const args = field('arguments', $.argument_list);
+      const commandArgs = field('arguments', alias($.command_argument_list, $.argument_list));
       const receiverArguments = seq(
         choice(receiver, prec.left(PREC.CALL, seq(field('receiver', $._primary), field('operator', $._call_operator)))),
         args
@@ -806,6 +756,8 @@ module.exports = grammar({
       const doBlock = field('block', $.do_block);
       return choice(
         receiverArguments,
+        seq(receiver, prec(PREC.CURLY_BLOCK, seq(commandArgs, block))),
+        seq(receiver, prec(PREC.DO_BLOCK, seq(commandArgs, doBlock))),
         prec(PREC.CURLY_BLOCK, seq(receiverArguments, block)),
         prec(PREC.DO_BLOCK, seq(receiverArguments, doBlock)),
         prec(PREC.CURLY_BLOCK, seq(receiver, block)),
