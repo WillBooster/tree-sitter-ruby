@@ -37,7 +37,8 @@ const PREC = {
 // rejects an unescaped `[` in a character class.
 // oxlint-disable no-control-regex, no-useless-escape, unicorn/no-hex-escape -- See above.
 const IDENTIFIER_CHARS = /[^\x00-\x1F\s:;`"'@$#.,|^&<=>+\-*/\\%?!~()\[\]{}]*/;
-const LOWER_ALPHA_CHAR = /[^\x00-\x1F\sA-Z0-9:;`"'@$#.,|^&<=>+\-*/\\%?!~()\[\]{}]/;
+const UPPER_ALPHA_CHAR = /[\p{Uppercase}\p{Lt}]/u;
+const LOWER_ALPHA_CHAR = /[^\x00-\x1F\s\p{Uppercase}\p{Lt}0-9:;`"'@$#.,|^&<=>+\-*/\\%?!~()\[\]{}]/u;
 const ALPHA_CHAR = /[^\x00-\x1F\s0-9:;`"'@$#.,|^&<=>+\-*/\\%?!~()\[\]{}]/;
 // oxlint-enable no-control-regex, no-useless-escape, unicorn/no-hex-escape
 
@@ -159,7 +160,10 @@ module.exports = grammar({
     singleton_method: ($) => seq('def', $._scope_open, $._singleton_method_object, $._method_rest),
 
     _singleton_method_object: ($) =>
-      seq(choice(field('object', $._variable), seq('(', field('object', $._arg), ')')), choice('.', '::')),
+      seq(
+        choice(field('object', choice($._variable, $.nil, $.true, $.false)), seq('(', field('object', $._arg), ')')),
+        choice('.', '::')
+      ),
 
     // An endless definition whose body is a command call (`def name = raise Error, "message"`) ends its statement, so
     // it is no primary expression.
@@ -1037,7 +1041,10 @@ module.exports = grammar({
         $.operator,
         $._nonlocal_variable,
         alias($.self, $.identifier),
-        alias($.super, $.identifier)
+        alias($.super, $.identifier),
+        alias($.true, $.identifier),
+        alias($.false, $.identifier),
+        alias($.nil, $.identifier)
       ),
 
     _nonlocal_variable: ($) => choice($.instance_variable, $.class_variable, $.global_variable),
@@ -1096,8 +1103,8 @@ module.exports = grammar({
     false: () => 'false',
     nil: () => 'nil',
 
-    constant: () => token(seq(/[A-Z]/, IDENTIFIER_CHARS)),
-    constant_suffix: ($) => choice(token(seq(/[A-Z]/, IDENTIFIER_CHARS, /[?]/)), $._constant_suffix),
+    constant: () => token(seq(UPPER_ALPHA_CHAR, IDENTIFIER_CHARS)),
+    constant_suffix: ($) => choice(token(seq(UPPER_ALPHA_CHAR, IDENTIFIER_CHARS, /[?]/)), $._constant_suffix),
     identifier: () => token(seq(LOWER_ALPHA_CHAR, IDENTIFIER_CHARS)),
     identifier_suffix: ($) => choice(token(seq(LOWER_ALPHA_CHAR, IDENTIFIER_CHARS, /[?]/)), $._identifier_suffix),
     instance_variable: () => token(seq('@', ALPHA_CHAR, IDENTIFIER_CHARS)),

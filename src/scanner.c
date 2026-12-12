@@ -1,6 +1,7 @@
 #include "tree_sitter/alloc.h"
 #include "tree_sitter/array.h"
 #include "tree_sitter/parser.h"
+#include "unicode_character_classes.h"
 
 #include <string.h>
 #include <wctype.h>
@@ -75,6 +76,7 @@ typedef struct {
     bool started;
     // The body scan stopped before an interpolation or escape, so its next token cannot start a terminator line.
     bool mid_line;
+    bool escaped_newline;
 } Heredoc;
 
 enum { MAX_LOCALS = 32, MAX_SCOPES = 16, ISOLATED_SCOPE = 0x80 };
@@ -118,6 +120,7 @@ static inline void reset(Scanner *scanner) {
     scanner->scope_overflow = 0;
 }
 
+// code-gauge-allow functionNcss -- Keep the serialized field order visible alongside its decoder.
 static inline unsigned serialize(Scanner *scanner, char *buffer) {
     unsigned size = 0;
 
@@ -144,7 +147,7 @@ static inline unsigned serialize(Scanner *scanner, char *buffer) {
         }
         buffer[size++] = (char)heredoc->end_word_indentation_allowed;
         buffer[size++] = (char)heredoc->allows_interpolation;
-        buffer[size++] = (char)(heredoc->started | heredoc->mid_line << 1);
+        buffer[size++] = (char)(heredoc->started | heredoc->mid_line << 1 | heredoc->escaped_newline << 2);
         buffer[size++] = (char)heredoc->word.size;
         if (heredoc->word.size > 0) {
             memcpy(&buffer[size], heredoc->word.contents, heredoc->word.size);
@@ -169,6 +172,7 @@ static inline unsigned serialize(Scanner *scanner, char *buffer) {
     return size;
 }
 
+// code-gauge-allow functionNcss -- Read each field in the order written by serialize.
 static inline void deserialize(Scanner *scanner, const char *buffer, unsigned length) {
     unsigned size = 0;
     scanner->has_leading_whitespace = false;
@@ -195,7 +199,8 @@ static inline void deserialize(Scanner *scanner, const char *buffer, unsigned le
         heredoc.end_word_indentation_allowed = buffer[size++];
         heredoc.allows_interpolation = buffer[size++];
         heredoc.started = buffer[size] & 1;
-        heredoc.mid_line = (buffer[size++] >> 1) & 1;
+        heredoc.mid_line = (buffer[size] >> 1) & 1;
+        heredoc.escaped_newline = (buffer[size++] >> 2) & 1;
 
         heredoc.word = (String)array_new();
         uint8_t word_length = buffer[size++];
@@ -1044,6 +1049,11 @@ static inline bool scan_heredoc_content(Scanner *scanner, TSLexer *lexer) {
                 if (has_content) {
                     lexer->result_symbol = HEREDOC_CONTENT;
                 } else {
+                    if (heredoc->escaped_newline) {
+                        if (lexer->lookahead == '\r') advance(lexer);
+                        if (lexer->lookahead == '\n') advance(lexer);
+                        lexer->mark_end(lexer);
+                    }
                     array_delete(&heredoc->word);
                     array_erase(&scanner->open_heredocs, index);
                     lexer->result_symbol = HEREDOC_BODY_END;
@@ -1149,6 +1159,14 @@ static inline bool scan_literal_content(Scanner *scanner, TSLexer *lexer, const 
                                        valid_symbols[HEREDOC_BODY_START];
     bool has_content = false;
     bool stop_on_space = literal->type == SYMBOL_ARRAY_START || literal->type == STRING_ARRAY_START;
+
+    // An escape token can already have consumed the opener's newline. Resume the same word after the terminator.
+    if (heredoc_body_start_is_valid && is_at_line_start(lexer)) {
+        scanner->open_heredocs.contents[0].started = true;
+        scanner->open_heredocs.contents[0].escaped_newline = true;
+        lexer->result_symbol = HEREDOC_BODY_START;
+        return true;
+    }
 
     for (;;) {
         if (heredoc_body_start_is_valid && (lexer->lookahead == '\n' || lexer->lookahead == '\r')) {
@@ -1490,7 +1508,7 @@ static inline bool scan(Scanner *scanner, TSLexer *lexer, const bool *valid_symb
     }
 
     if (!error_recovery && (valid_symbols[LOCAL_VARIABLE] || valid_symbols[PARAMETER_BINDING]) &&
-        (lexer->lookahead == '_' || (lexer->lookahead >= 'a' && lexer->lookahead <= 'z') || lexer->lookahead > 0x7f)) {
+        (lexer->lookahead == '_' || (lexer->lookahead >= 'a' && lexer->lookahead <= 'z') || (lexer->lookahead > 0x7f && !ruby_unicode_uppercase(lexer->lookahead)))) {
         char word[MAX_KEYWORD_LENGTH + 1] = {0};
         uint32_t hash = scan_local_name(lexer, word);
         lexer->mark_end(lexer);
@@ -1512,8 +1530,8 @@ static inline bool scan(Scanner *scanner, TSLexer *lexer, const bool *valid_symb
 
     if (((valid_symbols[HASH_KEY_SYMBOL] || valid_symbols[IDENTIFIER_SUFFIX]) &&
          (iswalpha(lexer->lookahead) || lexer->lookahead == '_' || lexer->lookahead > 0x7f)) ||
-        (valid_symbols[CONSTANT_SUFFIX] && iswupper(lexer->lookahead))) {
-        TokenType validIdentifierSymbol = iswupper(lexer->lookahead) ? CONSTANT_SUFFIX : IDENTIFIER_SUFFIX;
+        (valid_symbols[CONSTANT_SUFFIX] && ruby_unicode_uppercase(lexer->lookahead))) {
+        TokenType validIdentifierSymbol = ruby_unicode_uppercase(lexer->lookahead) ? CONSTANT_SUFFIX : IDENTIFIER_SUFFIX;
         while (is_iden_char(lexer->lookahead)) {
             advance(lexer);
         }

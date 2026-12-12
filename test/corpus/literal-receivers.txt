@@ -1,0 +1,27 @@
+==================
+Unicode class and constant names
+==================
+class École
+  Δ = 3
+end
+---
+(program (class (constant) (body_statement (assignment (constant) (integer)))))
+
+==================
+Immediate singleton receivers
+==================
+def nil.label; end
+def true.label; end
+def false.label; end
+---
+(program (singleton_method (nil) (identifier)) (singleton_method (true) (identifier)) (singleton_method (false) (identifier)))
+
+==================
+Continue the same word after an interpolated heredoc
+==================
+%W[#{<<TEXT}\
+line
+TEXT
+after]
+---
+(program (string_array (bare_string (interpolation (heredoc_beginning)) (escape_sequence) (heredoc_body (heredoc_content) (heredoc_end)) (string_content))))
