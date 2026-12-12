@@ -62,6 +62,7 @@ typedef enum {
     BINDING_TARGET,
     BARE_PATTERN_KEY,
     COMMAND_SCOPE_CLOSE,
+    PATTERN_IN,
     METHOD_SCOPE_OPEN,
     CLASS_SCOPE_OPEN,
     STATE_LIMIT,
@@ -1693,8 +1694,10 @@ static inline bool scan(Scanner *scanner, TSLexer *lexer, const bool *valid_symb
             lexer->result_symbol = END_OF_SOURCE;
             return true;
         }
-        if (endless && lexer->lookahead != '?' && lexer->lookahead != '!' &&
-            ((clause_keyword(word) && (after_operand_newline || strcmp(word, "rescue"))) || !strcmp(word, "then") ||
+        bool continues_body = endless && !after_operand_newline &&
+            (!strcmp(word, "rescue") || (valid_symbols[PATTERN_IN] && !strcmp(word, "in")));
+        if (endless && !continues_body && lexer->lookahead != '?' && lexer->lookahead != '!' &&
+            (clause_keyword(word) || !strcmp(word, "then") ||
             !strcmp(word, "and") || !strcmp(word, "or") || (!valid_symbols[NO_LINE_BREAK] &&
             (!strcmp(word, "if") || !strcmp(word, "unless") || !strcmp(word, "while") || !strcmp(word, "until"))))) {
             if (lexer->lookahead == ':' && scan_suffixed_word_rest(lexer, valid_symbols)) return true;

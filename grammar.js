@@ -122,6 +122,8 @@ module.exports = grammar({
     $._binding_target,
     $._bare_pattern_key,
     $._command_scope_close,
+    // The scanner never emits this token. It keeps the method scope open for an inner `in` predicate.
+    $._pattern_in,
     $._method_scope_open,
     $._class_scope_open,
     $._state_limit,
@@ -226,7 +228,23 @@ module.exports = grammar({
       ),
 
     _negated_endless_command: ($) =>
-      prec.right(PREC.NOT, seq(field('operator', 'not'), field('operand', choice($._arg, $._endless_command)))),
+      prec.right(
+        PREC.NOT,
+        seq(
+          field('operator', 'not'),
+          field('operand', choice($._expression, alias($._negated_pattern, $.test_pattern)))
+        )
+      ),
+
+    _negated_pattern: ($) =>
+      prec(
+        PREC.PATTERN,
+        seq(
+          field('value', $._non_bare_expression),
+          choice('in', $._pattern_in),
+          field('pattern', $._pattern_top_expr_body)
+        )
+      ),
 
     _rescued_endless_command: ($) =>
       prec(PREC.RESCUE, seq(field('body', $._endless_command), 'rescue', field('handler', $._arg))),
@@ -414,11 +432,12 @@ module.exports = grammar({
       choice(
         $._statements,
         prec(
-          1,
+          2,
           seq(
             optional($._terminated_statements),
             choice(
-              alias($._ordinary_command, $.call),
+              alias($._bare_command, $.call),
+              alias($._receiver_command, $.call),
               alias($._clause_assignment, $.assignment),
               alias($._attribute_assignment, $.assignment)
             )
@@ -656,13 +675,14 @@ module.exports = grammar({
     // contain command calls. The `_arg` rule can appear in many more places,
     // but requires a bare command call to be grouped or completed by a block.
     // This naming convention is based on Ruby's standard grammar.
-    _expression: ($) =>
+    _expression: ($) => choice(alias($._bare_command, $.call), $._non_bare_expression),
+    _non_bare_expression: ($) =>
       choice(
         alias($.command_binary, $.binary),
         alias($.command_unary, $.unary),
         alias($.command_assignment, $.assignment),
         alias($.command_operator_assignment, $.operator_assignment),
-        alias($.command_call, $.call),
+        alias($._non_bare_command, $.call),
         $._command_definition,
         alias($.return_command, $.return),
         alias($.yield_command, $.yield),
@@ -784,8 +804,9 @@ module.exports = grammar({
     _command_arguments: ($) => field('arguments', alias($.command_argument_list, $.argument_list)),
     _command_head: ($) => choice($._call, $._bare_method, field('method', $.super)),
 
-    command_call: ($) => choice($._ordinary_command, seq(field('method', $.super), $._command_arguments)),
-    _ordinary_command: ($) => choice($._bare_command, seq($._call, $._command_arguments)),
+    command_call: ($) => choice($._bare_command, $._non_bare_command),
+    _non_bare_command: ($) => choice($._receiver_command, seq(field('method', $.super), $._command_arguments)),
+    _receiver_command: ($) => seq($._call, $._command_arguments),
     _bare_command: ($) => seq($._bare_method, $._command_arguments),
 
     _call_with_args: ($) => seq(choice($._command_head, $._call_prefix), field('arguments', $.argument_list)),

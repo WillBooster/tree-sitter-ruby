@@ -580,13 +580,56 @@
               "members": [
                 {
                   "type": "SYMBOL",
-                  "name": "_arg"
+                  "name": "_expression"
                 },
                 {
-                  "type": "SYMBOL",
-                  "name": "_endless_command"
+                  "type": "ALIAS",
+                  "content": {
+                    "type": "SYMBOL",
+                    "name": "_negated_pattern"
+                  },
+                  "named": true,
+                  "value": "test_pattern"
                 }
               ]
+            }
+          }
+        ]
+      }
+    },
+    "_negated_pattern": {
+      "type": "PREC",
+      "value": 7,
+      "content": {
+        "type": "SEQ",
+        "members": [
+          {
+            "type": "FIELD",
+            "name": "value",
+            "content": {
+              "type": "SYMBOL",
+              "name": "_non_bare_expression"
+            }
+          },
+          {
+            "type": "CHOICE",
+            "members": [
+              {
+                "type": "STRING",
+                "value": "in"
+              },
+              {
+                "type": "SYMBOL",
+                "name": "_pattern_in"
+              }
+            ]
+          },
+          {
+            "type": "FIELD",
+            "name": "pattern",
+            "content": {
+              "type": "SYMBOL",
+              "name": "_pattern_top_expr_body"
             }
           }
         ]
@@ -2278,7 +2321,7 @@
         },
         {
           "type": "PREC",
-          "value": 1,
+          "value": 2,
           "content": {
             "type": "SEQ",
             "members": [
@@ -2301,7 +2344,16 @@
                     "type": "ALIAS",
                     "content": {
                       "type": "SYMBOL",
-                      "name": "_ordinary_command"
+                      "name": "_bare_command"
+                    },
+                    "named": true,
+                    "value": "call"
+                  },
+                  {
+                    "type": "ALIAS",
+                    "content": {
+                      "type": "SYMBOL",
+                      "name": "_receiver_command"
                     },
                     "named": true,
                     "value": "call"
@@ -4208,6 +4260,24 @@
           "type": "ALIAS",
           "content": {
             "type": "SYMBOL",
+            "name": "_bare_command"
+          },
+          "named": true,
+          "value": "call"
+        },
+        {
+          "type": "SYMBOL",
+          "name": "_non_bare_expression"
+        }
+      ]
+    },
+    "_non_bare_expression": {
+      "type": "CHOICE",
+      "members": [
+        {
+          "type": "ALIAS",
+          "content": {
+            "type": "SYMBOL",
             "name": "command_binary"
           },
           "named": true,
@@ -4244,7 +4314,7 @@
           "type": "ALIAS",
           "content": {
             "type": "SYMBOL",
-            "name": "command_call"
+            "name": "_non_bare_command"
           },
           "named": true,
           "value": "call"
@@ -4982,7 +5052,20 @@
       "members": [
         {
           "type": "SYMBOL",
-          "name": "_ordinary_command"
+          "name": "_bare_command"
+        },
+        {
+          "type": "SYMBOL",
+          "name": "_non_bare_command"
+        }
+      ]
+    },
+    "_non_bare_command": {
+      "type": "CHOICE",
+      "members": [
+        {
+          "type": "SYMBOL",
+          "name": "_receiver_command"
         },
         {
           "type": "SEQ",
@@ -5003,25 +5086,16 @@
         }
       ]
     },
-    "_ordinary_command": {
-      "type": "CHOICE",
+    "_receiver_command": {
+      "type": "SEQ",
       "members": [
         {
           "type": "SYMBOL",
-          "name": "_bare_command"
+          "name": "_call"
         },
         {
-          "type": "SEQ",
-          "members": [
-            {
-              "type": "SYMBOL",
-              "name": "_call"
-            },
-            {
-              "type": "SYMBOL",
-              "name": "_command_arguments"
-            }
-          ]
+          "type": "SYMBOL",
+          "name": "_command_arguments"
         }
       ]
     },
@@ -9789,6 +9863,10 @@
     {
       "type": "SYMBOL",
       "name": "_command_scope_close"
+    },
+    {
+      "type": "SYMBOL",
+      "name": "_pattern_in"
     },
     {
       "type": "SYMBOL",
