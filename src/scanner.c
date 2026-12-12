@@ -123,7 +123,6 @@ typedef struct {
     bool has_leading_whitespace;
     // The continuation decision depends only on source bytes, so parse branches share it across deserialization.
     uint32_t break_start, break_end;
-    uint32_t comment_start, comment_end;
     uint32_t document_start, document_end;
     Array(Literal) literal_stack;
     // The runtime creates a scanner for each full parse. Serialized queues share immutable labels within that parse.
@@ -1409,15 +1408,6 @@ static inline bool scan_numeric_suffix(TSLexer *lexer, const bool *valid_symbols
     return true;
 }
 
-static bool scan_included_comment(Scanner *scanner, TSLexer *lexer) {
-    uint32_t start = lexer_position(lexer).bytes;
-    if (start >= scanner->comment_start && start < scanner->comment_end) return false;
-    if (scan_line_comment(lexer)) return true;
-    scanner->comment_start = start;
-    scanner->comment_end = lexer_position(lexer).bytes;
-    return false;
-}
-
 static inline bool scan(Scanner *scanner, TSLexer *lexer, const bool *valid_symbols) {
     bool raw_data = valid_symbols[UNINTERPRETED] && !valid_symbols[STRING_START];
     if (raw_data && scanner->open_heredocs.size == 0 && scanner->literal_stack.size == 0) {
@@ -1492,7 +1482,7 @@ static inline bool scan(Scanner *scanner, TSLexer *lexer, const bool *valid_symb
                 if (endless && !valid_symbols[COMMAND_SCOPE_CLOSE] && token == OTHER_OPERATOR && lexer->lookahead == '>')
                     return scan_scope_token(scanner, lexer, valid_symbols);
                 if (valid_symbols[NO_LINE_BREAK] || token != INLINE_TRIVIA) return false;
-            } else if (!scan_included_comment(scanner, lexer)) return false;
+            } else if (!scan_line_comment(lexer) && !error_recovery) return false;
             lexer->mark_end(lexer);
             lexer->result_symbol = LINE_COMMENT;
             return true;
