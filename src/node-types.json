@@ -1239,11 +1239,11 @@
       "required": false,
       "types": [
         {
-          "type": "argument_list",
+          "type": "_arg",
           "named": true
         },
         {
-          "type": "heredoc_beginning",
+          "type": "argument_list",
           "named": true
         }
       ]
@@ -1282,11 +1282,11 @@
         "required": false,
         "types": [
           {
-            "type": "_variable",
+            "type": "_method_name",
             "named": true
           },
           {
-            "type": "operator",
+            "type": "_variable",
             "named": true
           }
         ]
@@ -2624,11 +2624,11 @@
       "required": false,
       "types": [
         {
-          "type": "argument_list",
+          "type": "_arg",
           "named": true
         },
         {
-          "type": "heredoc_beginning",
+          "type": "argument_list",
           "named": true
         }
       ]
@@ -2948,7 +2948,7 @@
         ]
       },
       "end": {
-        "multiple": false,
+        "multiple": true,
         "required": false,
         "types": [
           {
@@ -3135,11 +3135,11 @@
       "required": false,
       "types": [
         {
-          "type": "argument_list",
+          "type": "_arg",
           "named": true
         },
         {
-          "type": "heredoc_beginning",
+          "type": "argument_list",
           "named": true
         },
         {
@@ -3792,11 +3792,11 @@
       "required": false,
       "types": [
         {
-          "type": "argument_list",
+          "type": "_arg",
           "named": true
         },
         {
-          "type": "heredoc_beginning",
+          "type": "argument_list",
           "named": true
         }
       ]

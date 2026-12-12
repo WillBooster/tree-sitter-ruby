@@ -5,6 +5,13 @@ Grouped return operands
 def finish(log)
   return(log << :done; log.length)
 end
+def grouped
+  return(first
+    second)
+end
+def leading_separator
+  return(; first)
+end
 
 ---
 
@@ -21,7 +28,20 @@ end
             (simple_symbol))
           (call
             (identifier)
-            (identifier)))))))
+            (identifier))))))
+  (method
+    (identifier)
+    (body_statement
+      (return
+        (parenthesized_statements
+          (identifier)
+          (identifier)))))
+  (method
+    (identifier)
+    (body_statement
+      (return
+        (parenthesized_statements
+          (identifier))))))
 
 ====================================
 Whitespace-delimited typed literals
@@ -30,6 +50,11 @@ Whitespace-delimited typed literals
 puts %q hello 
 puts %Q hello 
 puts %r hello 
+puts %q hello
+world 
+left = 8
+q = 3
+p left %q + 1
 
 ---
 
@@ -48,7 +73,26 @@ puts %r hello
     (identifier)
     (argument_list
       (regex
-        (string_content)))))
+        (string_content))))
+  (call
+    (identifier)
+    (argument_list
+      (string
+        (string_content))))
+  (assignment
+    (identifier)
+    (integer))
+  (assignment
+    (identifier)
+    (integer))
+  (call
+    (identifier)
+    (argument_list
+      (binary
+        (binary
+          (identifier)
+          (identifier))
+        (integer)))))
 
 =========================
 Continued heredoc openers
@@ -87,11 +131,11 @@ Heredocs in explicit operands
 =============================
 
 def message
-  return<<TEXT
+  return<<TEXT.upcase
 hello
 TEXT
 end
-range = "a".. <<~TEXT
+range = "a".. <<~TEXT.strip
   z
 TEXT
 
@@ -102,7 +146,9 @@ TEXT
     (identifier)
     (body_statement
       (return
-        (heredoc_beginning))
+        (call
+          (heredoc_beginning)
+          (identifier)))
       (heredoc_body
         (heredoc_content)
         (heredoc_end))))
@@ -111,7 +157,97 @@ TEXT
     (range
       (string
         (string_content))
-      (heredoc_beginning)))
+      (call
+        (heredoc_beginning)
+        (identifier))))
   (heredoc_body
     (heredoc_content)
     (heredoc_end)))
+
+===============================
+Expressions in lambda defaults
+===============================
+
+p (-> n=1+2 { n }).call
+items = [1, 2]
+puts (-> n=items.length { n }).call
+
+---
+
+(program
+  (call
+    (identifier)
+    (argument_list
+      (call
+        (parenthesized_statements
+          (lambda
+            (lambda_parameters
+              (optional_parameter
+                (identifier)
+                (binary
+                  (integer)
+                  (integer))))
+            (block
+              (block_body
+                (identifier)))))
+        (identifier))))
+  (assignment
+    (identifier)
+    (array
+      (integer)
+      (integer)))
+  (call
+    (identifier)
+    (argument_list
+      (call
+        (parenthesized_statements
+          (lambda
+            (lambda_parameters
+              (optional_parameter
+                (identifier)
+                (call
+                  (identifier)
+                  (identifier))))
+            (block
+              (block_body
+                (identifier)))))
+        (identifier)))))
+
+===================================
+Negated commands in endless methods
+===================================
+
+def flag?(input) = input > 0
+def answer(input) = not flag? input
+def invalid?(value) = not valid? value rescue false
+
+---
+
+(program
+  (method
+    (identifier)
+    (method_parameters
+      (identifier))
+    (binary
+      (identifier)
+      (integer)))
+  (method
+    (identifier)
+    (method_parameters
+      (identifier))
+    (unary
+      (call
+        (identifier)
+        (argument_list
+          (identifier)))))
+  (method
+    (identifier)
+    (method_parameters
+      (identifier))
+    (rescue_modifier
+      (unary
+        (call
+          (identifier)
+          (argument_list
+            (identifier))))
+      (false))))

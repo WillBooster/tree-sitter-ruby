@@ -176,7 +176,13 @@ module.exports = grammar({
         $._scope_close,
         field(
           'body',
-          choice(alias($._endless_command, $.call), alias($.return_command, $.return), alias($.yield_command, $.yield))
+          choice(
+            alias($._endless_command, $.call),
+            alias($.return_command, $.return),
+            alias($.yield_command, $.yield),
+            alias($._negated_endless_command, $.unary),
+            alias($._rescued_endless_command, $.rescue_modifier)
+          )
         )
       ),
 
@@ -184,6 +190,19 @@ module.exports = grammar({
       seq(
         choice($._call, field('method', choice($._variable, $._function_identifier))),
         field('arguments', alias($.command_argument_list, $.argument_list))
+      ),
+
+    _negated_endless_command: ($) =>
+      prec.right(PREC.NOT, seq(field('operator', 'not'), field('operand', alias($._endless_command, $.call)))),
+
+    _rescued_endless_command: ($) =>
+      prec(
+        PREC.RESCUE,
+        seq(
+          field('body', choice(alias($._endless_command, $.call), alias($._negated_endless_command, $.unary))),
+          'rescue',
+          field('handler', $._arg)
+        )
       ),
 
     _method_rest: ($) =>
@@ -307,18 +326,16 @@ module.exports = grammar({
             choice(
               $.argument_list,
               alias($._return_statement_group, $.parenthesized_statements),
-              alias($._operand_heredoc, $.heredoc_beginning)
+              seq($._operand_heredoc, $._arg)
             )
           )
         )
       ),
-    yield: ($) =>
-      prec.left(seq('yield', optional(choice($.argument_list, alias($._operand_heredoc, $.heredoc_beginning))))),
-    _return_statement_group: ($) => seq(token.immediate('('), $._statement, ';', optional($._statements), ')'),
-    break: ($) =>
-      prec.left(seq('break', optional(choice($.argument_list, alias($._operand_heredoc, $.heredoc_beginning))))),
-    next: ($) =>
-      prec.left(seq('next', optional(choice($.argument_list, alias($._operand_heredoc, $.heredoc_beginning))))),
+    yield: ($) => prec.left(seq('yield', optional(choice($.argument_list, seq($._operand_heredoc, $._arg))))),
+    _return_statement_group: ($) =>
+      seq(token.immediate('('), optional($._statement), $._terminator, optional($._statements), ')'),
+    break: ($) => prec.left(seq('break', optional(choice($.argument_list, seq($._operand_heredoc, $._arg))))),
+    next: ($) => prec.left(seq('next', optional(choice($.argument_list, seq($._operand_heredoc, $._arg))))),
     redo: ($) => prec.left(seq('redo', optional($.argument_list))),
     retry: ($) => prec.left(seq('retry', optional($.argument_list))),
 
@@ -895,7 +912,7 @@ module.exports = grammar({
 
     range: ($) => {
       const begin = field('begin', $._arg);
-      const end = field('end', choice($._arg, alias($._operand_heredoc, $.heredoc_beginning)));
+      const end = field('end', choice($._arg, seq($._operand_heredoc, $._arg)));
       const operator = field('operator', choice('..', '...'));
       // `_no_line_break` never matches; it tells the scanner that the end may follow on the next line.
       return prec.right(
@@ -1283,6 +1300,7 @@ module.exports = grammar({
           $.identifier,
           $.constant,
           $.scope_resolution,
+          $.binary,
           $.nil,
           $.true,
           $.false,
@@ -1290,7 +1308,16 @@ module.exports = grammar({
         )
       ),
 
-    _bare_lambda_default_call: ($) => seq(field('method', $.identifier), field('arguments', $.argument_list)),
+    _bare_lambda_default_call: ($) =>
+      choice(
+        seq(field('method', $.identifier), field('arguments', $.argument_list)),
+        seq(
+          field('receiver', $._primary),
+          field('operator', choice('.', '&.', '::')),
+          field('method', $._method_name),
+          optional(field('arguments', $.argument_list))
+        )
+      ),
 
     _parenthesized_lambda_parameters: ($) =>
       seq('(', commaSep($._formal_parameter), optional(seq(';', sep1(field('locals', $.identifier), ','))), ')'),

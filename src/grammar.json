@@ -417,6 +417,24 @@
                 },
                 "named": true,
                 "value": "yield"
+              },
+              {
+                "type": "ALIAS",
+                "content": {
+                  "type": "SYMBOL",
+                  "name": "_negated_endless_command"
+                },
+                "named": true,
+                "value": "unary"
+              },
+              {
+                "type": "ALIAS",
+                "content": {
+                  "type": "SYMBOL",
+                  "name": "_rescued_endless_command"
+                },
+                "named": true,
+                "value": "rescue_modifier"
               }
             ]
           }
@@ -466,6 +484,84 @@
           }
         }
       ]
+    },
+    "_negated_endless_command": {
+      "type": "PREC_RIGHT",
+      "value": 5,
+      "content": {
+        "type": "SEQ",
+        "members": [
+          {
+            "type": "FIELD",
+            "name": "operator",
+            "content": {
+              "type": "STRING",
+              "value": "not"
+            }
+          },
+          {
+            "type": "FIELD",
+            "name": "operand",
+            "content": {
+              "type": "ALIAS",
+              "content": {
+                "type": "SYMBOL",
+                "name": "_endless_command"
+              },
+              "named": true,
+              "value": "call"
+            }
+          }
+        ]
+      }
+    },
+    "_rescued_endless_command": {
+      "type": "PREC",
+      "value": 16,
+      "content": {
+        "type": "SEQ",
+        "members": [
+          {
+            "type": "FIELD",
+            "name": "body",
+            "content": {
+              "type": "CHOICE",
+              "members": [
+                {
+                  "type": "ALIAS",
+                  "content": {
+                    "type": "SYMBOL",
+                    "name": "_endless_command"
+                  },
+                  "named": true,
+                  "value": "call"
+                },
+                {
+                  "type": "ALIAS",
+                  "content": {
+                    "type": "SYMBOL",
+                    "name": "_negated_endless_command"
+                  },
+                  "named": true,
+                  "value": "unary"
+                }
+              ]
+            }
+          },
+          {
+            "type": "STRING",
+            "value": "rescue"
+          },
+          {
+            "type": "FIELD",
+            "name": "handler",
+            "content": {
+              "type": "SYMBOL",
+              "name": "_arg"
+            }
+          }
+        ]
+      }
     },
     "_method_rest": {
       "type": "SEQ",
@@ -1460,13 +1556,17 @@
                     "value": "parenthesized_statements"
                   },
                   {
-                    "type": "ALIAS",
-                    "content": {
-                      "type": "SYMBOL",
-                      "name": "_operand_heredoc"
-                    },
-                    "named": true,
-                    "value": "heredoc_beginning"
+                    "type": "SEQ",
+                    "members": [
+                      {
+                        "type": "SYMBOL",
+                        "name": "_operand_heredoc"
+                      },
+                      {
+                        "type": "SYMBOL",
+                        "name": "_arg"
+                      }
+                    ]
                   }
                 ]
               },
@@ -1499,13 +1599,17 @@
                     "name": "argument_list"
                   },
                   {
-                    "type": "ALIAS",
-                    "content": {
-                      "type": "SYMBOL",
-                      "name": "_operand_heredoc"
-                    },
-                    "named": true,
-                    "value": "heredoc_beginning"
+                    "type": "SEQ",
+                    "members": [
+                      {
+                        "type": "SYMBOL",
+                        "name": "_operand_heredoc"
+                      },
+                      {
+                        "type": "SYMBOL",
+                        "name": "_arg"
+                      }
+                    ]
                   }
                 ]
               },
@@ -1528,12 +1632,20 @@
           }
         },
         {
-          "type": "SYMBOL",
-          "name": "_statement"
+          "type": "CHOICE",
+          "members": [
+            {
+              "type": "SYMBOL",
+              "name": "_statement"
+            },
+            {
+              "type": "BLANK"
+            }
+          ]
         },
         {
-          "type": "STRING",
-          "value": ";"
+          "type": "SYMBOL",
+          "name": "_terminator"
         },
         {
           "type": "CHOICE",
@@ -1574,13 +1686,17 @@
                     "name": "argument_list"
                   },
                   {
-                    "type": "ALIAS",
-                    "content": {
-                      "type": "SYMBOL",
-                      "name": "_operand_heredoc"
-                    },
-                    "named": true,
-                    "value": "heredoc_beginning"
+                    "type": "SEQ",
+                    "members": [
+                      {
+                        "type": "SYMBOL",
+                        "name": "_operand_heredoc"
+                      },
+                      {
+                        "type": "SYMBOL",
+                        "name": "_arg"
+                      }
+                    ]
                   }
                 ]
               },
@@ -1613,13 +1729,17 @@
                     "name": "argument_list"
                   },
                   {
-                    "type": "ALIAS",
-                    "content": {
-                      "type": "SYMBOL",
-                      "name": "_operand_heredoc"
-                    },
-                    "named": true,
-                    "value": "heredoc_beginning"
+                    "type": "SEQ",
+                    "members": [
+                      {
+                        "type": "SYMBOL",
+                        "name": "_operand_heredoc"
+                      },
+                      {
+                        "type": "SYMBOL",
+                        "name": "_arg"
+                      }
+                    ]
                   }
                 ]
               },
@@ -6128,13 +6248,17 @@
                               "name": "_arg"
                             },
                             {
-                              "type": "ALIAS",
-                              "content": {
-                                "type": "SYMBOL",
-                                "name": "_operand_heredoc"
-                              },
-                              "named": true,
-                              "value": "heredoc_beginning"
+                              "type": "SEQ",
+                              "members": [
+                                {
+                                  "type": "SYMBOL",
+                                  "name": "_operand_heredoc"
+                                },
+                                {
+                                  "type": "SYMBOL",
+                                  "name": "_arg"
+                                }
+                              ]
                             }
                           ]
                         }
@@ -6183,13 +6307,17 @@
                       "name": "_arg"
                     },
                     {
-                      "type": "ALIAS",
-                      "content": {
-                        "type": "SYMBOL",
-                        "name": "_operand_heredoc"
-                      },
-                      "named": true,
-                      "value": "heredoc_beginning"
+                      "type": "SEQ",
+                      "members": [
+                        {
+                          "type": "SYMBOL",
+                          "name": "_operand_heredoc"
+                        },
+                        {
+                          "type": "SYMBOL",
+                          "name": "_arg"
+                        }
+                      ]
                     }
                   ]
                 }
@@ -9325,6 +9453,10 @@
           },
           {
             "type": "SYMBOL",
+            "name": "binary"
+          },
+          {
+            "type": "SYMBOL",
             "name": "nil"
           },
           {
@@ -9348,23 +9480,86 @@
       }
     },
     "_bare_lambda_default_call": {
-      "type": "SEQ",
+      "type": "CHOICE",
       "members": [
         {
-          "type": "FIELD",
-          "name": "method",
-          "content": {
-            "type": "SYMBOL",
-            "name": "identifier"
-          }
+          "type": "SEQ",
+          "members": [
+            {
+              "type": "FIELD",
+              "name": "method",
+              "content": {
+                "type": "SYMBOL",
+                "name": "identifier"
+              }
+            },
+            {
+              "type": "FIELD",
+              "name": "arguments",
+              "content": {
+                "type": "SYMBOL",
+                "name": "argument_list"
+              }
+            }
+          ]
         },
         {
-          "type": "FIELD",
-          "name": "arguments",
-          "content": {
-            "type": "SYMBOL",
-            "name": "argument_list"
-          }
+          "type": "SEQ",
+          "members": [
+            {
+              "type": "FIELD",
+              "name": "receiver",
+              "content": {
+                "type": "SYMBOL",
+                "name": "_primary"
+              }
+            },
+            {
+              "type": "FIELD",
+              "name": "operator",
+              "content": {
+                "type": "CHOICE",
+                "members": [
+                  {
+                    "type": "STRING",
+                    "value": "."
+                  },
+                  {
+                    "type": "STRING",
+                    "value": "&."
+                  },
+                  {
+                    "type": "STRING",
+                    "value": "::"
+                  }
+                ]
+              }
+            },
+            {
+              "type": "FIELD",
+              "name": "method",
+              "content": {
+                "type": "SYMBOL",
+                "name": "_method_name"
+              }
+            },
+            {
+              "type": "CHOICE",
+              "members": [
+                {
+                  "type": "FIELD",
+                  "name": "arguments",
+                  "content": {
+                    "type": "SYMBOL",
+                    "name": "argument_list"
+                  }
+                },
+                {
+                  "type": "BLANK"
+                }
+              ]
+            }
+          ]
         }
       ]
     },
