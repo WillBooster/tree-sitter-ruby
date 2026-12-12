@@ -447,40 +447,8 @@
             "type": "CHOICE",
             "members": [
               {
-                "type": "ALIAS",
-                "content": {
-                  "type": "SYMBOL",
-                  "name": "command_call"
-                },
-                "named": true,
-                "value": "call"
-              },
-              {
-                "type": "ALIAS",
-                "content": {
-                  "type": "SYMBOL",
-                  "name": "return_command"
-                },
-                "named": true,
-                "value": "return"
-              },
-              {
-                "type": "ALIAS",
-                "content": {
-                  "type": "SYMBOL",
-                  "name": "yield_command"
-                },
-                "named": true,
-                "value": "yield"
-              },
-              {
-                "type": "ALIAS",
-                "content": {
-                  "type": "SYMBOL",
-                  "name": "_negated_endless_command"
-                },
-                "named": true,
-                "value": "unary"
+                "type": "SYMBOL",
+                "name": "_endless_command"
               },
               {
                 "type": "ALIAS",
@@ -493,6 +461,47 @@
               }
             ]
           }
+        }
+      ]
+    },
+    "_endless_command": {
+      "type": "CHOICE",
+      "members": [
+        {
+          "type": "ALIAS",
+          "content": {
+            "type": "SYMBOL",
+            "name": "command_call"
+          },
+          "named": true,
+          "value": "call"
+        },
+        {
+          "type": "ALIAS",
+          "content": {
+            "type": "SYMBOL",
+            "name": "return_command"
+          },
+          "named": true,
+          "value": "return"
+        },
+        {
+          "type": "ALIAS",
+          "content": {
+            "type": "SYMBOL",
+            "name": "yield_command"
+          },
+          "named": true,
+          "value": "yield"
+        },
+        {
+          "type": "ALIAS",
+          "content": {
+            "type": "SYMBOL",
+            "name": "_negated_endless_command"
+          },
+          "named": true,
+          "value": "unary"
         }
       ]
     },
@@ -536,27 +545,8 @@
             "type": "FIELD",
             "name": "body",
             "content": {
-              "type": "CHOICE",
-              "members": [
-                {
-                  "type": "ALIAS",
-                  "content": {
-                    "type": "SYMBOL",
-                    "name": "command_call"
-                  },
-                  "named": true,
-                  "value": "call"
-                },
-                {
-                  "type": "ALIAS",
-                  "content": {
-                    "type": "SYMBOL",
-                    "name": "_negated_endless_command"
-                  },
-                  "named": true,
-                  "value": "unary"
-                }
-              ]
+              "type": "SYMBOL",
+              "name": "_endless_command"
             }
           },
           {

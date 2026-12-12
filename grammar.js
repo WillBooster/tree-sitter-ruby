@@ -196,30 +196,22 @@ module.exports = grammar({
         field('name', $._method_name),
         optional(field('parameters', alias($.parameters, $.method_parameters))),
         '=',
-        field(
-          'body',
-          choice(
-            alias($.command_call, $.call),
-            alias($.return_command, $.return),
-            alias($.yield_command, $.yield),
-            alias($._negated_endless_command, $.unary),
-            alias($._rescued_endless_command, $.rescue_modifier)
-          )
-        )
+        field('body', choice($._endless_command, alias($._rescued_endless_command, $.rescue_modifier)))
+      ),
+
+    _endless_command: ($) =>
+      choice(
+        alias($.command_call, $.call),
+        alias($.return_command, $.return),
+        alias($.yield_command, $.yield),
+        alias($._negated_endless_command, $.unary)
       ),
 
     _negated_endless_command: ($) =>
       prec.right(PREC.NOT, seq(field('operator', 'not'), field('operand', alias($.command_call, $.call)))),
 
     _rescued_endless_command: ($) =>
-      prec(
-        PREC.RESCUE,
-        seq(
-          field('body', choice(alias($.command_call, $.call), alias($._negated_endless_command, $.unary))),
-          'rescue',
-          field('handler', $._arg)
-        )
-      ),
+      prec(PREC.RESCUE, seq(field('body', $._endless_command), 'rescue', field('handler', $._arg))),
 
     _method_rest: ($) =>
       seq(
