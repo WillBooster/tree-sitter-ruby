@@ -124,6 +124,7 @@ typedef struct {
     // The continuation decision depends only on source bytes, so parse branches share it across deserialization.
     uint32_t break_start, break_end;
     uint32_t comment_start, comment_end;
+    uint32_t document_start, document_end;
     Array(Literal) literal_stack;
     // The runtime creates a scanner for each full parse. Serialized queues share immutable labels within that parse.
     Array(String) labels;
@@ -359,7 +360,7 @@ static void save_pending_bindings(Scanner *scanner, uint8_t depth, bool live) {
 
 static bool scan_inline_space(TSLexer *lexer);
 typedef enum { INLINE_TRIVIA, LOGICAL_BREAK, ASSIGNMENT_SIGN, OTHER_OPERATOR } BindingTrivia;
-static BindingTrivia binding_trivia(TSLexer *lexer, bool pending);
+static BindingTrivia binding_trivia(Scanner *scanner, TSLexer *lexer, bool pending);
 
 static bool scan_qualification(TSLexer *lexer, const bool *valid_symbols) {
     if (!valid_symbols[QUALIFIED_COLON]) return false;
@@ -390,7 +391,7 @@ static inline bool scan_scope_token(Scanner *scanner, TSLexer *lexer, const bool
         lexer->mark_end(lexer);
         if (open == METHOD_SCOPE_OPEN) {
             scan_inline_space(lexer);
-            binding_trivia(lexer, false);
+            binding_trivia(scanner, lexer, false);
             if (lexer->lookahead == '(') return false;
         } else if (lexer->lookahead == '<') {
             advance(lexer);
@@ -498,20 +499,23 @@ static bool document_marker(TSLexer *lexer, const char *marker) {
     return is_ascii_space(lexer->lookahead) || lexer->eof(lexer);
 }
 
-static BindingTrivia scan_equals(TSLexer *lexer, bool allow_document) {
-    bool document_start = allow_document && lexer_position(lexer).column == 0;
+static BindingTrivia scan_equals(Scanner *scanner, TSLexer *lexer) {
+    TSLexerPosition start = lexer_position(lexer);
     advance(lexer);
     if (lexer->lookahead == '>' || lexer->lookahead == '=' || lexer->lookahead == '~') return OTHER_OPERATOR;
-    if (!document_start || lexer->is_at_included_range_start(lexer) || !document_marker(lexer, "begin")) return ASSIGNMENT_SIGN;
+    if (start.column || lexer->is_at_included_range_start(lexer) || !document_marker(lexer, "begin")) return ASSIGNMENT_SIGN;
+    if (start.bytes >= scanner->document_start && start.bytes < scanner->document_end) return ASSIGNMENT_SIGN;
     while (document_line(lexer)) {
         if (!document_marker(lexer, "=end")) continue;
         document_line(lexer);
         return INLINE_TRIVIA;
     }
+    scanner->document_start = start.bytes;
+    scanner->document_end = lexer_position(lexer).bytes;
     return ASSIGNMENT_SIGN;
 }
 
-static BindingTrivia binding_trivia(TSLexer *lexer, bool pending) {
+static BindingTrivia binding_trivia(Scanner *scanner, TSLexer *lexer, bool pending) {
     bool newline = false;
     for (;;) {
         newline |= lexer->lookahead == '#' || lexer->lookahead == '\n';
@@ -519,7 +523,7 @@ static BindingTrivia binding_trivia(TSLexer *lexer, bool pending) {
         if (lexer->lookahead == '#') scan_line_comment(lexer);
         else if (lexer->lookahead == '\n') advance(lexer);
         else if (lexer->lookahead == '=') {
-            BindingTrivia token = scan_equals(lexer, true);
+            BindingTrivia token = scan_equals(scanner, lexer);
             if (token != INLINE_TRIVIA) return token;
         } else break;
         scan_inline_space(lexer);
@@ -556,7 +560,7 @@ static inline bool scan_local_variable(Scanner *scanner, TSLexer *lexer, uint32_
 static TokenType local_variable_token(Scanner *scanner, TSLexer *lexer, uint32_t hash, const bool *valid_symbols, bool pending, bool binding, bool numbered) {
     bool gap = scan_inline_space(lexer);
     bool local = gap && (numbered || is_local(&scanner->bindings, hash));
-    BindingTrivia trivia = binding || lexer->lookahead == '=' ? binding_trivia(lexer, pending) : INLINE_TRIVIA;
+    BindingTrivia trivia = binding || lexer->lookahead == '=' ? binding_trivia(scanner, lexer, pending) : INLINE_TRIVIA;
     if (trivia == OTHER_OPERATOR) return NONE;
     bool operand = trivia == INLINE_TRIVIA && local && lexer->lookahead > 0 && lexer->lookahead < 128 && strchr("<+-*&%/[", lexer->lookahead);
     bool first = trivia == INLINE_TRIVIA && valid_symbols[MULTI_TARGET] && lexer->lookahead == ',';
@@ -1153,9 +1157,9 @@ static inline bool scan_terminator(TSLexer *lexer, const Heredoc *heredoc, const
     return lexer->lookahead == '\n' || lexer->eof(lexer);
 }
 
-static bool pattern_value_omitted(TSLexer *lexer, bool bare) {
+static bool pattern_value_omitted(Scanner *scanner, TSLexer *lexer, bool bare) {
     scan_inline_space(lexer);
-    if (binding_trivia(lexer, false) == LOGICAL_BREAK && bare) return true;
+    if (binding_trivia(scanner, lexer, false) == LOGICAL_BREAK && bare) return true;
     if (lexer->lookahead < 128 && strchr(",})];", lexer->lookahead)) return true;
     char word[MAX_KEYWORD_LENGTH + 1];
     scan_local_name(lexer, word);
@@ -1179,7 +1183,7 @@ static bool shorthand_key(Scanner *scanner, TSLexer *lexer, const bool *valid_sy
             return true;
         }
     }
-    if (!pattern_value_omitted(lexer, bare)) return false;
+    if (!pattern_value_omitted(scanner, lexer, bare)) return false;
     bind_local(&scanner->bindings, hash);
     return true;
 }
@@ -1241,7 +1245,7 @@ static void finish_heredoc(Scanner *scanner, TSLexer *lexer, uint32_t index, con
         if (heredoc->live_depth) merge_heredoc_bindings(scanner, index, &outer);
         scanner->bindings = outer;
     }
-    if (heredoc->has_pattern_key && pattern_value_omitted(lexer, heredoc->bare_pattern_key))
+    if (heredoc->has_pattern_key && pattern_value_omitted(scanner, lexer, heredoc->bare_pattern_key))
         bind_local(&scanner->bindings, heredoc->pattern_key);
     array_erase(&scanner->open_heredocs, index);
     // A queued body inherits the previous terminator's unconsumed break, even for an empty label.
@@ -1484,10 +1488,10 @@ static inline bool scan(Scanner *scanner, TSLexer *lexer, const bool *valid_symb
             if (lexer->lookahead == '=') {
                 // The grammar's document token leaves the newline for the pending operand or enclosing clause.
                 lexer->mark_end(lexer);
-                BindingTrivia token = scan_equals(lexer, !valid_symbols[NO_LINE_BREAK]);
+                BindingTrivia token = scan_equals(scanner, lexer);
                 if (endless && !valid_symbols[COMMAND_SCOPE_CLOSE] && token == OTHER_OPERATOR && lexer->lookahead == '>')
                     return scan_scope_token(scanner, lexer, valid_symbols);
-                if (token != INLINE_TRIVIA) return false;
+                if (valid_symbols[NO_LINE_BREAK] || token != INLINE_TRIVIA) return false;
             } else if (!scan_included_comment(scanner, lexer)) return false;
             lexer->mark_end(lexer);
             lexer->result_symbol = LINE_COMMENT;
