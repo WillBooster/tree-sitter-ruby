@@ -411,7 +411,20 @@ module.exports = grammar({
       ),
 
     _in_statements: ($) =>
-      choice($._statements, prec(1, seq(optional($._terminated_statements), alias($._ordinary_command, $.call)))),
+      choice(
+        $._statements,
+        prec(
+          1,
+          seq(
+            optional($._terminated_statements),
+            choice(
+              alias($._ordinary_command, $.call),
+              alias($._clause_assignment, $.assignment),
+              alias($._attribute_assignment, $.assignment)
+            )
+          )
+        )
+      ),
     _in_body: ($) => thenBody($, $._in_statements),
 
     pattern: ($) => choice($._arg, $.splat_argument),
@@ -843,13 +856,16 @@ module.exports = grammar({
     _command_rhs: ($) =>
       prec.right(PREC.ASSIGN, choice($._expression, alias($.rescue_modifier_expression, $.rescue_modifier))),
     _arg_rhs: ($) => prec.right(PREC.ASSIGN, choice($._arg, alias($.rescue_modifier_arg, $.rescue_modifier))),
-    _assignment_value: ($) => choice($._command_rhs, alias($._splat_value, $.splat_argument), $.right_assignment_list),
-    assignment: ($) => prec.right(PREC.ASSIGN, seq(field('left', $._lhs), '=', field('right', $._arg_rhs))),
-    _multiple_assignment: ($) =>
-      prec.right(PREC.ASSIGN, seq(field('left', $.left_assignment_list), '=', field('right', $._assignment_value))),
+    _assignment_value: ($) => choice($._command_rhs, $._multiple_values),
+    _multiple_values: ($) => choice(alias($._splat_value, $.splat_argument), $.right_assignment_list),
+    assignment: ($) => choice(assign($._non_attribute_lhs, $._arg_rhs), $._attribute_assignment),
+    _attribute_assignment: ($) => assign(alias($._call, $.call), $._arg_rhs),
+    _multiple_assignment: ($) => assign($.left_assignment_list, $._assignment_value),
 
-    command_assignment: ($) =>
-      prec.right(PREC.ASSIGN, seq(field('left', $._lhs), '=', field('right', $._assignment_value))),
+    _clause_assignment: ($) =>
+      choice(assign(alias($._call, $.call), $._assignment_value), assign($._non_attribute_lhs, $._multiple_values)),
+
+    command_assignment: ($) => choice($._clause_assignment, assign($._non_attribute_lhs, $._command_rhs)),
 
     _operator_assignment_left: ($) =>
       seq(
@@ -993,7 +1009,8 @@ module.exports = grammar({
 
     _function_identifier: ($) => choice(alias($.identifier_suffix, $.identifier), alias($.constant_suffix, $.constant)),
     _function_identifier_call: ($) => prec.left(field('method', $._function_identifier)),
-    _lhs: ($) =>
+    _lhs: ($) => prec.left(choice($._non_attribute_lhs, alias($._call, $.call))),
+    _non_attribute_lhs: ($) =>
       prec.left(
         choice(
           $._variable,
@@ -1003,8 +1020,7 @@ module.exports = grammar({
           $.false,
           $.nil,
           $.scope_resolution,
-          $.element_reference,
-          alias($._call, $.call)
+          $.element_reference
         )
       ),
 
@@ -1392,4 +1408,10 @@ function thenBody($, statements) {
  * @param {Rule} content */
 function literalPart($, content) {
   return choice(content, $.interpolation, $.escape_sequence, alias($._literal_continuation, $.escape_sequence));
+}
+
+/** @param {Rule} left
+ * @param {Rule} right */
+function assign(left, right) {
+  return prec.right(PREC.ASSIGN, seq(field('left', left), '=', field('right', right)));
 }

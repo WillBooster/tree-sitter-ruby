@@ -808,11 +808,35 @@
         "required": true,
         "types": [
           {
-            "type": "_lhs",
+            "type": "_variable",
+            "named": true
+          },
+          {
+            "type": "call",
+            "named": true
+          },
+          {
+            "type": "element_reference",
+            "named": true
+          },
+          {
+            "type": "false",
             "named": true
           },
           {
             "type": "left_assignment_list",
+            "named": true
+          },
+          {
+            "type": "nil",
+            "named": true
+          },
+          {
+            "type": "scope_resolution",
+            "named": true
+          },
+          {
+            "type": "true",
             "named": true
           }
         ]

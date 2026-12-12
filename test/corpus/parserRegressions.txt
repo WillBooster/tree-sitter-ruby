@@ -584,3 +584,35 @@ def m; a.foo *a rescue y; end
             (splat_argument
               (identifier))))
         handler: (identifier)))))
+
+=============================================
+Assignments before adjacent pattern clauses
+=============================================
+
+case v; in a then obj.x = f 1 in b then x = *xs in c; end
+
+---
+
+(program
+  (case_match
+    value: (identifier)
+    clauses: (in_clause
+      pattern: (identifier)
+      body: (then
+        (assignment
+          left: (call
+            receiver: (identifier)
+            method: (identifier))
+          right: (call
+            method: (identifier)
+            arguments: (argument_list
+              (integer))))))
+    clauses: (in_clause
+      pattern: (identifier)
+      body: (then
+        (assignment
+          left: (identifier)
+          right: (splat_argument
+            (identifier)))))
+    clauses: (in_clause
+      pattern: (identifier))))
