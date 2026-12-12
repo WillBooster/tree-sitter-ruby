@@ -1,6 +1,6 @@
 // @ts-check
 
-/** @import { ChoiceRule, DSL, Rule, RuleOrLiteral, SeqRule } from '@willbooster/web-tree-sitter/dsl' */
+/** @import { ChoiceRule, DSL, GrammarSymbols, Rule, RuleOrLiteral, SeqRule } from '@willbooster/web-tree-sitter/dsl' */
 const { alias, choice, field, grammar, optional, prec, repeat, repeat1, reserved, seq, token } =
   /** @type {typeof globalThis & DSL} */ (globalThis);
 
@@ -33,18 +33,29 @@ const PREC = {
   COMPLEMENT: 85,
 };
 
-// Regex sources reach src/grammar.json as written, so they keep upstream's spelling, and tree-sitter's regex parser
-// rejects an unescaped `[` in a character class.
-// oxlint-disable no-control-regex, no-useless-escape, unicorn/no-hex-escape -- See above.
-const IDENTIFIER_CHARS = /[^\x00-\x1F\s:;`"'@$#.,|^&<=>+\-*/\\%?!~()\[\]{}]*/;
-const LOWER_ALPHA_CHAR = /[^\x00-\x1F\sA-Z0-9:;`"'@$#.,|^&<=>+\-*/\\%?!~()\[\]{}]/;
-const ALPHA_CHAR = /[^\x00-\x1F\s0-9:;`"'@$#.,|^&<=>+\-*/\\%?!~()\[\]{}]/;
-// oxlint-enable no-control-regex, no-useless-escape, unicorn/no-hex-escape
+// oxlint-disable-next-line unicorn/prefer-module -- The grammar is loaded as CommonJS by tree-sitter.
+const CHARACTER_CLASSES = require('./src/unicodeCharacterClasses.json');
+const UPPER_ALPHA_CHARS = characterClass(CHARACTER_CLASSES.uppercase);
+const EXCLUDED_IDENTIFIER_CHARS = characterClass(CHARACTER_CLASSES.excludedIdentifier);
+const UPPER_ALPHA_CHAR = new RegExp(`[${UPPER_ALPHA_CHARS}]`, 'u');
+const IDENTIFIER_CHARS = new RegExp(`[^${EXCLUDED_IDENTIFIER_CHARS}]*`, 'u');
+const LOWER_ALPHA_CHAR = new RegExp(`[^${EXCLUDED_IDENTIFIER_CHARS}${UPPER_ALPHA_CHARS}0-9]`, 'u');
+const ALPHA_CHAR = new RegExp(`[^${EXCLUDED_IDENTIFIER_CHARS}0-9]`, 'u');
+
+/** @param {number[][]} ranges */
+function characterClass(ranges) {
+  return ranges
+    .map((range) => {
+      const [first, last] = /** @type {[number, number]} */ (range);
+      return first === last ? `\\u{${first.toString(16)}}` : `\\u{${first.toString(16)}}-\\u{${last.toString(16)}}`;
+    })
+    .join('');
+}
 
 // oxlint-disable-next-line unicorn/prefer-module -- This package is CommonJS, so tree-sitter loads grammar.js as CommonJS.
 module.exports = grammar({
   name: 'ruby',
-  inline: ($) => [$._statement_expression, $._arg_rhs, $._call_operator, $._assignment_value],
+  inline: ($) => [$._statement_expression, $._arg_rhs, $._call_operator, $._assignment_value, $._method_identifier],
   externals: ($) => [
     $._line_break,
     $._no_line_break,
@@ -85,6 +96,7 @@ module.exports = grammar({
     $._line_comment,
     $._uninterpreted,
     $._word_separator,
+    $._literal_continuation,
 
     // Local variable scopes: see `Scanner.locals` in src/scanner.c.
     $._scope_open,
@@ -166,7 +178,10 @@ module.exports = grammar({
     singleton_method: ($) => seq('def', $._scope_open, $._singleton_method_object, $._method_rest),
 
     _singleton_method_object: ($) =>
-      seq(choice(field('object', $._variable), seq('(', field('object', $._arg), ')')), choice('.', '::')),
+      seq(
+        choice(field('object', choice($._variable, $.nil, $.true, $.false)), seq('(', field('object', $._arg), ')')),
+        choice('.', '::')
+      ),
 
     // An endless definition whose body is a command call (`def name = raise Error, "message"`) ends its statement, so
     // it is no primary expression.
@@ -1030,33 +1045,30 @@ module.exports = grammar({
 
     _method_name: ($) =>
       choice(
-        reserved('name', $.identifier),
+        $._method_identifier,
         $._function_identifier,
         $.constant,
         $.setter,
         $.simple_symbol,
         $.delimited_symbol,
         $.operator,
-        $._nonlocal_variable,
+        $._nonlocal_variable
+      ),
+
+    _method_identifier: ($) =>
+      choice(
+        reserved('name', $.identifier),
         alias($.self, $.identifier),
-        alias($.super, $.identifier)
+        alias($.super, $.identifier),
+        alias($.true, $.identifier),
+        alias($.false, $.identifier),
+        alias($.nil, $.identifier)
       ),
 
     _nonlocal_variable: ($) => choice($.instance_variable, $.class_variable, $.global_variable),
 
     setter: ($) =>
-      seq(
-        field(
-          'name',
-          choice(
-            reserved('name', $.identifier),
-            alias($.constant, $.identifier),
-            alias($.self, $.identifier),
-            alias($.super, $.identifier)
-          )
-        ),
-        token.immediate('=')
-      ),
+      seq(field('name', choice($._method_identifier, alias($.constant, $.identifier))), token.immediate('=')),
 
     undef: ($) => seq('undef', commaSep1($._method_name)),
     alias: ($) => seq('alias', field('name', $._method_name), field('alias', $._method_name)),
@@ -1098,8 +1110,8 @@ module.exports = grammar({
     false: () => 'false',
     nil: () => 'nil',
 
-    constant: () => token(seq(/[A-Z]/, IDENTIFIER_CHARS)),
-    constant_suffix: ($) => choice(token(seq(/[A-Z]/, IDENTIFIER_CHARS, /[?]/)), $._constant_suffix),
+    constant: () => token(seq(UPPER_ALPHA_CHAR, IDENTIFIER_CHARS)),
+    constant_suffix: ($) => choice(token(seq(UPPER_ALPHA_CHAR, IDENTIFIER_CHARS, /[?]/)), $._constant_suffix),
     identifier: () => token(seq(LOWER_ALPHA_CHAR, IDENTIFIER_CHARS)),
     identifier_suffix: ($) => choice(token(seq(LOWER_ALPHA_CHAR, IDENTIFIER_CHARS, /[?]/)), $._identifier_suffix),
     instance_variable: () => token(seq('@', ALPHA_CHAR, IDENTIFIER_CHARS)),
@@ -1149,10 +1161,9 @@ module.exports = grammar({
 
     regex: ($) => seq(alias($._regex_start, '/'), optional($._literal_contents), alias($._string_end, '/')),
 
-    heredoc_body: ($) =>
-      seq($._heredoc_body_start, repeat(choice($.heredoc_content, $.interpolation, $.escape_sequence)), $.heredoc_end),
+    heredoc_body: ($) => seq($._heredoc_body_start, repeat(literalPart($, $.heredoc_content)), $.heredoc_end),
 
-    _literal_contents: ($) => repeat1(choice($.string_content, $.interpolation, $.escape_sequence)),
+    _literal_contents: ($) => repeat1(literalPart($, $.string_content)),
 
     // https://ruby-doc.org/core-2.5.0/doc/syntax/literals_rdoc.html#label-Strings
     escape_sequence: () =>
@@ -1166,9 +1177,9 @@ module.exports = grammar({
                 seq(choice('c', 'C-'), optional(String.raw`\M-`)),
                 seq('M-', optional(choice(String.raw`\c`, String.raw`\C-`)))
               ),
-              choice(/\r\n/, /[^\\]/, seq('\\', choice(/\r\n/, /x[0-9a-fA-F]{1,2}/, /[0-7]{1,3}/, /[^uUx0-7cCM]/)))
+              choice(/[^\\\r\n]/, seq('\\', choice(/x[0-9a-fA-F]{1,2}/, /[0-7]{1,3}/, /[^uUx0-7cCM\r\n]/)))
             ),
-            /[^ux0-7]/, // single character
+            /[^ux0-7cCM]/, // single character
             /x[0-9a-fA-F]{1,2}/, // hex code
             /[0-7]{1,3}/, // octal
             /u[0-9a-fA-F]{4}/, // single unicode
@@ -1375,4 +1386,10 @@ function commaSep1(rule) {
  */
 function commaSep(rule) {
   return optional(commaSep1(rule));
+}
+
+/** @param {GrammarSymbols<string>} $
+ * @param {Rule} content */
+function literalPart($, content) {
+  return choice(content, $.interpolation, $.escape_sequence, alias($._literal_continuation, $.escape_sequence));
 }

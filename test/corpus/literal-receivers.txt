@@ -1,0 +1,101 @@
+==================
+Unicode class and constant names
+==================
+class École
+  Δ = 3
+  ꟎name = 4
+end
+---
+(program (class (constant) (body_statement (assignment (constant) (integer)) (assignment (constant) (integer)))))
+
+==================
+Immediate singleton receivers
+==================
+def nil.label; end
+def true.label; end
+def false.label; end
+---
+(program (singleton_method (nil) (identifier)) (singleton_method (true) (identifier)) (singleton_method (false) (identifier)))
+
+==================
+Continue the same word after an interpolated heredoc
+==================
+%W[#{<<TEXT}\
+line
+TEXT
+after]
+---
+(program (string_array (bare_string (interpolation (heredoc_beginning)) (escape_sequence) (heredoc_body (heredoc_content) (heredoc_end)) (string_content))))
+
+==================
+Keyword names with a setter suffix
+==================
+def self.false=(v); end
+alias x true=
+undef nil=
+---
+(program
+  (singleton_method (self) (setter (identifier)) (method_parameters (identifier)))
+  (alias (identifier) (setter (identifier)))
+  (undef (setter (identifier))))
+
+==================
+Empty heredoc after an escaped newline
+==================
+%W[#{<<~TEXT}\
+  TEXT
+after]
+---
+(program (string_array (bare_string (interpolation (heredoc_beginning)) (escape_sequence) (heredoc_body (heredoc_end)) (string_content))))
+
+==================
+Heredoc inside a non-interpolating word
+==================
+[<<T, %w[a\
+line
+T
+b]]
+---
+(program
+  (array
+    (heredoc_beginning)
+    (string_array
+      (bare_string
+        (string_content)
+        (heredoc_body (heredoc_content) (heredoc_end))
+        (string_content)))))
+
+==================
+A mid-line label after an indented interpolation
+==================
+"#{<<-T}\
+  #{x}T
+T
+after"
+---
+(program
+  (string
+    (interpolation (heredoc_beginning))
+    (escape_sequence)
+    (heredoc_body
+      (heredoc_content)
+      (interpolation (identifier))
+      (heredoc_content)
+      (heredoc_end))
+    (string_content)))
+
+==================
+An empty terminator preserves the separator after the next heredoc
+==================
+%W[#{[<<"", <<B]}
+
+contents
+B
+more]
+---
+(program
+  (string_array
+    (bare_string (interpolation (array (heredoc_beginning) (heredoc_beginning))))
+    (heredoc_body (heredoc_content) (heredoc_end))
+    (heredoc_body (heredoc_content) (heredoc_end))
+    (bare_string (string_content))))

@@ -23,6 +23,7 @@ fn main() {
     println!("cargo:rerun-if-changed={}", parser_path.to_str().unwrap());
     let mut sources = vec![parser_path];
 
+    println!("cargo:rerun-if-changed=src/unicode_character_classes.h");
     let scanner_path = src_dir.join("scanner.c");
     if scanner_path.exists() {
         println!("cargo:rerun-if-changed={}", scanner_path.to_str().unwrap());
