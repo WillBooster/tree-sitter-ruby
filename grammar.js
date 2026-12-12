@@ -822,19 +822,13 @@ module.exports = grammar({
     _command_rhs: ($) =>
       prec.right(PREC.ASSIGN, choice($._expression, alias($.rescue_modifier_expression, $.rescue_modifier))),
     _arg_rhs: ($) => prec.right(PREC.ASSIGN, choice($._arg, alias($.rescue_modifier_arg, $.rescue_modifier))),
-    _assignment_value: ($) => choice($._arg_rhs, alias($._splat_value, $.splat_argument), $.right_assignment_list),
-    assignment: ($) => prec.right(PREC.ASSIGN, seq(field('left', $._lhs), '=', field('right', $._assignment_value))),
+    _assignment_value: ($) => choice($._command_rhs, alias($._splat_value, $.splat_argument), $.right_assignment_list),
+    assignment: ($) => prec.right(PREC.ASSIGN, seq(field('left', $._lhs), '=', field('right', $._arg_rhs))),
     _multiple_assignment: ($) =>
-      prec.right(
-        PREC.ASSIGN,
-        seq(
-          field('left', $.left_assignment_list),
-          '=',
-          field('right', choice($._command_rhs, alias($._splat_value, $.splat_argument), $.right_assignment_list))
-        )
-      ),
+      prec.right(PREC.ASSIGN, seq(field('left', $.left_assignment_list), '=', field('right', $._assignment_value))),
 
-    command_assignment: ($) => prec.right(PREC.ASSIGN, seq(field('left', $._lhs), '=', field('right', $._command_rhs))),
+    command_assignment: ($) =>
+      prec.right(PREC.ASSIGN, seq(field('left', $._lhs), '=', field('right', $._assignment_value))),
 
     operator_assignment: ($) =>
       prec.right(

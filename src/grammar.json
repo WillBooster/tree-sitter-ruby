@@ -5599,7 +5599,7 @@
       "members": [
         {
           "type": "SYMBOL",
-          "name": "_arg_rhs"
+          "name": "_command_rhs"
         },
         {
           "type": "ALIAS",
@@ -5639,7 +5639,7 @@
             "name": "right",
             "content": {
               "type": "SYMBOL",
-              "name": "_assignment_value"
+              "name": "_arg_rhs"
             }
           }
         ]
@@ -5667,26 +5667,8 @@
             "type": "FIELD",
             "name": "right",
             "content": {
-              "type": "CHOICE",
-              "members": [
-                {
-                  "type": "SYMBOL",
-                  "name": "_command_rhs"
-                },
-                {
-                  "type": "ALIAS",
-                  "content": {
-                    "type": "SYMBOL",
-                    "name": "_splat_value"
-                  },
-                  "named": true,
-                  "value": "splat_argument"
-                },
-                {
-                  "type": "SYMBOL",
-                  "name": "right_assignment_list"
-                }
-              ]
+              "type": "SYMBOL",
+              "name": "_assignment_value"
             }
           }
         ]
@@ -5715,7 +5697,7 @@
             "name": "right",
             "content": {
               "type": "SYMBOL",
-              "name": "_command_rhs"
+              "name": "_assignment_value"
             }
           }
         ]
