@@ -100,7 +100,6 @@ module.exports = grammar({
     $._word_separator,
     $._literal_continuation,
 
-    // Local variable scopes: see `Scanner.locals` in src/scanner.c.
     $._scope_open,
     $._block_scope_open,
     $._scope_close,
@@ -980,7 +979,7 @@ module.exports = grammar({
       prec.left(
         choice(
           $._variable,
-          // A known local, which cannot be a method call (see `Scanner.locals` in src/scanner.c).
+          // A known local, which cannot be a method call.
           alias($._local_variable, $.identifier),
           $.true,
           $.false,
