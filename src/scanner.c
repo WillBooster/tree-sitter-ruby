@@ -94,7 +94,7 @@ typedef struct {
 } Bindings;
 
 typedef struct {
-    String word;
+    uint32_t label;
     uint8_t depth, binding_source;
     uint8_t live_depth;
     Bindings saved;
@@ -114,6 +114,8 @@ typedef struct {
     // The continuation decision depends only on source bytes, so parse branches share it across deserialization.
     uint32_t break_start, break_end;
     Array(Literal) literal_stack;
+    // The runtime creates a scanner for each full parse. Serialized queues share immutable labels within that parse.
+    Array(String) labels;
     Array(Heredoc) open_heredocs;
     Bindings bindings;
 } Scanner;
@@ -128,11 +130,12 @@ static inline void advance(TSLexer *lexer) { lexer->advance(lexer, false); }
 
 static inline void reset(Scanner *scanner) {
     array_delete(&scanner->literal_stack);
-    for (uint32_t i = 0; i < scanner->open_heredocs.size; i++) {
-        array_delete(&array_get(&scanner->open_heredocs, i)->word);
-    }
     array_delete(&scanner->open_heredocs);
     scanner->bindings = (Bindings){0};
+}
+
+static bool explicit_label(const Heredoc *h, uint32_t i) {
+    return h->label != (i ? h[-1].label + 1 : 0);
 }
 
 static unsigned write_bindings(char *dst, unsigned room, const Bindings *b, const Heredoc *queue, unsigned count) {
@@ -193,8 +196,8 @@ static inline unsigned serialize(Scanner *scanner, char *buffer) {
     unsigned room = TREE_SITTER_SERIALIZATION_BUFFER_SIZE - size;
     for (uint32_t i = 0; i < scanner->open_heredocs.size; i++) {
         const Heredoc *h = array_get(&scanner->open_heredocs, i);
-        unsigned required = 5 + h->word.size + (h->has_pattern_key ? sizeof(uint32_t) : 0);
-        if (h->word.size > UINT8_MAX || required > room) return 0;
+        unsigned required = 4 + (explicit_label(h, i) ? sizeof(uint32_t) : 0) + (h->has_pattern_key ? sizeof(uint32_t) : 0);
+        if (required > room) return 0;
         room -= required;
     }
     for (uint32_t i = 0; i < scanner->open_heredocs.size; i++) {
@@ -210,12 +213,13 @@ static inline unsigned serialize(Scanner *scanner, char *buffer) {
         buffer[size++] = (char)(saved ? heredoc->binding_source : heredoc->saved.local_count);
         size += bytes;
         buffer[size++] = (char)(heredoc->end_word_indentation_allowed | heredoc->allows_interpolation << 1 | heredoc->live_depth << 2);
-        buffer[size++] = (char)(heredoc->started | heredoc->mid_line << 1 | heredoc->escaped_newline << 2 | heredoc->has_pattern_key << 3 | heredoc->bare_pattern_key << 4);
+        buffer[size++] = (char)(heredoc->started | heredoc->mid_line << 1 | heredoc->escaped_newline << 2 | heredoc->has_pattern_key << 3 | heredoc->bare_pattern_key << 4 | explicit_label(heredoc, i) << 5);
         if (extra) memcpy(buffer + size, &heredoc->pattern_key, extra);
         size += extra;
-        buffer[size++] = (char)heredoc->word.size;
-        if (heredoc->word.size) memcpy(&buffer[size], heredoc->word.contents, heredoc->word.size);
-        size += heredoc->word.size;
+        if (explicit_label(heredoc, i)) {
+            memcpy(buffer + size, &heredoc->label, sizeof(uint32_t));
+            size += sizeof(uint32_t);
+        }
     }
 
     return size + write_bindings(buffer + size, room, &scanner->bindings, scanner->open_heredocs.contents, scanner->open_heredocs.size);
@@ -256,20 +260,22 @@ static inline void deserialize(Scanner *scanner, const char *buffer, unsigned le
         heredoc.mid_line = (buffer[size] >> 1) & 1;
         heredoc.escaped_newline = (buffer[size] >> 2) & 1;
         heredoc.has_pattern_key = buffer[size] & 8;
-        heredoc.bare_pattern_key = buffer[size++] & 16;
+        heredoc.bare_pattern_key = buffer[size] & 16;
+        bool label = buffer[size++] & 32;
         if (heredoc.has_pattern_key) {
             memcpy(&heredoc.pattern_key, buffer + size, sizeof(uint32_t));
             size += sizeof(uint32_t);
         }
 
-        uint8_t word_length = buffer[size++];
-        if (word_length) array_extend(&heredoc.word, word_length, buffer + size);
+        if (label) {
+            memcpy(&heredoc.label, buffer + size, sizeof(uint32_t));
+            size += sizeof(uint32_t);
+        } else if (j) heredoc.label = scanner->open_heredocs.contents[j - 1].label + 1;
         if (heredoc.depth == EMPTY_SNAPSHOT) {
             heredoc.depth = UINT8_MAX;
             if (heredoc.started) heredoc.live_depth = 0;
             else heredoc.saved = (Bindings){.scope_count = 1, .scopes = {ISOLATED_SCOPE}};
         }
-        size += word_length;
         array_push(&scanner->open_heredocs, heredoc);
     }
 
@@ -1066,8 +1072,7 @@ static inline void push_heredoc_word_char(String *word, int32_t c) {
     array_extend(word, length, bytes);
 }
 
-// Returns whether the label is quoted, which lets it be empty.
-static inline bool scan_heredoc_word(TSLexer *lexer, Heredoc *heredoc) {
+static inline bool scan_heredoc_word(Scanner *scanner, TSLexer *lexer, Heredoc *heredoc) {
     String word = array_new();
     int32_t quote = 0;
 
@@ -1096,9 +1101,11 @@ static inline bool scan_heredoc_word(TSLexer *lexer, Heredoc *heredoc) {
             break;
     }
 
-    heredoc->word = word;
+    if (!word.size && !quote) return false;
+    heredoc->label = scanner->labels.size;
+    array_push(&scanner->labels, word);
     heredoc->allows_interpolation = quote != '\'';
-    return quote != 0;
+    return true;
 }
 
 static inline bool scan_short_interpolation(TSLexer *lexer, const bool has_content, const TSSymbol content_symbol) {
@@ -1140,8 +1147,7 @@ static inline bool scan_short_interpolation(TSLexer *lexer, const bool has_conte
 }
 
 // Probe one physical line without moving the preceding content token's endpoint.
-static inline bool scan_terminator(TSLexer *lexer, const Heredoc *heredoc, bool has_content) {
-    const String *word = &heredoc->word;
+static inline bool scan_terminator(TSLexer *lexer, const Heredoc *heredoc, const String *word, bool has_content) {
     if (heredoc->end_word_indentation_allowed) {
         while (lexer->lookahead != '\n' && is_ascii_space(lexer->lookahead)) {
             bool cr = lexer->lookahead == '\r';
@@ -1234,7 +1240,7 @@ static inline bool scan_heredoc_content(Scanner *scanner, TSLexer *lexer) {
 
     for (;;) {
         if (candidate) {
-            if (scan_terminator(lexer, heredoc, has_content)) {
+            if (scan_terminator(lexer, heredoc, array_get(&scanner->labels, heredoc->label), has_content)) {
                 if (has_content) break;
                 bool continued = heredoc->escaped_newline;
                 if (continued) {
@@ -1252,7 +1258,6 @@ static inline bool scan_heredoc_content(Scanner *scanner, TSLexer *lexer) {
                 if (heredoc->depth == UINT8_MAX) scanner->bindings = heredoc->saved;
                 if (heredoc->has_pattern_key && pattern_value_omitted(lexer, heredoc->bare_pattern_key))
                     bind_local(&scanner->bindings, heredoc->pattern_key);
-                array_delete(&heredoc->word);
                 array_erase(&scanner->open_heredocs, index);
                 // A queued body inherits the previous terminator's unconsumed break, even for an empty label.
                 if (scanner->open_heredocs.size && !scanner->open_heredocs.contents[0].started) {
@@ -1759,11 +1764,7 @@ static inline bool scan(Scanner *scanner, TSLexer *lexer, const bool *valid_symb
                 heredoc.end_word_indentation_allowed = true;
             }
 
-            bool quoted = scan_heredoc_word(lexer, &heredoc);
-            if (heredoc.word.size == 0 && !quoted) {
-                array_delete(&heredoc.word);
-                return false;
-            }
+            if (!scan_heredoc_word(scanner, lexer, &heredoc)) return false;
             // A heredoc opened in the interpolation of a body being read (`#{<<~INNER}`) starts its body on the next line of
             // that body, before the rest of it.
             uint32_t pending = 0;
@@ -1819,6 +1820,9 @@ void tree_sitter_ruby_external_scanner_deserialize(void *payload, const char *bu
 }
 
 void tree_sitter_ruby_external_scanner_destroy(void *payload) {
-    reset(payload);
+    Scanner *scanner = payload;
+    for (uint32_t i = 0; i < scanner->labels.size; i++) array_delete(array_get(&scanner->labels, i));
+    array_delete(&scanner->labels);
+    reset(scanner);
     ts_free(payload);
 }

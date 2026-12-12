@@ -21,8 +21,9 @@ logical operator (Ruby 4.0), and Unicode symbols, and ends line comments at incl
 [WillBooster/tree-sitter](https://github.com/WillBooster/tree-sitter), whose compact parse tables make the
 parser smaller. The parser carries that fork's own ABI number (`0x5742000e`); upstream's tree-sitter runtime and
 incompatible ABI versions of the fork's runtime reject it.
-If the open heredocs and literals cannot fit the runtime's serialization buffer, the scanner drops them, so their
-bodies are parsed as code instead of aborting the process.
+Each full parse stores heredoc labels once per scanned opener. The scanner's fixed-size buffer holds queue
+entries and literal state, with remaining space used for local bindings. Very large queues or deep nesting
+can still exceed this capacity and lose binding or literal information.
 
 ## Support Scope
 
