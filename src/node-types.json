@@ -1288,6 +1288,10 @@
           {
             "type": "operator",
             "named": true
+          },
+          {
+            "type": "super",
+            "named": true
           }
         ]
       },

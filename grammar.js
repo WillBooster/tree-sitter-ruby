@@ -312,16 +312,19 @@ module.exports = grammar({
         $._scope_close
       ),
 
-    return_command: ($) => prec.left(seq('return', alias($.command_argument_list, $.argument_list))),
+    return_command: ($) =>
+      prec.left(seq('return', optional($._operand_heredoc), alias($.command_argument_list, $.argument_list))),
     yield_command: ($) => prec.left(seq('yield', alias($.command_argument_list, $.argument_list))),
-    break_command: ($) => prec.left(seq('break', alias($.command_argument_list, $.argument_list))),
-    next_command: ($) => prec.left(seq('next', alias($.command_argument_list, $.argument_list))),
-    return: ($) => prec.left(seq('return', optional($._jump_arguments))),
+    break_command: ($) =>
+      prec.left(seq('break', optional($._operand_heredoc), alias($.command_argument_list, $.argument_list))),
+    next_command: ($) =>
+      prec.left(seq('next', optional($._operand_heredoc), alias($.command_argument_list, $.argument_list))),
+    return: ($) => prec.left(seq('return', optional($.argument_list))),
     yield: ($) => prec.left(seq('yield', optional($.argument_list))),
     _return_statement_group: ($) =>
       seq(token.immediate('('), optional($._statement), $._terminator, optional($._statements), ')'),
-    break: ($) => prec.left(seq('break', optional($._jump_arguments))),
-    next: ($) => prec.left(seq('next', optional($._jump_arguments))),
+    break: ($) => prec.left(seq('break', optional($.argument_list))),
+    next: ($) => prec.left(seq('next', optional($.argument_list))),
     redo: ($) => prec.left(seq('redo', optional($.argument_list))),
     retry: ($) => prec.left(seq('retry', optional($.argument_list))),
 
@@ -740,7 +743,7 @@ module.exports = grammar({
         choice(
           $._call,
           $._chained_command_call,
-          field('method', choice($.identifier, $.constant, $._function_identifier))
+          field('method', choice($.identifier, $.constant, $.super, $._function_identifier))
         ),
         field('arguments', alias($.command_argument_list, $.argument_list))
       ),
@@ -749,7 +752,7 @@ module.exports = grammar({
       const receiver = choice(
         $._call,
         $._chained_command_call,
-        field('method', choice($.identifier, $.constant, $._function_identifier))
+        field('method', choice($.identifier, $.constant, $.super, $._function_identifier))
       );
       const args = field('arguments', alias($.command_argument_list, $.argument_list));
       const block = field('block', $.block);
@@ -788,7 +791,10 @@ module.exports = grammar({
     },
 
     call: ($) => {
-      const receiver = choice($._call, field('method', choice($.identifier, $.constant, $._function_identifier)));
+      const receiver = choice(
+        $._call,
+        field('method', choice($.identifier, $.constant, $.super, $._function_identifier))
+      );
 
       const args = field('arguments', $.argument_list);
       const receiverArguments = seq(
@@ -806,11 +812,6 @@ module.exports = grammar({
         prec(PREC.DO_BLOCK, seq(receiver, doBlock))
       );
     },
-
-    _jump_arguments: ($) =>
-      choice($.argument_list, seq($._operand_heredoc, alias($._heredoc_argument_list, $.argument_list))),
-
-    _heredoc_argument_list: ($) => prec.right(commaSep1($._arg)),
 
     command_argument_list: ($) => prec.right(commaSep1($._argument)),
 
