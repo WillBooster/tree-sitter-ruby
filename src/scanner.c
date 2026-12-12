@@ -498,10 +498,11 @@ static void skip_document(TSLexer *lexer) {
 
 static bool binding_line_break(TSLexer *lexer) {
     bool newline = lexer->lookahead == '#' || lexer->lookahead == '\n';
-    while (lexer->lookahead == '#' || lexer->lookahead == '\n') {
+    for (;;) {
         if (lexer->lookahead == '#') scan_line_comment(lexer);
-        else advance(lexer);
-        if (lexer->lookahead == '=' && is_at_line_start(lexer)) skip_document(lexer);
+        else if (lexer->lookahead == '\n') advance(lexer);
+        else if (lexer->lookahead == '=' && is_at_line_start(lexer)) skip_document(lexer);
+        else break;
         scan_inline_space(lexer);
     }
     return newline;
