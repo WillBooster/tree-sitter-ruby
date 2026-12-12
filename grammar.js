@@ -56,7 +56,7 @@ function characterClass(ranges) {
 module.exports = grammar({
   name: 'ruby',
   conflicts: ($) => [[$.scope_resolution, $._call_prefix]],
-  inline: ($) => [$._call_operator, $._method_identifier],
+  inline: ($) => [$._command_head, $._call_operator, $._method_identifier],
   externals: ($) => [
     $._line_break,
     $._no_line_break,
@@ -757,14 +757,12 @@ module.exports = grammar({
         )
       ),
 
-    command_call: ($) =>
-      seq(
-        choice($._call, field('method', choice($._callable, $._function_identifier))),
-        field('arguments', alias($.command_argument_list, $.argument_list))
-      ),
+    _command_head: ($) => choice($._call, field('method', choice($._callable, $._function_identifier))),
+
+    command_call: ($) => seq($._command_head, field('arguments', alias($.command_argument_list, $.argument_list))),
 
     call: ($) => {
-      const receiver = choice($._call, field('method', choice($._callable, $._function_identifier)));
+      const receiver = $._command_head;
 
       const args = field('arguments', $.argument_list);
       const commandArgs = field('arguments', alias($.command_argument_list, $.argument_list));
