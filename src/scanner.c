@@ -705,14 +705,13 @@ static inline bool follows_modulo_operand(TSLexer *lexer) {
     static const char operators[] = "+-*/%&|^=<>!";
     lexer->mark_end(lexer);
     if (!lexer->lookahead || !strchr(operators, lexer->lookahead)) return false;
-    do {
-        advance(lexer);
-    } while (lexer->lookahead && strchr(operators, lexer->lookahead));
+    while (lexer->lookahead && strchr(operators, lexer->lookahead)) advance(lexer);
     if (lexer->lookahead != ' ') return false;
-    do {
-        advance(lexer);
-    } while (lexer->lookahead == ' ');
-    return is_iden_char(lexer->lookahead) || lexer->lookahead == '"' || lexer->lookahead == '\'';
+    while (lexer->lookahead == ' ') advance(lexer);
+    if (!is_iden_char(lexer->lookahead)) return lexer->lookahead == '"' || lexer->lookahead == '\'';
+    char word[MAX_KEYWORD_LENGTH + 1] = {0};
+    scan_local_name(lexer, word);
+    return !is_keyword(word);
 }
 
 static inline bool scan_open_delimiter(Scanner *scanner, TSLexer *lexer, Literal *literal, const bool *valid_symbols) {
@@ -937,7 +936,10 @@ static inline bool scan_open_delimiter(Scanner *scanner, TSLexer *lexer, Literal
             if (valid_symbols[FORWARD_SLASH] && literal->open_delimiter == ' ' && follows_modulo_operand(lexer)) {
                 return false;
             }
-            if (literal->open_delimiter == '\r' && lexer->lookahead == '\n') advance(lexer);
+            if (literal->open_delimiter == '\r' && lexer->lookahead == '\n') {
+                literal->open_delimiter = literal->close_delimiter = '\n';
+                advance(lexer);
+            }
             return true;
 
         default:
@@ -1224,14 +1226,22 @@ static inline bool scan_literal_content(Scanner *scanner, TSLexer *lexer, const 
             lexer->result_symbol = WORD_SEPARATOR;
             return true;
         }
-        if (lexer->lookahead == literal->close_delimiter) {
+        bool crlf = literal->close_delimiter == '\n' && lexer->lookahead == '\r';
+        if (crlf) {
             lexer->mark_end(lexer);
+            advance(lexer);
+            if (lexer->lookahead != '\n') {
+                has_content = true;
+                continue;
+            }
+        }
+        if (lexer->lookahead == literal->close_delimiter) {
+            if (!crlf) lexer->mark_end(lexer);
             if (literal->nesting_depth == 1) {
                 if (has_content) {
                     lexer->result_symbol = STRING_CONTENT;
                 } else {
                     advance(lexer);
-                    if (literal->close_delimiter == '\r' && lexer->lookahead == '\n') advance(lexer);
                     if (literal->type == REGEX_START) {
                         while (iswlower(lexer->lookahead)) {
                             advance(lexer);
