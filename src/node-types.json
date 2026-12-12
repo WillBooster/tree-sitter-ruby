@@ -2180,7 +2180,7 @@
       "required": true,
       "types": [
         {
-          "type": "_arg",
+          "type": "_statement",
           "named": true
         }
       ]
@@ -3269,7 +3269,7 @@
         "required": true,
         "types": [
           {
-            "type": "_arg",
+            "type": "_expression",
             "named": true
           }
         ]

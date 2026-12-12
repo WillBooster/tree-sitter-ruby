@@ -103,3 +103,25 @@ test('returns a beginless range with a heredoc endpoint', () => {
     parser.delete();
   }
 });
+
+test('distinguishes unary command arguments from subtraction in loop and singleton class headers', () => {
+  const parser = new Parser().setLanguage(language);
+  const tree = parser.parse(`for item in batch -1 do
+  p item
+end
+class << target -1
+end
+items = [1]
+for item in items -[1]
+end`)!;
+  try {
+    expect(tree.rootNode.hasError).toBe(false);
+    const [first, second] = tree.rootNode.descendantsOfType('in').filter((node) => node?.isNamed);
+    expect(first?.firstNamedChild?.type).toBe('call');
+    expect(second?.firstNamedChild?.type).toBe('binary');
+    expect(tree.rootNode.descendantsOfType('singleton_class')[0]?.childForFieldName('value')?.type).toBe('call');
+  } finally {
+    tree.delete();
+    parser.delete();
+  }
+});

@@ -310,7 +310,7 @@ module.exports = grammar({
       seq(
         'class',
         alias($._singleton_class_left_angle_left_langle, '<<'),
-        field('value', $._arg),
+        field('value', $._expression),
         $._terminator,
         $._scope_open,
         optional(field('body', $.body_statement)),
@@ -368,7 +368,7 @@ module.exports = grammar({
         field('body', $.do)
       ),
 
-    in: ($) => seq('in', $._arg),
+    in: ($) => seq('in', $._statement),
     do: ($) => seq(choice(seq('do', optional($._terminator)), $._terminator), optional($._statements), 'end'),
 
     case: ($) =>
