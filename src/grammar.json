@@ -8616,10 +8616,6 @@
                     "members": [
                       {
                         "type": "PATTERN",
-                        "value": "\\r\\n"
-                      },
-                      {
-                        "type": "PATTERN",
                         "value": "[^\\\\]"
                       },
                       {

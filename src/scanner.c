@@ -90,6 +90,8 @@ enum { ISOLATED_SCOPE = 0x80, MAX_LOCALS = ISOLATED_SCOPE - 1, MAX_SCOPES = 16 }
 
 typedef struct {
     bool has_leading_whitespace;
+    // The continuation decision depends only on source bytes, so parse branches share it across deserialization.
+    uint32_t continued_start, continued_end;
     Array(Literal) literal_stack;
     Array(Heredoc) open_heredocs;
     // Hashes of the names bound by assignments and parameters, oldest first. The parser opens a scope at each
@@ -357,7 +359,7 @@ static inline uint32_t scan_local_name(TSLexer *lexer, char word[MAX_KEYWORD_LEN
     uint32_t length = 0;
     while (is_iden_char(lexer->lookahead)) {
         if (length < MAX_KEYWORD_LENGTH) {
-            word[length] = (char)lexer->lookahead;
+            word[length] = lexer->lookahead < 128 ? (char)lexer->lookahead : (char)0xff;
         }
         hash = hash_character(hash, lexer->lookahead);
         length++;
@@ -1250,12 +1252,20 @@ static inline bool scan(Scanner *scanner, TSLexer *lexer, const bool *valid_symb
     switch (lexer->lookahead) {
         case '#':
             if (endless && !pending) {
+                TSLexerPosition start, end;
+                lexer->get_position(lexer, &start);
+                if (start.bytes >= scanner->continued_start && start.bytes < scanner->continued_end) return false;
                 lexer->mark_end_at(lexer, &before_space);
                 do {
                     if (scan_line_comment(lexer)) return false;
                     while (is_ascii_space(lexer->lookahead)) advance(lexer);
                 } while (lexer->lookahead == '#');
-                if (continues_expression(lexer)) return false;
+                lexer->get_position(lexer, &end);
+                if (continues_expression(lexer)) {
+                    scanner->continued_start = start.bytes;
+                    scanner->continued_end = end.bytes;
+                    return false;
+                }
                 return scan_scope_token(scanner, lexer, valid_symbols);
             }
             if (!raw_data && valid_symbols[LINE_COMMENT] && scan_line_comment(lexer)) {
