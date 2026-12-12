@@ -13,6 +13,8 @@ beforeAll(async () => {
 });
 
 test.each([
+  'def limits = 1...\nunless closed? then 10 end',
+  'def settings = build visible:\nunless hidden? then true end',
   'def obj.method; end\ndef other.method = value\ndef Obj.method; end\n',
   'def f; yield 1; end\nfoo(2)\n',
   'foo(1)\nfoo bar 2\ndef f; yield 3; end\nx in Integer\nvalue => Integer\n',

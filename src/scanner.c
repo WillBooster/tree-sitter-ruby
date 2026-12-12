@@ -688,7 +688,7 @@ static inline bool scan_whitespace(Scanner *scanner, TSLexer *lexer, const bool 
                     // Keep the saved LINE_BREAK endpoint, but exclude this newline from a following external token.
                     lexer->advance(lexer, true);
                     crossed_newline = true;
-                } else if (valid_symbols[NO_LINE_BREAK] && line_break && !crossed_newline) {
+                } else if (valid_symbols[NO_LINE_BREAK] && valid_symbols[LINE_BREAK] && !crossed_newline) {
                     // A shorthand pair at the end of a line (`log user:`) takes its value from the next line,
                     // unless that line starts a clause of the enclosing statement.
                     skip(scanner, lexer);
@@ -1646,8 +1646,8 @@ static inline bool scan(Scanner *scanner, TSLexer *lexer, const bool *valid_symb
         }
         if (endless && lexer->lookahead != '?' && lexer->lookahead != '!' &&
             ((clause_keyword(word) && strcmp(word, "rescue")) || !strcmp(word, "then") ||
-            !strcmp(word, "if") || !strcmp(word, "unless") || !strcmp(word, "while") ||
-            !strcmp(word, "until") || !strcmp(word, "and") || !strcmp(word, "or"))) {
+            !strcmp(word, "and") || !strcmp(word, "or") || (!valid_symbols[NO_LINE_BREAK] &&
+            (!strcmp(word, "if") || !strcmp(word, "unless") || !strcmp(word, "while") || !strcmp(word, "until"))))) {
             if (lexer->lookahead == ':' && scan_suffixed_word_rest(lexer, valid_symbols)) return true;
             lexer->mark_end_at(lexer, &start);
             return scan_scope_token(scanner, lexer, valid_symbols);
