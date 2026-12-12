@@ -699,6 +699,22 @@ static inline void scan_symbol_name_suffix(TSLexer *lexer) {
     }
 }
 
+// Multiple assignment can bind a local outside the scanner's table. In `n %r + 1` the second
+// space cannot end a regex because the integer would be adjacent to it.
+static inline bool follows_modulo_operand(TSLexer *lexer) {
+    static const char operators[] = "+-*/%&|^=<>!";
+    lexer->mark_end(lexer);
+    if (!lexer->lookahead || !strchr(operators, lexer->lookahead)) return false;
+    do {
+        advance(lexer);
+    } while (lexer->lookahead && strchr(operators, lexer->lookahead));
+    if (lexer->lookahead != ' ') return false;
+    do {
+        advance(lexer);
+    } while (lexer->lookahead == ' ');
+    return is_iden_char(lexer->lookahead) || lexer->lookahead == '"' || lexer->lookahead == '\'';
+}
+
 static inline bool scan_open_delimiter(Scanner *scanner, TSLexer *lexer, Literal *literal, const bool *valid_symbols) {
     switch (lexer->lookahead) {
         case '"':
@@ -918,6 +934,9 @@ static inline bool scan_open_delimiter(Scanner *scanner, TSLexer *lexer, Literal
             }
 
             advance(lexer);
+            if (valid_symbols[FORWARD_SLASH] && literal->open_delimiter == ' ' && follows_modulo_operand(lexer)) {
+                return false;
+            }
             if (literal->open_delimiter == '\r' && lexer->lookahead == '\n') advance(lexer);
             return true;
 
