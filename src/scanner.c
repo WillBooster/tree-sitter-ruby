@@ -1453,13 +1453,17 @@ static inline bool scan(Scanner *scanner, TSLexer *lexer, const bool *valid_symb
     if (!error_recovery && (endless || valid_symbols[LOCAL_VARIABLE] || valid_symbols[PARAMETER_BINDING] || pattern_key) &&
         (lexer->lookahead == '_' || (lexer->lookahead >= 'a' && lexer->lookahead <= 'z') || (lexer->lookahead > 0x7f && !ruby_unicode_uppercase(lexer->lookahead)))) {
         char word[MAX_KEYWORD_LENGTH + 1] = {0};
-        if (endless) lexer->mark_end(lexer);
+        TSLexerCheckpoint start;
+        if (endless) lexer->get_checkpoint(lexer, &start);
         uint32_t hash = scan_local_name(lexer, word);
-        if (endless && lexer->lookahead != '?' && lexer->lookahead != '!' && (lexer->lookahead != ':' || !valid_symbols[HASH_KEY_SYMBOL]) &&
+        if (endless && lexer->lookahead != '?' && lexer->lookahead != '!' &&
             ((clause_keyword(word) && strcmp(word, "rescue")) || !strcmp(word, "then") ||
             !strcmp(word, "if") || !strcmp(word, "unless") || !strcmp(word, "while") ||
-            !strcmp(word, "until") || !strcmp(word, "and") || !strcmp(word, "or")))
+            !strcmp(word, "until") || !strcmp(word, "and") || !strcmp(word, "or"))) {
+            if (lexer->lookahead == ':' && scan_suffixed_word_rest(lexer, valid_symbols)) return true;
+            lexer->mark_end_at(lexer, &start);
             return scan_scope_token(scanner, lexer, valid_symbols);
+        }
         if (endless && !valid_symbols[LOCAL_VARIABLE]) return false;
         lexer->mark_end(lexer);
         if (valid_symbols[PARAMETER_BINDING]) {
