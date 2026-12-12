@@ -13,6 +13,7 @@ beforeAll(async () => {
 });
 
 test.each([
+  'p(<<DOC, def # note\ntext\nDOC\n(obj).ready = true)\n',
   'p(<<DOC, class C \\\ntext\nDOC\n< Object\nend)\np(<<DOC, class D \\\n< Object\nDOC\n< Object\nend)\nobj = Object.new\np(<<TEXT, def\nsome document\nTEXT\n (obj).ready = true)\n',
   'def limits = 1...\nunless closed? then 10 end',
   'def settings = build visible:\nunless hidden? then true end',
