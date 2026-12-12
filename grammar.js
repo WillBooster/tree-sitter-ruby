@@ -55,7 +55,7 @@ function characterClass(ranges) {
 // oxlint-disable-next-line unicorn/prefer-module -- This package is CommonJS, so tree-sitter loads grammar.js as CommonJS.
 module.exports = grammar({
   name: 'ruby',
-  inline: ($) => [$._statement_expression, $._call_operator, $._assignment_value, $._method_identifier],
+  inline: ($) => [$._call_operator, $._method_identifier],
   externals: ($) => [
     $._line_break,
     $._no_line_break,
@@ -171,7 +171,7 @@ module.exports = grammar({
         $._statement_expression
       ),
 
-    _statement_expression: ($) => choice($.match_pattern, $._expression),
+    _statement_expression: ($) => prec.left(choice($.match_pattern, $._expression)),
 
     method: ($) => seq('def', $._scope_open, $._method_rest, $._scope_close),
 
@@ -324,7 +324,7 @@ module.exports = grammar({
         $._scope_close
       ),
 
-    _jump_command_arguments: ($) => seq(optional($._operand_heredoc), alias($.command_argument_list, $.argument_list)),
+    _jump_command_arguments: ($) => choice($._operand_heredoc, alias($.command_argument_list, $.argument_list)),
     return_command: ($) => prec.left(seq('return', $._jump_command_arguments)),
     yield_command: ($) => prec.left(seq('yield', alias($.command_argument_list, $.argument_list))),
     break_command: ($) => prec.left(seq('break', $._jump_command_arguments)),
@@ -820,7 +820,8 @@ module.exports = grammar({
 
     _command_rhs: ($) =>
       prec.right(PREC.ASSIGN, choice($._expression, alias($.rescue_modifier_expression, $.rescue_modifier))),
-    _assignment_value: ($) => choice($._arg, alias($._splat_value, $.splat_argument), $.right_assignment_list),
+    _arg_rhs: ($) => prec.right(PREC.ASSIGN, choice($._arg, alias($.rescue_modifier_arg, $.rescue_modifier))),
+    _assignment_value: ($) => choice($._arg_rhs, alias($._splat_value, $.splat_argument), $.right_assignment_list),
     assignment: ($) => prec.right(PREC.ASSIGN, seq(field('left', $._lhs), '=', field('right', $._assignment_value))),
     _multiple_assignment: ($) =>
       prec.right(
@@ -840,7 +841,7 @@ module.exports = grammar({
         seq(
           field('left', $._lhs),
           field('operator', choice('+=', '-=', '*=', '**=', '/=', '||=', '|=', '&&=', '&=', '%=', '>>=', '<<=', '^=')),
-          field('right', $._arg)
+          field('right', $._arg_rhs)
         )
       ),
 
@@ -862,7 +863,7 @@ module.exports = grammar({
 
     range: ($) => {
       const begin = field('begin', $._arg);
-      const end = seq(optional($._operand_heredoc), field('end', $._arg));
+      const end = choice($._operand_heredoc, field('end', $._arg));
       const operator = field('operator', choice('..', '...'));
       // `_no_line_break` never matches; it tells the scanner that the end may follow on the next line.
       return prec.right(
