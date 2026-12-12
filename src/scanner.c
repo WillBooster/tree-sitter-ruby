@@ -498,11 +498,11 @@ static bool document_marker(TSLexer *lexer, const char *marker) {
     return is_ascii_space(lexer->lookahead) || lexer->eof(lexer);
 }
 
-static BindingTrivia scan_equals(TSLexer *lexer) {
-    bool line_start = lexer_position(lexer).column == 0;
+static BindingTrivia scan_equals(TSLexer *lexer, bool allow_document) {
+    bool document_start = allow_document && lexer_position(lexer).column == 0;
     advance(lexer);
     if (lexer->lookahead == '>' || lexer->lookahead == '=' || lexer->lookahead == '~') return OTHER_OPERATOR;
-    if (!line_start || lexer->is_at_included_range_start(lexer) || !document_marker(lexer, "begin")) return ASSIGNMENT_SIGN;
+    if (!document_start || lexer->is_at_included_range_start(lexer) || !document_marker(lexer, "begin")) return ASSIGNMENT_SIGN;
     while (document_line(lexer)) {
         if (!document_marker(lexer, "=end")) continue;
         document_line(lexer);
@@ -519,7 +519,7 @@ static BindingTrivia binding_trivia(TSLexer *lexer, bool pending) {
         if (lexer->lookahead == '#') scan_line_comment(lexer);
         else if (lexer->lookahead == '\n') advance(lexer);
         else if (lexer->lookahead == '=') {
-            BindingTrivia token = scan_equals(lexer);
+            BindingTrivia token = scan_equals(lexer, true);
             if (token != INLINE_TRIVIA) return token;
         } else break;
         scan_inline_space(lexer);
@@ -1484,10 +1484,10 @@ static inline bool scan(Scanner *scanner, TSLexer *lexer, const bool *valid_symb
             if (lexer->lookahead == '=') {
                 // The grammar's document token leaves the newline for the pending operand or enclosing clause.
                 lexer->mark_end(lexer);
-                BindingTrivia token = scan_equals(lexer);
+                BindingTrivia token = scan_equals(lexer, !valid_symbols[NO_LINE_BREAK]);
                 if (endless && !valid_symbols[COMMAND_SCOPE_CLOSE] && token == OTHER_OPERATOR && lexer->lookahead == '>')
                     return scan_scope_token(scanner, lexer, valid_symbols);
-                if (valid_symbols[NO_LINE_BREAK] || token != INLINE_TRIVIA) return false;
+                if (token != INLINE_TRIVIA) return false;
             } else if (!scan_included_comment(scanner, lexer)) return false;
             lexer->mark_end(lexer);
             lexer->result_symbol = LINE_COMMENT;
