@@ -304,14 +304,21 @@ static inline void bind_local(Bindings *bindings, uint32_t hash) {
 
 static void save_pending_bindings(Scanner *scanner) {
     Heredoc *previous = NULL;
+    uint8_t first = first_visible_local(&scanner->bindings);
     for (uint32_t i = 0; i < scanner->open_heredocs.size; i++) {
         Heredoc *h = array_get(&scanner->open_heredocs, i);
         if (!h->started && h->allows_interpolation && h->depth == scanner->bindings.scope_count) {
             if (previous) previous->next_in_scope = (uint8_t)(h - previous);
             previous = h;
             uint8_t at_opener = h->saved.local_count;
-            h->saved = scanner->bindings;
-            h->saved.local_count = at_opener;
+            h->saved.scope_count = 1;
+            h->saved.scopes[0] = scanner->bindings.scopes[h->depth - 1] & ISOLATED_SCOPE;
+            // Earlier bodies pass on their bindings, so only the names added between openers need storage here.
+            if (first < at_opener && at_opener <= scanner->bindings.local_count) {
+                h->saved.local_count = at_opener - first;
+                memcpy(h->saved.locals, scanner->bindings.locals + first, h->saved.local_count * sizeof(uint32_t));
+                first = at_opener;
+            } else h->saved.local_count = 0;
             h->depth = UINT8_MAX;
         }
     }
