@@ -1046,6 +1046,8 @@ static inline bool scan_heredoc_content(Scanner *scanner, TSLexer *lexer) {
     bool has_content = false;
     if (look_for_heredoc_end && heredoc->escaped_newline && is_at_line_start(lexer)) {
         scan_heredoc_indent(lexer, heredoc);
+        has_content = !is_at_line_start(lexer);
+        if (has_content) lexer->mark_end(lexer);
     }
     heredoc->mid_line = false;
 
