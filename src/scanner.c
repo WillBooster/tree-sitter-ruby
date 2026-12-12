@@ -1705,7 +1705,6 @@ static inline bool scan(Scanner *scanner, TSLexer *lexer, const bool *valid_symb
             lexer->mark_end_at(lexer, after_operand_newline && !pending ? &before_space : &start);
             return scan_scope_token(scanner, lexer, valid_symbols);
         }
-        if (endless && !valid_symbols[LOCAL_VARIABLE]) return false;
         lexer->mark_end(lexer);
         if (valid_symbols[PARAMETER_BINDING]) {
             // Keywords that can follow where a parameter may start (`-> do`, `**nil`), unless they label a keyword

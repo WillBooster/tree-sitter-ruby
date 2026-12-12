@@ -725,7 +725,7 @@ x = not foo a, 2
 Negated pattern inside a command argument
 =============================================
 
-def check = assert not x in String
+def check = assert not x in String, *rest
 
 ---
 
@@ -738,4 +738,7 @@ def check = assert not x in String
         (unary
           operand: (test_pattern
             value: (identifier)
-            pattern: (constant)))))))
+            pattern: (array_pattern
+              (constant)
+              (splat_parameter
+                name: (identifier)))))))))
