@@ -479,23 +479,29 @@ static bool scan_inline_space(TSLexer *lexer) {
     return gap;
 }
 
-static bool skip_document(TSLexer *lexer) {
-    char word[MAX_KEYWORD_LENGTH + 1];
+static bool document_line(TSLexer *lexer) {
+    if (lexer->is_at_included_range_start(lexer) || lexer->eof(lexer)) return false;
+    if (lexer->lookahead != '\n') scan_line_comment(lexer);
+    if (lexer->lookahead != '\n' || lexer->is_at_included_range_start(lexer)) return false;
     advance(lexer);
-    scan_local_name(lexer, word);
-    if (strcmp(word, "begin") || !is_ascii_space(lexer->lookahead)) return false;
-    while (!lexer->eof(lexer)) {
-        if (lexer->lookahead != '\n') scan_line_comment(lexer);
-        if (lexer->eof(lexer)) return false;
+    return !lexer->is_at_included_range_start(lexer);
+}
+
+static bool document_marker(TSLexer *lexer, const char *marker) {
+    while (*marker) {
+        if (lexer->lookahead != *marker++) return false;
         advance(lexer);
-        if (lexer->lookahead != '=') continue;
-        advance(lexer);
-        scan_local_name(lexer, word);
-        if (!strcmp(word, "end") && is_ascii_space(lexer->lookahead)) {
-            if (lexer->lookahead != '\n') scan_line_comment(lexer);
-            if (!lexer->eof(lexer)) advance(lexer);
-            return true;
-        }
+        if (lexer->is_at_included_range_start(lexer)) return !*marker;
+    }
+    return is_ascii_space(lexer->lookahead) || lexer->eof(lexer);
+}
+
+static bool skip_document(TSLexer *lexer) {
+    if (!document_marker(lexer, "=begin")) return false;
+    while (document_line(lexer)) {
+        if (!document_marker(lexer, "=end")) continue;
+        document_line(lexer);
+        return true;
     }
     return false;
 }
