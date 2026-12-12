@@ -333,26 +333,14 @@ static inline bool is_keyword(const char *word) {
 }
 
 static inline uint8_t encode_utf8(int32_t c, char bytes[4]) {
-    if (c < 0x80) {
-        bytes[0] = (char)c;
-        return 1;
+    static const uint8_t prefix[] = {0, 0, 0xc0, 0xe0, 0xf0};
+    uint8_t length = 1 + (c >= 0x80) + (c >= 0x800) + (c >= 0x10000);
+    for (uint8_t i = length - 1; i > 0; i--) {
+        bytes[i] = (char)(0x80 | (c & 0x3f));
+        c >>= 6;
     }
-    if (c < 0x800) {
-        bytes[0] = (char)(0xc0 | (c >> 6));
-        bytes[1] = (char)(0x80 | (c & 0x3f));
-        return 2;
-    }
-    if (c < 0x10000) {
-        bytes[0] = (char)(0xe0 | (c >> 12));
-        bytes[1] = (char)(0x80 | ((c >> 6) & 0x3f));
-        bytes[2] = (char)(0x80 | (c & 0x3f));
-        return 3;
-    }
-    bytes[0] = (char)(0xf0 | (c >> 18));
-    bytes[1] = (char)(0x80 | ((c >> 12) & 0x3f));
-    bytes[2] = (char)(0x80 | ((c >> 6) & 0x3f));
-    bytes[3] = (char)(0x80 | (c & 0x3f));
-    return 4;
+    bytes[0] = (char)(prefix[length] | c);
+    return length;
 }
 
 static uint32_t hash_character(uint32_t hash, int32_t c) {
@@ -456,16 +444,38 @@ static bool scan_unicode_key_escape(TSLexer *lexer, uint32_t *hash) {
     return true;
 }
 
-static bool hash_key_escape(TSLexer *lexer, uint32_t *hash) {
+static uint8_t read_key_byte(TSLexer *lexer) {
     int32_t c = lexer->lookahead;
+    bool meta = c == 'M';
+    if (meta) {
+        advance(lexer);
+        if (lexer->lookahead != '-') return 0;
+        advance(lexer);
+        c = lexer->lookahead;
+        advance(lexer);
+        if (c != '\\') return c | 0x80;
+        c = lexer->lookahead;
+    }
     bool octal = c >= '0' && c <= '7';
     if (!octal) advance(lexer);
-    if (c == 'u' && lexer->lookahead == '{') return scan_unicode_key_escape(lexer, hash);
-    if (c == '\r' && lexer->lookahead == '\n') advance(lexer);
-    else if (octal || c == 'x') {
-        uint8_t byte = octal ? read_key_escape(lexer, 8, 3) : read_key_escape(lexer, 16, 2);
-        *hash = (*hash ^ byte) * 16777619u;
-    } else if (c != '\n') *hash = hash_character(*hash, c == 'u' ? read_key_escape(lexer, 16, 4) : c);
+    if (octal) c = read_key_escape(lexer, 8, 3);
+    else if (c == 'x') c = read_key_escape(lexer, 16, 2);
+    return meta ? c | 0x80 : c;
+}
+
+static bool hash_key_escape(TSLexer *lexer, uint32_t *hash) {
+    int32_t c = lexer->lookahead;
+    if (c > 127) {
+        advance(lexer);
+        *hash = hash_character(*hash, c);
+    } else if (c == 'u') {
+        advance(lexer);
+        if (lexer->lookahead == '{') return scan_unicode_key_escape(lexer, hash);
+        *hash = hash_character(*hash, read_key_escape(lexer, 16, 4));
+    } else if (c == '\r' || c == '\n') {
+        advance(lexer);
+        if (c == '\r' && lexer->lookahead == '\n') advance(lexer);
+    } else *hash = (*hash ^ read_key_byte(lexer)) * 16777619u;
     return true;
 }
 
