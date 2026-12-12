@@ -1101,6 +1101,7 @@ static inline bool scan_terminator(TSLexer *lexer, const Heredoc *heredoc, bool 
 }
 
 static bool pattern_value_omitted(TSLexer *lexer) {
+    scan_inline_space(lexer);
     binding_line_break(lexer);
     if (lexer->lookahead < 128 && strchr(",})];", lexer->lookahead)) return true;
     char word[MAX_KEYWORD_LENGTH + 1];
@@ -1111,9 +1112,10 @@ static bool pattern_value_omitted(TSLexer *lexer) {
 static bool shorthand_key(Scanner *scanner, TSLexer *lexer, const bool *valid_symbols, uint32_t hash) {
     if (lexer->lookahead != ':') return false;
     advance(lexer);
-    scan_inline_space(lexer);
+    while (is_ascii_space(lexer->lookahead) && lexer->lookahead != '\n') advance(lexer);
     bool newline = lexer->lookahead == '#' || lexer->lookahead == '\n';
-    if (newline && !valid_symbols[BARE_PATTERN_KEY]) {
+    bool bare = newline && valid_symbols[BARE_PATTERN_KEY];
+    if (!bare && (newline || lexer->lookahead == '\\')) {
         uint32_t count = 0;
         while (count < scanner->open_heredocs.size && !scanner->open_heredocs.contents[count].started) count++;
         if (count) {
@@ -1123,7 +1125,7 @@ static bool shorthand_key(Scanner *scanner, TSLexer *lexer, const bool *valid_sy
             return true;
         }
     }
-    if (!(newline && valid_symbols[BARE_PATTERN_KEY]) && !pattern_value_omitted(lexer)) return false;
+    if (!bare && !pattern_value_omitted(lexer)) return false;
     bind_local(&scanner->bindings, hash);
     return true;
 }

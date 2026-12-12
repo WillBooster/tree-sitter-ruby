@@ -1401,10 +1401,6 @@
           "value": "module"
         },
         {
-          "type": "SYMBOL",
-          "name": "_scope_open"
-        },
-        {
           "type": "FIELD",
           "name": "name",
           "content": {
@@ -1420,6 +1416,10 @@
               }
             ]
           }
+        },
+        {
+          "type": "SYMBOL",
+          "name": "_class_scope_open"
         },
         {
           "type": "CHOICE",

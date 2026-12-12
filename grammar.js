@@ -320,8 +320,8 @@ module.exports = grammar({
     module: ($) =>
       seq(
         'module',
-        $._scope_open,
         field('name', choice($.constant, $.scope_resolution)),
+        $._class_scope_open,
         optional($._terminator),
         optional(field('body', $.body_statement)),
         'end',
