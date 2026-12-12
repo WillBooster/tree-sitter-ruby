@@ -316,13 +316,11 @@ module.exports = grammar({
         $._scope_close
       ),
 
-    return_command: ($) =>
-      prec.left(seq('return', optional($._operand_heredoc), alias($.command_argument_list, $.argument_list))),
+    _jump_command_arguments: ($) => seq(optional($._operand_heredoc), alias($.command_argument_list, $.argument_list)),
+    return_command: ($) => prec.left(seq('return', $._jump_command_arguments)),
     yield_command: ($) => prec.left(seq('yield', alias($.command_argument_list, $.argument_list))),
-    break_command: ($) =>
-      prec.left(seq('break', optional($._operand_heredoc), alias($.command_argument_list, $.argument_list))),
-    next_command: ($) =>
-      prec.left(seq('next', optional($._operand_heredoc), alias($.command_argument_list, $.argument_list))),
+    break_command: ($) => prec.left(seq('break', $._jump_command_arguments)),
+    next_command: ($) => prec.left(seq('next', $._jump_command_arguments)),
     return: () => prec.left('return'),
     yield: ($) => prec.left(seq('yield', optional($.argument_list))),
     break: () => prec.left('break'),
@@ -349,7 +347,12 @@ module.exports = grammar({
     until: ($) => seq('until', field('condition', $._statement), field('body', $.do)),
 
     for: ($) =>
-      seq('for', field('pattern', choice($._lhs, $.left_assignment_list)), field('value', $.in), field('body', $.do)),
+      seq(
+        'for',
+        field('pattern', choice($._parameter_name, $._lhs, $.left_assignment_list)),
+        field('value', $.in),
+        field('body', $.do)
+      ),
 
     in: ($) => seq('in', $._arg),
     do: ($) => seq(choice(seq('do', optional($._terminator)), $._terminator), optional($._statements), 'end'),
@@ -592,7 +595,7 @@ module.exports = grammar({
 
     exceptions: ($) => commaSep1(choice($._arg, $.splat_argument)),
 
-    exception_variable: ($) => seq('=>', $._lhs),
+    exception_variable: ($) => seq('=>', choice($._parameter_name, $._lhs)),
 
     body_statement: ($) => $._body_statement,
 

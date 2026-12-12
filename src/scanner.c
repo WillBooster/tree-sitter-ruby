@@ -83,7 +83,6 @@ enum { MAX_LOCALS = 32, MAX_SCOPES = 16, ISOLATED_SCOPE = 0x80 };
 
 typedef struct {
     bool has_leading_whitespace;
-    bool operand_heredoc;
     Array(Literal) literal_stack;
     Array(Heredoc) open_heredocs;
     // Hashes of the names bound by assignments and parameters, oldest first. The parser opens a scope at each
@@ -124,11 +123,10 @@ static inline void reset(Scanner *scanner) {
 static inline unsigned serialize(Scanner *scanner, char *buffer) {
     unsigned size = 0;
 
-    if (scanner->literal_stack.size * 5 + 3 >= TREE_SITTER_SERIALIZATION_BUFFER_SIZE) {
+    if (scanner->literal_stack.size * 5 + 2 >= TREE_SITTER_SERIALIZATION_BUFFER_SIZE) {
         return 0;
     }
 
-    buffer[size++] = scanner->operand_heredoc;
     buffer[size++] = (char)scanner->literal_stack.size;
     for (uint32_t i = 0; i < scanner->literal_stack.size; i++) {
         Literal *literal = array_get(&scanner->literal_stack, i);
@@ -176,14 +174,12 @@ static inline unsigned serialize(Scanner *scanner, char *buffer) {
 static inline void deserialize(Scanner *scanner, const char *buffer, unsigned length) {
     unsigned size = 0;
     scanner->has_leading_whitespace = false;
-    scanner->operand_heredoc = false;
     reset(scanner);
 
     if (length == 0) {
         return;
     }
 
-    scanner->operand_heredoc = buffer[size++] != 0;
     uint8_t literal_depth = buffer[size++];
     for (unsigned j = 0; j < literal_depth; j++) {
         Literal literal = {0};
@@ -382,6 +378,15 @@ static inline bool scan_local_variable(Scanner *scanner, TSLexer *lexer, uint32_
         advance(lexer);
     }
     bool operand = gap && lexer->lookahead != 0 && strchr("<+-*&%/[", lexer->lookahead) != NULL && is_local(scanner, hash);
+    // Limit target lookahead to the number of names the scanner can bind.
+    for (unsigned i = 0; i < MAX_LOCALS && lexer->lookahead == ','; i++) {
+        advance(lexer);
+        while (lexer->lookahead == ' ' || lexer->lookahead == '\t') advance(lexer);
+        if (!is_iden_char(lexer->lookahead)) return false;
+        char word[MAX_KEYWORD_LENGTH + 1] = {0};
+        scan_local_name(lexer, word);
+        while (lexer->lookahead == ' ' || lexer->lookahead == '\t') advance(lexer);
+    }
     if (!operand && !scan_assignment(lexer)) {
         return false;
     }
@@ -699,21 +704,6 @@ static inline void scan_symbol_name_suffix(TSLexer *lexer) {
     }
 }
 
-// Multiple assignment can bind a local outside the scanner's table. In `n %r + 1` the second
-// space cannot end a regex because the integer would be adjacent to it.
-static inline bool follows_modulo_operand(TSLexer *lexer) {
-    static const char operators[] = "+-*/%&|^=<>!";
-    lexer->mark_end(lexer);
-    if (!lexer->lookahead || !strchr(operators, lexer->lookahead)) return false;
-    while (lexer->lookahead && strchr(operators, lexer->lookahead)) advance(lexer);
-    if (lexer->lookahead != ' ') return false;
-    while (lexer->lookahead == ' ') advance(lexer);
-    if (!is_iden_char(lexer->lookahead)) return lexer->lookahead == '"' || lexer->lookahead == '\'';
-    char word[MAX_KEYWORD_LENGTH + 1] = {0};
-    scan_local_name(lexer, word);
-    return !is_keyword(word);
-}
-
 static inline bool scan_open_delimiter(Scanner *scanner, TSLexer *lexer, Literal *literal, const bool *valid_symbols) {
     switch (lexer->lookahead) {
         case '"':
@@ -933,9 +923,6 @@ static inline bool scan_open_delimiter(Scanner *scanner, TSLexer *lexer, Literal
             }
 
             advance(lexer);
-            if (valid_symbols[FORWARD_SLASH] && literal->open_delimiter == ' ' && follows_modulo_operand(lexer)) {
-                return false;
-            }
             if (literal->open_delimiter == '\r' && lexer->lookahead == '\n') {
                 literal->open_delimiter = literal->close_delimiter = '\n';
                 advance(lexer);
@@ -1551,7 +1538,7 @@ static inline bool scan(Scanner *scanner, TSLexer *lexer, const bool *valid_symb
                 return false;
             }
             bind_local(scanner, hash);
-            lexer->result_symbol = PARAMETER_BINDING;
+            lexer->result_symbol = valid_symbols[LOCAL_VARIABLE] ? LOCAL_VARIABLE : PARAMETER_BINDING;
             return true;
         }
         if (lexer->lookahead == ':' || lexer->lookahead == '!') {
@@ -1586,15 +1573,6 @@ static inline bool scan(Scanner *scanner, TSLexer *lexer, const bool *valid_symb
         return false;
     }
 
-    if (!error_recovery && valid_symbols[OPERAND_HEREDOC] && lexer->lookahead == '<') {
-        lexer->mark_end(lexer);
-        advance(lexer);
-        if (lexer->lookahead != '<') return false;
-        scanner->operand_heredoc = true;
-        lexer->result_symbol = OPERAND_HEREDOC;
-        return true;
-    }
-
     // Open delimiters for literals
     if (valid_symbols[STRING_START]) {
         Literal literal = {0};
@@ -1603,7 +1581,7 @@ static inline bool scan(Scanner *scanner, TSLexer *lexer, const bool *valid_symb
         if (lexer->lookahead == '<') {
             // As in Ruby, `<<` right after an operand (`list<<item`) or after one that takes no arguments (`"a" <<"b"`) is a
             // shift, not a heredoc.
-            if (!scanner->operand_heredoc && valid_symbols[BINARY_STAR] &&
+            if (!valid_symbols[OPERAND_HEREDOC] && valid_symbols[BINARY_STAR] &&
                 (!scanner->has_leading_whitespace || !valid_symbols[SPLAT_STAR])) {
                 return false;
             }
@@ -1635,7 +1613,6 @@ static inline bool scan(Scanner *scanner, TSLexer *lexer, const bool *valid_symb
             } else {
                 array_push(&scanner->open_heredocs, heredoc);
             }
-            scanner->operand_heredoc = false;
             lexer->result_symbol = HEREDOC_START;
             return true;
         }
