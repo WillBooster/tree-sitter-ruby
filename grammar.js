@@ -788,11 +788,11 @@ module.exports = grammar({
     _ordinary_command: ($) => choice($._bare_command, seq($._call, $._command_arguments)),
     _bare_command: ($) => seq($._bare_method, $._command_arguments),
 
+    _call_with_args: ($) => seq(choice($._command_head, $._call_prefix), field('arguments', $.argument_list)),
     call: ($) => {
       const receiver = $._command_head;
 
-      const args = field('arguments', $.argument_list);
-      const receiverArguments = seq(choice(receiver, $._call_prefix), args);
+      const receiverArguments = $._call_with_args;
 
       const block = field('block', $.block);
       const doBlock = field('block', $.do_block);

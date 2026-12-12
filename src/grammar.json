@@ -5038,34 +5038,38 @@
         }
       ]
     },
+    "_call_with_args": {
+      "type": "SEQ",
+      "members": [
+        {
+          "type": "CHOICE",
+          "members": [
+            {
+              "type": "SYMBOL",
+              "name": "_command_head"
+            },
+            {
+              "type": "SYMBOL",
+              "name": "_call_prefix"
+            }
+          ]
+        },
+        {
+          "type": "FIELD",
+          "name": "arguments",
+          "content": {
+            "type": "SYMBOL",
+            "name": "argument_list"
+          }
+        }
+      ]
+    },
     "call": {
       "type": "CHOICE",
       "members": [
         {
-          "type": "SEQ",
-          "members": [
-            {
-              "type": "CHOICE",
-              "members": [
-                {
-                  "type": "SYMBOL",
-                  "name": "_command_head"
-                },
-                {
-                  "type": "SYMBOL",
-                  "name": "_call_prefix"
-                }
-              ]
-            },
-            {
-              "type": "FIELD",
-              "name": "arguments",
-              "content": {
-                "type": "SYMBOL",
-                "name": "argument_list"
-              }
-            }
-          ]
+          "type": "SYMBOL",
+          "name": "_call_with_args"
         },
         {
           "type": "SEQ",
@@ -5134,30 +5138,8 @@
             "type": "SEQ",
             "members": [
               {
-                "type": "SEQ",
-                "members": [
-                  {
-                    "type": "CHOICE",
-                    "members": [
-                      {
-                        "type": "SYMBOL",
-                        "name": "_command_head"
-                      },
-                      {
-                        "type": "SYMBOL",
-                        "name": "_call_prefix"
-                      }
-                    ]
-                  },
-                  {
-                    "type": "FIELD",
-                    "name": "arguments",
-                    "content": {
-                      "type": "SYMBOL",
-                      "name": "argument_list"
-                    }
-                  }
-                ]
+                "type": "SYMBOL",
+                "name": "_call_with_args"
               },
               {
                 "type": "FIELD",
@@ -5177,30 +5159,8 @@
             "type": "SEQ",
             "members": [
               {
-                "type": "SEQ",
-                "members": [
-                  {
-                    "type": "CHOICE",
-                    "members": [
-                      {
-                        "type": "SYMBOL",
-                        "name": "_command_head"
-                      },
-                      {
-                        "type": "SYMBOL",
-                        "name": "_call_prefix"
-                      }
-                    ]
-                  },
-                  {
-                    "type": "FIELD",
-                    "name": "arguments",
-                    "content": {
-                      "type": "SYMBOL",
-                      "name": "argument_list"
-                    }
-                  }
-                ]
+                "type": "SYMBOL",
+                "name": "_call_with_args"
               },
               {
                 "type": "FIELD",
