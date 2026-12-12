@@ -376,10 +376,6 @@
         {
           "type": "SYMBOL",
           "name": "_command_method_rest"
-        },
-        {
-          "type": "SYMBOL",
-          "name": "_command_scope_close"
         }
       ]
     },
@@ -397,10 +393,6 @@
         {
           "type": "SYMBOL",
           "name": "_command_method_rest"
-        },
-        {
-          "type": "SYMBOL",
-          "name": "_command_scope_close"
         }
       ]
     },
@@ -441,26 +433,48 @@
           "value": "="
         },
         {
-          "type": "FIELD",
-          "name": "body",
-          "content": {
-            "type": "CHOICE",
-            "members": [
-              {
-                "type": "SYMBOL",
-                "name": "_endless_command"
-              },
-              {
-                "type": "ALIAS",
-                "content": {
-                  "type": "SYMBOL",
-                  "name": "_rescued_endless_command"
+          "type": "CHOICE",
+          "members": [
+            {
+              "type": "SEQ",
+              "members": [
+                {
+                  "type": "FIELD",
+                  "name": "body",
+                  "content": {
+                    "type": "SYMBOL",
+                    "name": "_endless_command"
+                  }
                 },
-                "named": true,
-                "value": "rescue_modifier"
-              }
-            ]
-          }
+                {
+                  "type": "SYMBOL",
+                  "name": "_command_scope_close"
+                }
+              ]
+            },
+            {
+              "type": "SEQ",
+              "members": [
+                {
+                  "type": "FIELD",
+                  "name": "body",
+                  "content": {
+                    "type": "ALIAS",
+                    "content": {
+                      "type": "SYMBOL",
+                      "name": "_rescued_endless_command"
+                    },
+                    "named": true,
+                    "value": "rescue_modifier"
+                  }
+                },
+                {
+                  "type": "SYMBOL",
+                  "name": "_scope_close"
+                }
+              ]
+            }
+          ]
         }
       ]
     },
@@ -4149,8 +4163,17 @@
             "type": "FIELD",
             "name": "value",
             "content": {
-              "type": "SYMBOL",
-              "name": "_arg"
+              "type": "CHOICE",
+              "members": [
+                {
+                  "type": "SYMBOL",
+                  "name": "_arg"
+                },
+                {
+                  "type": "SYMBOL",
+                  "name": "_command_definition"
+                }
+              ]
             }
           },
           {

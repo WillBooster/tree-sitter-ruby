@@ -193,17 +193,19 @@ module.exports = grammar({
 
     // An endless definition whose body is a command call (`def name = raise Error, "message"`) ends its statement, so
     // it is no primary expression.
-    _command_method: ($) => seq('def', $._method_scope_open, $._command_method_rest, $._command_scope_close),
+    _command_method: ($) => seq('def', $._method_scope_open, $._command_method_rest),
 
-    _command_singleton_method: ($) =>
-      seq('def', $._singleton_method_object, $._command_method_rest, $._command_scope_close),
+    _command_singleton_method: ($) => seq('def', $._singleton_method_object, $._command_method_rest),
 
     _command_method_rest: ($) =>
       seq(
         field('name', $._method_name),
         optional(field('parameters', alias($.parameters, $.method_parameters))),
         '=',
-        field('body', choice($._endless_command, alias($._rescued_endless_command, $.rescue_modifier)))
+        choice(
+          seq(field('body', $._endless_command), $._command_scope_close),
+          seq(field('body', alias($._rescued_endless_command, $.rescue_modifier)), $._scope_close)
+        )
       ),
 
     _endless_command: ($) =>
@@ -648,7 +650,10 @@ module.exports = grammar({
       choice(alias($._command_method, $.method), alias($._command_singleton_method, $.singleton_method)),
 
     match_pattern: ($) =>
-      prec(PREC.ASSIGN - 1, seq(field('value', $._arg), '=>', field('pattern', $._pattern_top_expr_body))),
+      prec(
+        PREC.ASSIGN - 1,
+        seq(field('value', choice($._arg, $._command_definition)), '=>', field('pattern', $._pattern_top_expr_body))
+      ),
 
     test_pattern: ($) =>
       prec(

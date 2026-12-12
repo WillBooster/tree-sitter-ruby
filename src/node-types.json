@@ -2497,6 +2497,14 @@
           {
             "type": "_arg",
             "named": true
+          },
+          {
+            "type": "method",
+            "named": true
+          },
+          {
+            "type": "singleton_method",
+            "named": true
           }
         ]
       }

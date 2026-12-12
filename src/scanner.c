@@ -105,6 +105,8 @@ typedef struct {
     // During the body, the next token continues a logical line and cannot start a terminator.
     bool mid_line;
     bool escaped_newline;
+    bool has_pattern_key;
+    uint32_t pattern_key;
 } Heredoc;
 
 typedef struct {
@@ -170,6 +172,7 @@ static unsigned read_bindings(Bindings *b, const char *src, const Heredoc *queue
 }
 
 // code-gauge-allow functionNcss -- Keep the serialized field order visible alongside its decoder.
+// code-gauge-allow functionCognitiveComplexity -- A queued pattern key shares its enclosing heredoc size check and record layout.
 static inline unsigned serialize(Scanner *scanner, char *buffer) {
     unsigned size = 0;
 
@@ -189,16 +192,19 @@ static inline unsigned serialize(Scanner *scanner, char *buffer) {
     for (uint32_t i = 0; i < scanner->open_heredocs.size; i++) {
         Heredoc *heredoc = array_get(&scanner->open_heredocs, i);
         bool saved = heredoc->depth == UINT8_MAX;
-        if (heredoc->word.size > UINT8_MAX || size + 5 + heredoc->word.size > TREE_SITTER_SERIALIZATION_BUFFER_SIZE) return 0;
+        unsigned extra = heredoc->has_pattern_key ? sizeof(uint32_t) : 0;
+        if (heredoc->word.size > UINT8_MAX || size + 5 + extra + heredoc->word.size > TREE_SITTER_SERIALIZATION_BUFFER_SIZE) return 0;
         buffer[size++] = (char)heredoc->depth;
         buffer[size++] = (char)(saved ? heredoc->binding_source : heredoc->saved.local_count);
         if (saved) {
-            unsigned bytes = write_bindings(buffer + size, TREE_SITTER_SERIALIZATION_BUFFER_SIZE - size - 3 - heredoc->word.size, &heredoc->saved, scanner->open_heredocs.contents, i);
+            unsigned bytes = write_bindings(buffer + size, TREE_SITTER_SERIALIZATION_BUFFER_SIZE - size - 3 - extra - heredoc->word.size, &heredoc->saved, scanner->open_heredocs.contents, i);
             if (!bytes) return 0;
             size += bytes;
         }
         buffer[size++] = (char)(heredoc->end_word_indentation_allowed | heredoc->allows_interpolation << 1 | heredoc->live_depth << 2);
-        buffer[size++] = (char)(heredoc->started | heredoc->mid_line << 1 | heredoc->escaped_newline << 2);
+        buffer[size++] = (char)(heredoc->started | heredoc->mid_line << 1 | heredoc->escaped_newline << 2 | heredoc->has_pattern_key << 3);
+        if (extra) memcpy(buffer + size, &heredoc->pattern_key, extra);
+        size += extra;
         buffer[size++] = (char)heredoc->word.size;
         if (heredoc->word.size) memcpy(&buffer[size], heredoc->word.contents, heredoc->word.size);
         size += heredoc->word.size;
@@ -239,7 +245,12 @@ static inline void deserialize(Scanner *scanner, const char *buffer, unsigned le
         heredoc.live_depth = (uint8_t)buffer[size++] >> 2;
         heredoc.started = buffer[size] & 1;
         heredoc.mid_line = (buffer[size] >> 1) & 1;
-        heredoc.escaped_newline = (buffer[size++] >> 2) & 1;
+        heredoc.escaped_newline = (buffer[size] >> 2) & 1;
+        heredoc.has_pattern_key = buffer[size++] & 8;
+        if (heredoc.has_pattern_key) {
+            memcpy(&heredoc.pattern_key, buffer + size, sizeof(uint32_t));
+            size += sizeof(uint32_t);
+        }
 
         uint8_t word_length = buffer[size++];
         if (word_length > 0) {
@@ -352,6 +363,7 @@ static void save_pending_bindings(Scanner *scanner, uint8_t depth, bool live) {
 }
 
 static bool scan_inline_space(TSLexer *lexer);
+static bool binding_line_break(TSLexer *lexer);
 
 // code-gauge-allow functionCognitiveComplexity -- Receiver lookahead and the selected scope token must agree before changing the binding stack.
 static inline bool scan_scope_token(Scanner *scanner, TSLexer *lexer, const bool *valid_symbols) {
@@ -371,6 +383,7 @@ static inline bool scan_scope_token(Scanner *scanner, TSLexer *lexer, const bool
     if (open == METHOD_SCOPE_OPEN || open == CLASS_SCOPE_OPEN) {
         lexer->mark_end(lexer);
         scan_inline_space(lexer);
+        if (open == METHOD_SCOPE_OPEN) binding_line_break(lexer);
         if (open == METHOD_SCOPE_OPEN ? lexer->lookahead == '(' : lexer->lookahead == '<' || lexer->lookahead == ':') return false;
     }
     bool isolated = open != BLOCK_SCOPE_OPEN;
@@ -1087,34 +1100,32 @@ static inline bool scan_terminator(TSLexer *lexer, const Heredoc *heredoc, bool 
     return lexer->lookahead == '\n' || lexer->eof(lexer);
 }
 
-static bool skip_heredoc_body(TSLexer *lexer, const Heredoc *pending) {
-    while (lexer->lookahead == '\n') {
-        advance(lexer);
-        if (scan_terminator(lexer, pending, true)) return true;
-        while (!lexer->eof(lexer) && lexer->lookahead != '\n') advance(lexer);
-    }
-    return false;
-}
-
-// code-gauge-allow functionCognitiveComplexity -- The same key probe must distinguish a bare line ending from an explicit value after pending heredocs.
-static bool shorthand_key(const Scanner *scanner, TSLexer *lexer, const bool *valid_symbols) {
-    if (lexer->lookahead != ':') return false;
-    advance(lexer);
-    scan_inline_space(lexer);
-    if (lexer->lookahead == '#' || lexer->lookahead == '\n') {
-        if (valid_symbols[BARE_PATTERN_KEY]) return true;
-        if (lexer->lookahead == '#') scan_line_comment(lexer);
-        for (uint32_t i = 0; i < scanner->open_heredocs.size; i++) {
-            const Heredoc *pending = &scanner->open_heredocs.contents[i];
-            if (pending->started) break;
-            if (!skip_heredoc_body(lexer, pending)) return false;
-        }
-        binding_line_break(lexer);
-    }
+static bool pattern_value_omitted(TSLexer *lexer) {
+    binding_line_break(lexer);
     if (lexer->lookahead < 128 && strchr(",})];", lexer->lookahead)) return true;
     char word[MAX_KEYWORD_LENGTH + 1];
     scan_local_name(lexer, word);
     return !strcmp(word, "then") || !strcmp(word, "if") || !strcmp(word, "unless");
+}
+
+static bool shorthand_key(Scanner *scanner, TSLexer *lexer, const bool *valid_symbols, uint32_t hash) {
+    if (lexer->lookahead != ':') return false;
+    advance(lexer);
+    scan_inline_space(lexer);
+    bool newline = lexer->lookahead == '#' || lexer->lookahead == '\n';
+    if (newline && !valid_symbols[BARE_PATTERN_KEY]) {
+        uint32_t count = 0;
+        while (count < scanner->open_heredocs.size && !scanner->open_heredocs.contents[count].started) count++;
+        if (count) {
+            Heredoc *last = &scanner->open_heredocs.contents[count - 1];
+            last->has_pattern_key = true;
+            last->pattern_key = hash;
+            return true;
+        }
+    }
+    if (!(newline && valid_symbols[BARE_PATTERN_KEY]) && !pattern_value_omitted(lexer)) return false;
+    bind_local(&scanner->bindings, hash);
+    return true;
 }
 
 static inline bool scan_literal_continuation(TSLexer *lexer, Heredoc *pending) {
@@ -1174,6 +1185,8 @@ static inline bool scan_heredoc_content(Scanner *scanner, TSLexer *lexer) {
                 }
                 if (heredoc->live_depth) merge_heredoc_bindings(scanner, index);
                 if (heredoc->depth == UINT8_MAX) scanner->bindings = heredoc->saved;
+                if (heredoc->has_pattern_key && pattern_value_omitted(lexer))
+                    bind_local(&scanner->bindings, heredoc->pattern_key);
                 array_delete(&heredoc->word);
                 array_erase(&scanner->open_heredocs, index);
                 // A queued body inherits the previous terminator's unconsumed break, even for an empty label.
@@ -1617,8 +1630,7 @@ static inline bool scan(Scanner *scanner, TSLexer *lexer, const bool *valid_symb
             return true;
         }
         if (lexer->lookahead == ':' && pattern_key) {
-            if (!shorthand_key(scanner, lexer, valid_symbols)) return false;
-            bind_local(&scanner->bindings, hash);
+            if (!shorthand_key(scanner, lexer, valid_symbols, hash)) return false;
             lexer->result_symbol = valid_symbols[BARE_PATTERN_KEY] ? BARE_PATTERN_KEY : BINDING_TARGET;
             return true;
         }
@@ -1700,7 +1712,7 @@ static inline bool scan(Scanner *scanner, TSLexer *lexer, const bool *valid_symb
             if (literal.type == STRING_START && pattern_key) {
                 lexer->mark_end(lexer);
                 uint32_t hash = 2166136261u;
-                if (scan_quoted_key(lexer, literal, &hash) && shorthand_key(scanner, lexer, valid_symbols)) bind_local(&scanner->bindings, hash);
+                if (scan_quoted_key(lexer, literal, &hash)) shorthand_key(scanner, lexer, valid_symbols, hash);
             }
             array_push(&scanner->literal_stack, literal);
             lexer->result_symbol = literal.type;
