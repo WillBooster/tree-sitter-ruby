@@ -1185,7 +1185,7 @@
               "members": [
                 {
                   "type": "SYMBOL",
-                  "name": "_arg"
+                  "name": "_operator_operand"
                 },
                 {
                   "type": "BLANK"
@@ -1219,7 +1219,7 @@
             "name": "value",
             "content": {
               "type": "SYMBOL",
-              "name": "_arg"
+              "name": "_operator_operand"
             }
           }
         ]
@@ -4230,6 +4230,10 @@
       }
     },
     "_arg": {
+      "type": "SYMBOL",
+      "name": "_operator_operand"
+    },
+    "_operator_operand": {
       "type": "CHOICE",
       "members": [
         {
@@ -4355,7 +4359,7 @@
             "name": "right",
             "content": {
               "type": "SYMBOL",
-              "name": "_arg"
+              "name": "_operator_operand"
             }
           }
         ]
@@ -5743,7 +5747,7 @@
             "name": "condition",
             "content": {
               "type": "SYMBOL",
-              "name": "_arg"
+              "name": "_operator_operand"
             }
           },
           {
@@ -5899,7 +5903,7 @@
                 "name": "left",
                 "content": {
                   "type": "SYMBOL",
-                  "name": "_arg"
+                  "name": "_operator_operand"
                 }
               },
               {
@@ -5915,7 +5919,7 @@
                 "name": "right",
                 "content": {
                   "type": "SYMBOL",
-                  "name": "_arg"
+                  "name": "_operator_operand"
                 }
               }
             ]
@@ -5932,7 +5936,7 @@
                 "name": "left",
                 "content": {
                   "type": "SYMBOL",
-                  "name": "_arg"
+                  "name": "_operator_operand"
                 }
               },
               {
@@ -5948,7 +5952,7 @@
                 "name": "right",
                 "content": {
                   "type": "SYMBOL",
-                  "name": "_arg"
+                  "name": "_operator_operand"
                 }
               }
             ]
@@ -5965,7 +5969,7 @@
                 "name": "left",
                 "content": {
                   "type": "SYMBOL",
-                  "name": "_arg"
+                  "name": "_operator_operand"
                 }
               },
               {
@@ -5981,7 +5985,7 @@
                 "name": "right",
                 "content": {
                   "type": "SYMBOL",
-                  "name": "_arg"
+                  "name": "_operator_operand"
                 }
               }
             ]
@@ -5998,7 +6002,7 @@
                 "name": "left",
                 "content": {
                   "type": "SYMBOL",
-                  "name": "_arg"
+                  "name": "_operator_operand"
                 }
               },
               {
@@ -6014,7 +6018,7 @@
                 "name": "right",
                 "content": {
                   "type": "SYMBOL",
-                  "name": "_arg"
+                  "name": "_operator_operand"
                 }
               }
             ]
@@ -6031,7 +6035,7 @@
                 "name": "left",
                 "content": {
                   "type": "SYMBOL",
-                  "name": "_arg"
+                  "name": "_operator_operand"
                 }
               },
               {
@@ -6056,7 +6060,7 @@
                 "name": "right",
                 "content": {
                   "type": "SYMBOL",
-                  "name": "_arg"
+                  "name": "_operator_operand"
                 }
               }
             ]
@@ -6073,7 +6077,7 @@
                 "name": "left",
                 "content": {
                   "type": "SYMBOL",
-                  "name": "_arg"
+                  "name": "_operator_operand"
                 }
               },
               {
@@ -6106,7 +6110,7 @@
                 "name": "right",
                 "content": {
                   "type": "SYMBOL",
-                  "name": "_arg"
+                  "name": "_operator_operand"
                 }
               }
             ]
@@ -6123,7 +6127,7 @@
                 "name": "left",
                 "content": {
                   "type": "SYMBOL",
-                  "name": "_arg"
+                  "name": "_operator_operand"
                 }
               },
               {
@@ -6139,7 +6143,7 @@
                 "name": "right",
                 "content": {
                   "type": "SYMBOL",
-                  "name": "_arg"
+                  "name": "_operator_operand"
                 }
               }
             ]
@@ -6156,7 +6160,7 @@
                 "name": "left",
                 "content": {
                   "type": "SYMBOL",
-                  "name": "_arg"
+                  "name": "_operator_operand"
                 }
               },
               {
@@ -6181,7 +6185,7 @@
                 "name": "right",
                 "content": {
                   "type": "SYMBOL",
-                  "name": "_arg"
+                  "name": "_operator_operand"
                 }
               }
             ]
@@ -6198,7 +6202,7 @@
                 "name": "left",
                 "content": {
                   "type": "SYMBOL",
-                  "name": "_arg"
+                  "name": "_operator_operand"
                 }
               },
               {
@@ -6233,7 +6237,7 @@
                 "name": "right",
                 "content": {
                   "type": "SYMBOL",
-                  "name": "_arg"
+                  "name": "_operator_operand"
                 }
               }
             ]
@@ -6250,7 +6254,7 @@
                 "name": "left",
                 "content": {
                   "type": "SYMBOL",
-                  "name": "_arg"
+                  "name": "_operator_operand"
                 }
               },
               {
@@ -6284,7 +6288,7 @@
                 "name": "right",
                 "content": {
                   "type": "SYMBOL",
-                  "name": "_arg"
+                  "name": "_operator_operand"
                 }
               }
             ]
@@ -6301,7 +6305,7 @@
                 "name": "left",
                 "content": {
                   "type": "SYMBOL",
-                  "name": "_arg"
+                  "name": "_operator_operand"
                 }
               },
               {
@@ -6342,7 +6346,7 @@
                 "name": "right",
                 "content": {
                   "type": "SYMBOL",
-                  "name": "_arg"
+                  "name": "_operator_operand"
                 }
               }
             ]
@@ -6359,7 +6363,7 @@
                 "name": "left",
                 "content": {
                   "type": "SYMBOL",
-                  "name": "_arg"
+                  "name": "_operator_operand"
                 }
               },
               {
@@ -6380,7 +6384,7 @@
                 "name": "right",
                 "content": {
                   "type": "SYMBOL",
-                  "name": "_arg"
+                  "name": "_operator_operand"
                 }
               }
             ]
@@ -6452,7 +6456,7 @@
                 "name": "operand",
                 "content": {
                   "type": "SYMBOL",
-                  "name": "_arg"
+                  "name": "_operator_operand"
                 }
               }
             ]
@@ -6477,7 +6481,7 @@
                 "name": "operand",
                 "content": {
                   "type": "SYMBOL",
-                  "name": "_arg"
+                  "name": "_operator_operand"
                 }
               }
             ]
@@ -6539,7 +6543,7 @@
                 "name": "operand",
                 "content": {
                   "type": "SYMBOL",
-                  "name": "_arg"
+                  "name": "_operator_operand"
                 }
               }
             ]
@@ -6573,7 +6577,7 @@
                 "name": "operand",
                 "content": {
                   "type": "SYMBOL",
-                  "name": "_arg"
+                  "name": "_operator_operand"
                 }
               }
             ]
@@ -9545,7 +9549,8 @@
   "inline": [
     "_command_head",
     "_call_operator",
-    "_method_identifier"
+    "_method_identifier",
+    "_operator_operand"
   ],
   "supertypes": [
     "_statement",

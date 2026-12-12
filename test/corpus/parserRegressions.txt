@@ -356,3 +356,35 @@ p(value %q + 1, saved %q + 1)
     (argument_list
       (binary (binary (identifier) (identifier)) (integer))
       (binary (binary (identifier) (identifier)) (integer)))))
+
+========================================
+Operators bind before a range delimiter
+========================================
+
+a + 1..b
+a < b...c
+a || b..c
+-a..1
+
+---
+
+(program
+  (range
+    begin: (binary
+      left: (identifier)
+      right: (integer))
+    end: (identifier))
+  (range
+    begin: (binary
+      left: (identifier)
+      right: (identifier))
+    end: (identifier))
+  (range
+    begin: (binary
+      left: (identifier)
+      right: (identifier))
+    end: (identifier))
+  (range
+    begin: (unary
+      operand: (identifier))
+    end: (integer)))

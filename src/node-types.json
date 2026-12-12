@@ -946,7 +946,15 @@
             "named": true
           },
           {
-            "type": "_simple_numeric",
+            "type": "_primary",
+            "named": true
+          },
+          {
+            "type": "conditional",
+            "named": true
+          },
+          {
+            "type": "range",
             "named": true
           }
         ]
@@ -1066,7 +1074,19 @@
             "named": true
           },
           {
+            "type": "_primary",
+            "named": true
+          },
+          {
+            "type": "conditional",
+            "named": true
+          },
+          {
             "type": "match_pattern",
+            "named": true
+          },
+          {
+            "type": "range",
             "named": true
           }
         ]
@@ -1502,7 +1522,39 @@
         "required": true,
         "types": [
           {
-            "type": "_arg",
+            "type": "_primary",
+            "named": true
+          },
+          {
+            "type": "assignment",
+            "named": true
+          },
+          {
+            "type": "binary",
+            "named": true
+          },
+          {
+            "type": "break",
+            "named": true
+          },
+          {
+            "type": "conditional",
+            "named": true
+          },
+          {
+            "type": "next",
+            "named": true
+          },
+          {
+            "type": "operator_assignment",
+            "named": true
+          },
+          {
+            "type": "range",
+            "named": true
+          },
+          {
+            "type": "return",
             "named": true
           }
         ]
@@ -2268,19 +2320,23 @@
         "required": false,
         "types": [
           {
-            "type": "_arg",
+            "type": "_primary",
             "named": true
           },
           {
-            "type": "_simple_numeric",
+            "type": "assignment",
             "named": true
           },
           {
-            "type": "array",
+            "type": "binary",
             "named": true
           },
           {
-            "type": "call",
+            "type": "break",
+            "named": true
+          },
+          {
+            "type": "conditional",
             "named": true
           },
           {
@@ -2288,19 +2344,7 @@
             "named": true
           },
           {
-            "type": "delimited_symbol",
-            "named": true
-          },
-          {
-            "type": "encoding",
-            "named": true
-          },
-          {
             "type": "false",
-            "named": true
-          },
-          {
-            "type": "file",
             "named": true
           },
           {
@@ -2308,7 +2352,7 @@
             "named": true
           },
           {
-            "type": "line",
+            "type": "next",
             "named": true
           },
           {
@@ -2316,15 +2360,19 @@
             "named": true
           },
           {
+            "type": "operator_assignment",
+            "named": true
+          },
+          {
+            "type": "range",
+            "named": true
+          },
+          {
+            "type": "return",
+            "named": true
+          },
+          {
             "type": "scope_resolution",
-            "named": true
-          },
-          {
-            "type": "simple_symbol",
-            "named": true
-          },
-          {
-            "type": "string",
             "named": true
           },
           {
@@ -2771,19 +2819,23 @@
         "required": true,
         "types": [
           {
-            "type": "_arg",
+            "type": "_primary",
             "named": true
           },
           {
-            "type": "_simple_numeric",
+            "type": "assignment",
             "named": true
           },
           {
-            "type": "array",
+            "type": "binary",
             "named": true
           },
           {
-            "type": "call",
+            "type": "break",
+            "named": true
+          },
+          {
+            "type": "conditional",
             "named": true
           },
           {
@@ -2791,19 +2843,7 @@
             "named": true
           },
           {
-            "type": "delimited_symbol",
-            "named": true
-          },
-          {
-            "type": "encoding",
-            "named": true
-          },
-          {
             "type": "false",
-            "named": true
-          },
-          {
-            "type": "file",
             "named": true
           },
           {
@@ -2811,7 +2851,7 @@
             "named": true
           },
           {
-            "type": "line",
+            "type": "next",
             "named": true
           },
           {
@@ -2819,15 +2859,19 @@
             "named": true
           },
           {
+            "type": "operator_assignment",
+            "named": true
+          },
+          {
+            "type": "range",
+            "named": true
+          },
+          {
+            "type": "return",
+            "named": true
+          },
+          {
             "type": "scope_resolution",
-            "named": true
-          },
-          {
-            "type": "simple_symbol",
-            "named": true
-          },
-          {
-            "type": "string",
             "named": true
           },
           {
@@ -3542,11 +3586,15 @@
             "named": true
           },
           {
-            "type": "_simple_numeric",
+            "type": "_primary",
             "named": true
           },
           {
-            "type": "parenthesized_statements",
+            "type": "conditional",
+            "named": true
+          },
+          {
+            "type": "range",
             "named": true
           }
         ]

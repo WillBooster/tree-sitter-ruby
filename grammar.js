@@ -56,7 +56,7 @@ function characterClass(ranges) {
 module.exports = grammar({
   name: 'ruby',
   conflicts: ($) => [[$.scope_resolution, $._call_prefix]],
-  inline: ($) => [$._command_head, $._call_operator, $._method_identifier],
+  inline: ($) => [$._command_head, $._call_operator, $._method_identifier, $._operator_operand],
   externals: ($) => [
     $._line_break,
     $._no_line_break,
@@ -286,10 +286,10 @@ module.exports = grammar({
     keyword_parameter: ($) =>
       prec.right(
         PREC.BITWISE_OR + 1,
-        seq(field('name', $._parameter_name), token.immediate(':'), field('value', optional($._arg)))
+        seq(field('name', $._parameter_name), token.immediate(':'), field('value', optional($._operator_operand)))
       ),
     optional_parameter: ($) =>
-      prec(PREC.BITWISE_OR + 1, seq(field('name', $._parameter_name), '=', field('value', $._arg))),
+      prec(PREC.BITWISE_OR + 1, seq(field('name', $._parameter_name), '=', field('value', $._operator_operand))),
 
     class: ($) =>
       seq(
@@ -662,7 +662,8 @@ module.exports = grammar({
         seq(field('value', choice($._arg, $._command_definition)), 'in', field('pattern', $._pattern_top_expr_body))
       ),
 
-    _arg: ($) => choice($.return, $.break, $.next, $._value_arg),
+    _arg: ($) => $._operator_operand,
+    _operator_operand: ($) => choice($.return, $.break, $.next, $._value_arg),
     _value_arg: ($) =>
       choice(
         alias($._unary_minus_pow, $.unary),
@@ -683,7 +684,7 @@ module.exports = grammar({
         seq(
           field('left', $._simple_numeric),
           field('operator', alias($._binary_star_star, '**')),
-          field('right', $._arg)
+          field('right', $._operator_operand)
         )
       ),
 
@@ -861,7 +862,13 @@ module.exports = grammar({
     conditional: ($) =>
       prec.right(
         PREC.CONDITIONAL,
-        seq(field('condition', $._arg), '?', field('consequence', $._arg), ':', field('alternative', $._arg))
+        seq(
+          field('condition', $._operator_operand),
+          '?',
+          field('consequence', $._arg),
+          ':',
+          field('alternative', $._arg)
+        )
       ),
 
     range: ($) => {
@@ -896,7 +903,10 @@ module.exports = grammar({
 
       return choice(
         ...operators.map(([fn, precedence, operator]) =>
-          fn(precedence, seq(field('left', $._arg), field('operator', operator), field('right', $._arg)))
+          fn(
+            precedence,
+            seq(field('left', $._operator_operand), field('operator', operator), field('right', $._operator_operand))
+          )
         )
       );
     },
@@ -918,7 +928,7 @@ module.exports = grammar({
           alias($._unary_plus, '+'),
           alias($._binary_plus, '+')
         ),
-        $._arg
+        $._operator_operand
       ),
 
     command_unary: ($) => unaryExpression(choice(alias($._unary_minus, '-'), alias($._unary_plus, '+')), $._expression),
