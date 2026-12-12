@@ -1483,7 +1483,6 @@ static inline bool scan(Scanner *scanner, TSLexer *lexer, const bool *valid_symb
         case '#':
             if (raw_data || !valid_symbols[LINE_COMMENT]) return false;
             if (lexer->lookahead == '=') {
-                // The grammar's document token leaves the newline for the pending operand or enclosing clause.
                 lexer->mark_end(lexer);
                 BindingTrivia token = scan_equals(scanner, lexer, !valid_symbols[NO_LINE_BREAK]);
                 if (endless && !valid_symbols[COMMAND_SCOPE_CLOSE] && token == OTHER_OPERATOR && lexer->lookahead == '>')
