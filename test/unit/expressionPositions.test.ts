@@ -13,6 +13,7 @@ beforeAll(async () => {
 });
 
 test.each([
+  'p(<<DOC, class C \\\ntext\nDOC\n< Object\nend)\np(<<DOC, class D \\\n< Object\nDOC\n< Object\nend)\n',
   'p(<<DOC, def # note\ntext\nDOC\n(obj).ready = true)\n',
   'obj = Object.new\np(<<TEXT, def\nsome document\nTEXT\n (obj).ready = true)\n',
   'def limits = 1...\nunless closed? then 10 end',
@@ -67,11 +68,12 @@ test.each([
 });
 
 test.each([
-  ['class Container ', 'constant', 'body_statement'],
-  ['module Container', 'scope_resolution', undefined],
-] as const)('preserves the declaration boundary after %j and a heredoc', (header, name, body) => {
+  ['class Container ', '', 'constant', 'body_statement'],
+  ['class Container ', '=begin\nnote\n=end\n', 'scope_resolution', undefined],
+  ['module Container', '', 'scope_resolution', undefined],
+] as const)('preserves the declaration boundary after %j and a heredoc', (header, document, name, body) => {
   const parser = new Parser().setLanguage(language);
-  const tree = parser.parse(`p(<<DOC, ${header}\\\ntext\nDOC\n::Entry\nend)`)!;
+  const tree = parser.parse(`p(<<DOC, ${header}\\\ntext\nDOC\n${document}::Entry\nend)`)!;
   try {
     expect(tree.rootNode.hasError).toBe(false);
     const declaration = tree.rootNode.descendantsOfType(['class', 'module'])[0];

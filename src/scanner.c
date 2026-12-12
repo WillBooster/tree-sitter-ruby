@@ -102,6 +102,8 @@ typedef struct {
     uint8_t scopes[MAX_SCOPES];
 } BindingRef;
 
+typedef enum { UNCONTINUED, CONTINUED, SEPARATED_NAME } Continuation;
+
 typedef struct {
     uint32_t snapshot, label, saved;
     uint8_t depth, binding_source;
@@ -112,7 +114,7 @@ typedef struct {
     // Before start, the previous terminator left its newline for this queued body.
     // During the body, the next token continues a logical line and cannot start a terminator.
     bool mid_line;
-    bool escaped_newline;
+    Continuation continuation;
     bool has_pattern_key, bare_pattern_key;
     uint32_t pattern_key;
 } Heredoc;
@@ -638,7 +640,6 @@ static bool scan_quoted_key(TSLexer *lexer, Literal literal, uint32_t *hash) {
     return false;
 }
 
-// A physical continuation consumes the host break, so the terminator must consume its own break too.
 static inline bool scan_continuation(TSLexer *lexer, Heredoc *pending, bool raw) {
     advance(lexer);
     bool cr = lexer->lookahead == '\r';
@@ -648,7 +649,7 @@ static inline bool scan_continuation(TSLexer *lexer, Heredoc *pending, bool raw)
         return false;
     }
     advance(lexer);
-    if (pending) pending->escaped_newline = true;
+    if (pending) pending->continuation = CONTINUED;
     return true;
 }
 
@@ -709,8 +710,10 @@ static inline bool scan_whitespace(Scanner *scanner, TSLexer *lexer, const bool 
                 break;
             case '\\':
                 if (pending) {
-                    if (valid_symbols[CLASS_SCOPE_OPEN] && !valid_symbols[SCOPE_CLOSE] && scanner->has_leading_whitespace) return true;
-                    return scan_continuation(lexer, pending, false) && start_heredoc(scanner, pending, lexer);
+                    if (!scan_continuation(lexer, pending, false)) return false;
+                    if (valid_symbols[CLASS_SCOPE_OPEN] && !valid_symbols[SCOPE_CLOSE] && scanner->has_leading_whitespace)
+                        pending->continuation = SEPARATED_NAME;
+                    return start_heredoc(scanner, pending, lexer);
                 }
                 advance(lexer);
                 if (lexer->lookahead == '\r') skip(scanner, lexer);
@@ -1200,10 +1203,11 @@ static void merge_heredoc_bindings(Scanner *scanner, uint32_t index, Bindings *o
 
 // code-gauge-allow functionCognitiveComplexity -- Propagation and scope restoration must precede removal of the current queue entry.
 static void finish_heredoc(Scanner *scanner, TSLexer *lexer, uint32_t index, const Heredoc *heredoc) {
-    bool continued = heredoc->escaped_newline;
+    Continuation continued = heredoc->continuation;
     if (continued) {
         if (lexer->lookahead == '\n') advance(lexer);
-        lexer->mark_end(lexer);
+        // Leave the final break before an absolute constant to preserve the gap preceding the backslash.
+        if (continued != SEPARATED_NAME || lexer->lookahead != ':' || index > 0) lexer->mark_end(lexer);
     }
     for (uint32_t j = index + 1; j < scanner->open_heredocs.size; j++) {
         Heredoc *next = array_get(&scanner->open_heredocs, j);
@@ -1226,7 +1230,7 @@ static void finish_heredoc(Scanner *scanner, TSLexer *lexer, uint32_t index, con
     // A queued body inherits the previous terminator's unconsumed break, even for an empty label.
     if (scanner->open_heredocs.size && !scanner->open_heredocs.contents[0].started) {
         scanner->open_heredocs.contents[0].mid_line = !continued;
-        scanner->open_heredocs.contents[0].escaped_newline = continued;
+        scanner->open_heredocs.contents[0].continuation = continued;
     }
     lexer->result_symbol = HEREDOC_BODY_END;
 }
@@ -1396,9 +1400,10 @@ static inline bool scan(Scanner *scanner, TSLexer *lexer, const bool *valid_symb
     Heredoc *pending = valid_symbols[HEREDOC_BODY_START] && scanner->open_heredocs.size > 0
                            ? &scanner->open_heredocs.contents[0] : NULL;
     if (pending && pending->started) pending = NULL;
-    if (pending && (pending->mid_line || pending->escaped_newline)) return start_heredoc(scanner, pending, lexer);
+    if (pending && (pending->mid_line || pending->continuation)) return start_heredoc(scanner, pending, lexer);
 
-    bool declaration = !error_recovery && (valid_symbols[CLASS_SCOPE_OPEN] || valid_symbols[METHOD_SCOPE_OPEN]);
+    bool declaration = !error_recovery && (valid_symbols[METHOD_SCOPE_OPEN] ||
+        (valid_symbols[CLASS_SCOPE_OPEN] && lexer->lookahead != '='));
     if (!error_recovery && !endless && (valid_symbols[SCOPE_OPEN] || valid_symbols[BLOCK_SCOPE_OPEN] || closing ||
         (declaration && !pending))) {
         return scan_scope_token(scanner, lexer, valid_symbols);
