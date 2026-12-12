@@ -709,16 +709,13 @@ static inline bool scan_whitespace(Scanner *scanner, TSLexer *lexer, const bool 
                 break;
             case '\\':
                 if (pending) {
-                    if (scan_continuation(lexer, pending, false)) return start_heredoc(scanner, pending, lexer);
-                } else {
-                    advance(lexer);
-                    if (lexer->lookahead == '\r') skip(scanner, lexer);
+                    if (valid_symbols[CLASS_SCOPE_OPEN] && !valid_symbols[SCOPE_CLOSE] && scanner->has_leading_whitespace) return true;
+                    return scan_continuation(lexer, pending, false) && start_heredoc(scanner, pending, lexer);
                 }
-                if (is_ascii_space(lexer->lookahead)) {
-                    skip(scanner, lexer);
-                } else {
-                    return false;
-                }
+                advance(lexer);
+                if (lexer->lookahead == '\r') skip(scanner, lexer);
+                if (!is_ascii_space(lexer->lookahead)) return false;
+                skip(scanner, lexer);
                 break;
             default:
                 if (*after_operand_newline && valid_symbols[LINE_BREAK] && lexer->lookahead >= 'a' && lexer->lookahead <= 'z' &&

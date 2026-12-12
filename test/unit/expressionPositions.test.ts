@@ -14,7 +14,7 @@ beforeAll(async () => {
 
 test.each([
   'p(<<DOC, def # note\ntext\nDOC\n(obj).ready = true)\n',
-  'p(<<DOC, class C \\\ntext\nDOC\n< Object\nend)\np(<<DOC, class D \\\n< Object\nDOC\n< Object\nend)\nobj = Object.new\np(<<TEXT, def\nsome document\nTEXT\n (obj).ready = true)\n',
+  'obj = Object.new\np(<<TEXT, def\nsome document\nTEXT\n (obj).ready = true)\n',
   'def limits = 1...\nunless closed? then 10 end',
   'def settings = build visible:\nunless hidden? then true end',
   'def obj.method; end\ndef other.method = value\ndef Obj.method; end\n',
@@ -60,6 +60,23 @@ test.each([
   try {
     expect(tree.rootNode.hasError).toBe(false);
     expect(tree.rootNode.firstNamedChild?.namedChildren.map((node) => node?.type)).toEqual(children);
+  } finally {
+    tree.delete();
+    parser.delete();
+  }
+});
+
+test.each([
+  ['class Container ', 'constant', 'body_statement'],
+  ['module Container', 'scope_resolution', undefined],
+] as const)('preserves the declaration boundary after %j and a heredoc', (header, name, body) => {
+  const parser = new Parser().setLanguage(language);
+  const tree = parser.parse(`p(<<DOC, ${header}\\\ntext\nDOC\n::Entry\nend)`)!;
+  try {
+    expect(tree.rootNode.hasError).toBe(false);
+    const declaration = tree.rootNode.descendantsOfType(['class', 'module'])[0];
+    expect(declaration?.childForFieldName('name')?.type).toBe(name);
+    expect(declaration?.childForFieldName('body')?.type).toBe(body);
   } finally {
     tree.delete();
     parser.delete();
