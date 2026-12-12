@@ -80,26 +80,27 @@ typedef struct {
     bool allows_interpolation;
 } Literal;
 
-enum { ISOLATED_SCOPE = 0x80, MAX_LOCALS = ISOLATED_SCOPE - 1, MAX_SCOPES = 16 };
+enum { ISOLATED_SCOPE = 0x8000, MAX_SCOPES = 16, MAX_VISIBLE = 127, MAX_LOCALS = MAX_VISIBLE * (MAX_SCOPES + 1) };
 
 typedef struct {
-    uint8_t local_count;
+    uint16_t local_count;
     // For each open scope, innermost last, `local_count` at its start, with ISOLATED_SCOPE for an isolated one.
     uint8_t scope_count;
-    uint8_t scopes[MAX_SCOPES];
+    uint16_t scopes[MAX_SCOPES];
     // The number of scopes opened past MAX_SCOPES and not closed yet.
     uint16_t scope_overflow;
     // Hashes of the names bound by assignments and parameters, oldest first. The parser opens a scope at each
     // definition, class and module (isolated from the enclosing names) and at each block and lambda (seeing them), and
-    // closes it at its end, dropping the names bound inside. Names past MAX_LOCALS are not bound.
+    // closes it at its end, dropping the names bound inside. Each isolated scope tracks up to MAX_VISIBLE names.
     uint32_t locals[MAX_LOCALS];
 } Bindings;
 
 typedef struct {
     uint32_t offset;
-    uint8_t local_count, scope_count;
+    uint16_t local_count;
+    uint8_t scope_count;
     uint16_t scope_overflow;
-    uint8_t scopes[MAX_SCOPES];
+    uint16_t scopes[MAX_SCOPES];
 } BindingRef;
 
 typedef enum { UNCONTINUED, CONTINUED, SEPARATED_NAME } Continuation;
@@ -107,7 +108,8 @@ typedef enum { UNCONTINUED, CONTINUED, SEPARATED_NAME } Continuation;
 typedef struct {
     uint32_t snapshot, label, saved;
     uint8_t depth, binding_source;
-    uint8_t live_depth, at_opener;
+    uint8_t live_depth;
+    uint16_t at_opener;
     bool end_word_indentation_allowed;
     bool allows_interpolation;
     bool started;
@@ -163,7 +165,7 @@ static bool can_open(const Scanner *scanner, TSLexer *lexer, bool heredoc) {
 static uint32_t save_bindings(Scanner *scanner, const Bindings *b) {
     if (!b->local_count && !b->scope_count && !b->scope_overflow) return 0;
     BindingRef ref = {scanner->names.size, b->local_count, b->scope_count, b->scope_overflow, {0}};
-    memcpy(ref.scopes, b->scopes, b->scope_count);
+    memcpy(ref.scopes, b->scopes, b->scope_count * sizeof *b->scopes);
     uint32_t count = scanner->outer_bindings.size;
     // Successive parameters can extend a saved prefix without changing what earlier branches see.
     for (uint32_t j = 0; j <= count && j <= 16; j++) {
@@ -173,7 +175,7 @@ static uint32_t save_bindings(Scanner *scanner, const Bindings *b) {
         if (prior->local_count > b->local_count) continue;
         if (prior->local_count && memcmp(b->locals, array_get(&scanner->names, prior->offset), prior->local_count * sizeof(uint32_t))) continue;
         if (prior->local_count == b->local_count && prior->scope_count == b->scope_count &&
-            prior->scope_overflow == b->scope_overflow && !memcmp(prior->scopes, b->scopes, b->scope_count)) return id;
+            prior->scope_overflow == b->scope_overflow && !memcmp(prior->scopes, b->scopes, b->scope_count * sizeof *b->scopes)) return id;
         if (prior->offset + prior->local_count == scanner->names.size) ref.offset = prior->offset;
     }
     uint32_t shared = scanner->names.size - ref.offset;
@@ -188,7 +190,7 @@ static void restore_bindings(const Scanner *scanner, uint32_t id, Bindings *b) {
     b->local_count = ref->local_count;
     b->scope_count = ref->scope_count;
     b->scope_overflow = ref->scope_overflow;
-    memcpy(b->scopes, ref->scopes, b->scope_count);
+    memcpy(b->scopes, ref->scopes, b->scope_count * sizeof *b->scopes);
     if (b->local_count) memcpy(b->locals, array_get(&scanner->names, ref->offset), b->local_count * sizeof(uint32_t));
 }
 
@@ -300,20 +302,21 @@ static uint8_t visible_scope(const Bindings *bindings, uint8_t depth) {
     return depth;
 }
 
-static uint8_t first_visible_local(const Bindings *bindings) {
+static uint16_t first_visible_local(const Bindings *bindings) {
     uint8_t depth = visible_scope(bindings, bindings->scope_count);
     return depth ? bindings->scopes[depth - 1] & ~ISOLATED_SCOPE : 0;
 }
 
 static inline bool is_local(const Bindings *bindings, uint32_t hash) {
-    for (uint8_t i = first_visible_local(bindings); i < bindings->local_count; i++) {
+    for (uint16_t i = first_visible_local(bindings); i < bindings->local_count; i++) {
         if (bindings->locals[i] == hash) return true;
     }
     return false;
 }
 
 static inline void bind_local(Bindings *bindings, uint32_t hash) {
-    if (bindings->local_count < MAX_LOCALS && !is_local(bindings, hash)) {
+    if (bindings->local_count < MAX_LOCALS && bindings->local_count - first_visible_local(bindings) < MAX_VISIBLE &&
+        !is_local(bindings, hash)) {
         bindings->locals[bindings->local_count++] = hash;
     }
 }
@@ -322,7 +325,7 @@ static inline void bind_local(Bindings *bindings, uint32_t hash) {
 static void save_pending_bindings(Scanner *scanner, uint8_t depth, bool live) {
     Heredoc *previous = NULL;
     uint8_t floor = visible_scope(&scanner->bindings, depth);
-    uint8_t first = floor ? scanner->bindings.scopes[floor - 1] & ~ISOLATED_SCOPE : 0;
+    uint16_t first = floor ? scanner->bindings.scopes[floor - 1] & ~ISOLATED_SCOPE : 0;
     for (uint32_t i = 0; i < scanner->open_heredocs.size; i++) {
         Heredoc *h = array_get(&scanner->open_heredocs, i);
         if (h->started) break;
@@ -1185,11 +1188,11 @@ static void merge_heredoc_bindings(Scanner *scanner, uint32_t index, Bindings *o
     prefix.scope_count = body->live_depth - 1;
     if (prefix.scope_count < outer->scope_count)
         prefix.local_count = outer->scopes[prefix.scope_count] & ~ISOLATED_SCOPE;
-    uint8_t base = prefix.local_count;
-    uint8_t tail = outer->local_count - base;
+    uint16_t base = prefix.local_count;
+    uint16_t tail = outer->local_count - base;
     for (unsigned i = 0; i < scanner->bindings.local_count && prefix.local_count + tail < MAX_LOCALS; i++)
         bind_local(&prefix, scanner->bindings.locals[i]);
-    uint8_t added = prefix.local_count - base;
+    uint16_t added = prefix.local_count - base;
     if (!added) return;
     memmove(outer->locals + prefix.local_count, outer->locals + base, tail * sizeof(uint32_t));
     memcpy(outer->locals + base, prefix.locals + base, added * sizeof(uint32_t));
