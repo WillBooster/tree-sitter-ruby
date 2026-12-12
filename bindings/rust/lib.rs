@@ -14,7 +14,7 @@
 //! assert!(!tree.root_node().has_error());
 //! ```
 //!
-//! The parser carries the ABI number of the WillBooster fork of tree-sitter (`0x5742000e`) and is tested with the
+//! The parser carries the ABI number of the WillBooster fork of tree-sitter (`0x57420015`) and is tested with the
 //! `willbooster-tree-sitter` 33.4.0 runtime; upstream's `tree-sitter` runtime and incompatible ABI versions of the fork
 //! reject it.
 //!
