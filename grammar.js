@@ -224,15 +224,18 @@ module.exports = grammar({
         alias($.command_call, $.call),
         alias($.return_command, $.return),
         alias($.yield_command, $.yield),
-        alias($._negated_endless_command, $.unary)
+        alias($._negated_command, $.unary)
       ),
 
-    _negated_endless_command: ($) =>
+    _negated_command: ($) =>
       prec.right(
         PREC.NOT,
         seq(
           field('operator', 'not'),
-          field('operand', choice($._expression, alias($._negated_pattern, $.test_pattern)))
+          field(
+            'operand',
+            choice(alias($._bare_command, $.call), $._non_bare_expression, alias($._negated_pattern, $.test_pattern))
+          )
         )
       ),
 
@@ -967,13 +970,7 @@ module.exports = grammar({
 
     command_unary: ($) =>
       choice(
-        prec.right(
-          PREC.NOT,
-          seq(
-            field('operator', 'not'),
-            field('operand', choice(alias($._bare_command, $.call), $._expression, $.test_pattern))
-          )
-        ),
+        $._negated_command,
         unaryExpression(choice(alias($._unary_minus, '-'), alias($._unary_plus, '+')), $._expression)
       ),
 

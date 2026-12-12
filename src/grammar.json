@@ -560,14 +560,14 @@
           "type": "ALIAS",
           "content": {
             "type": "SYMBOL",
-            "name": "_negated_endless_command"
+            "name": "_negated_command"
           },
           "named": true,
           "value": "unary"
         }
       ]
     },
-    "_negated_endless_command": {
+    "_negated_command": {
       "type": "PREC_RIGHT",
       "value": 5,
       "content": {
@@ -588,8 +588,17 @@
               "type": "CHOICE",
               "members": [
                 {
+                  "type": "ALIAS",
+                  "content": {
+                    "type": "SYMBOL",
+                    "name": "_bare_command"
+                  },
+                  "named": true,
+                  "value": "call"
+                },
+                {
                   "type": "SYMBOL",
-                  "name": "_expression"
+                  "name": "_non_bare_expression"
                 },
                 {
                   "type": "ALIAS",
@@ -6862,47 +6871,8 @@
       "type": "CHOICE",
       "members": [
         {
-          "type": "PREC_RIGHT",
-          "value": 5,
-          "content": {
-            "type": "SEQ",
-            "members": [
-              {
-                "type": "FIELD",
-                "name": "operator",
-                "content": {
-                  "type": "STRING",
-                  "value": "not"
-                }
-              },
-              {
-                "type": "FIELD",
-                "name": "operand",
-                "content": {
-                  "type": "CHOICE",
-                  "members": [
-                    {
-                      "type": "ALIAS",
-                      "content": {
-                        "type": "SYMBOL",
-                        "name": "_bare_command"
-                      },
-                      "named": true,
-                      "value": "call"
-                    },
-                    {
-                      "type": "SYMBOL",
-                      "name": "_expression"
-                    },
-                    {
-                      "type": "SYMBOL",
-                      "name": "test_pattern"
-                    }
-                  ]
-                }
-              }
-            ]
-          }
+          "type": "SYMBOL",
+          "name": "_negated_command"
         },
         {
           "type": "CHOICE",

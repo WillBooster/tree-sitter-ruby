@@ -720,3 +720,22 @@ x = not foo a, 2
         arguments: (argument_list
           (identifier)
           (integer))))))
+
+=============================================
+Negated pattern inside a command argument
+=============================================
+
+def check = assert not x in String
+
+---
+
+(program
+  (method
+    name: (identifier)
+    body: (call
+      method: (identifier)
+      arguments: (argument_list
+        (unary
+          operand: (test_pattern
+            value: (identifier)
+            pattern: (constant)))))))
