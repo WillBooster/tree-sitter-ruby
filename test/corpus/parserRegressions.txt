@@ -747,7 +747,7 @@ def check = assert not x in String, *rest
 Bare lambda defaults stop before the body
 =============================================
 
--> n=items[0], k: !false do n end
+-> n=items[0], k: !fetch() do n end
 
 ---
 
@@ -762,7 +762,9 @@ Bare lambda defaults stop before the body
       (keyword_parameter
         name: (identifier)
         value: (unary
-          operand: (false))))
+          operand: (call
+            method: (identifier)
+            arguments: (argument_list)))))
     body: (do_block
       body: (body_statement
         (identifier)))))
