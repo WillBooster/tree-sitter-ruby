@@ -1096,8 +1096,9 @@ static inline bool scan_heredoc_content(Scanner *scanner, TSLexer *lexer) {
         }
         if (lexer->eof(lexer)) break;
         if (heredoc->allows_interpolation && lexer->lookahead == '\\') {
-            heredoc->mid_line = true;
-            if (!has_content) return scan_literal_continuation(lexer, index ? scanner->open_heredocs.contents : NULL);
+            Heredoc *nested = index ? scanner->open_heredocs.contents : NULL;
+            heredoc->mid_line = !nested;
+            if (!has_content) return scan_literal_continuation(lexer, nested);
             break;
         }
         if (heredoc->allows_interpolation && lexer->lookahead == '#') {
