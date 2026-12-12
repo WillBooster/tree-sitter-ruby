@@ -1444,8 +1444,31 @@
             "type": "CHOICE",
             "members": [
               {
-                "type": "SYMBOL",
-                "name": "argument_list"
+                "type": "CHOICE",
+                "members": [
+                  {
+                    "type": "SYMBOL",
+                    "name": "argument_list"
+                  },
+                  {
+                    "type": "ALIAS",
+                    "content": {
+                      "type": "SYMBOL",
+                      "name": "_return_statement_group"
+                    },
+                    "named": true,
+                    "value": "parenthesized_statements"
+                  },
+                  {
+                    "type": "ALIAS",
+                    "content": {
+                      "type": "SYMBOL",
+                      "name": "_operand_heredoc"
+                    },
+                    "named": true,
+                    "value": "heredoc_beginning"
+                  }
+                ]
               },
               {
                 "type": "BLANK"
@@ -1469,8 +1492,22 @@
             "type": "CHOICE",
             "members": [
               {
-                "type": "SYMBOL",
-                "name": "argument_list"
+                "type": "CHOICE",
+                "members": [
+                  {
+                    "type": "SYMBOL",
+                    "name": "argument_list"
+                  },
+                  {
+                    "type": "ALIAS",
+                    "content": {
+                      "type": "SYMBOL",
+                      "name": "_operand_heredoc"
+                    },
+                    "named": true,
+                    "value": "heredoc_beginning"
+                  }
+                ]
               },
               {
                 "type": "BLANK"
@@ -1479,6 +1516,42 @@
           }
         ]
       }
+    },
+    "_return_statement_group": {
+      "type": "SEQ",
+      "members": [
+        {
+          "type": "IMMEDIATE_TOKEN",
+          "content": {
+            "type": "STRING",
+            "value": "("
+          }
+        },
+        {
+          "type": "SYMBOL",
+          "name": "_statement"
+        },
+        {
+          "type": "STRING",
+          "value": ";"
+        },
+        {
+          "type": "CHOICE",
+          "members": [
+            {
+              "type": "SYMBOL",
+              "name": "_statements"
+            },
+            {
+              "type": "BLANK"
+            }
+          ]
+        },
+        {
+          "type": "STRING",
+          "value": ")"
+        }
+      ]
     },
     "break": {
       "type": "PREC_LEFT",
@@ -1494,8 +1567,22 @@
             "type": "CHOICE",
             "members": [
               {
-                "type": "SYMBOL",
-                "name": "argument_list"
+                "type": "CHOICE",
+                "members": [
+                  {
+                    "type": "SYMBOL",
+                    "name": "argument_list"
+                  },
+                  {
+                    "type": "ALIAS",
+                    "content": {
+                      "type": "SYMBOL",
+                      "name": "_operand_heredoc"
+                    },
+                    "named": true,
+                    "value": "heredoc_beginning"
+                  }
+                ]
               },
               {
                 "type": "BLANK"
@@ -1519,8 +1606,22 @@
             "type": "CHOICE",
             "members": [
               {
-                "type": "SYMBOL",
-                "name": "argument_list"
+                "type": "CHOICE",
+                "members": [
+                  {
+                    "type": "SYMBOL",
+                    "name": "argument_list"
+                  },
+                  {
+                    "type": "ALIAS",
+                    "content": {
+                      "type": "SYMBOL",
+                      "name": "_operand_heredoc"
+                    },
+                    "named": true,
+                    "value": "heredoc_beginning"
+                  }
+                ]
               },
               {
                 "type": "BLANK"
@@ -6020,8 +6121,22 @@
                         "type": "FIELD",
                         "name": "end",
                         "content": {
-                          "type": "SYMBOL",
-                          "name": "_arg"
+                          "type": "CHOICE",
+                          "members": [
+                            {
+                              "type": "SYMBOL",
+                              "name": "_arg"
+                            },
+                            {
+                              "type": "ALIAS",
+                              "content": {
+                                "type": "SYMBOL",
+                                "name": "_operand_heredoc"
+                              },
+                              "named": true,
+                              "value": "heredoc_beginning"
+                            }
+                          ]
                         }
                       },
                       {
@@ -6061,8 +6176,22 @@
                 "type": "FIELD",
                 "name": "end",
                 "content": {
-                  "type": "SYMBOL",
-                  "name": "_arg"
+                  "type": "CHOICE",
+                  "members": [
+                    {
+                      "type": "SYMBOL",
+                      "name": "_arg"
+                    },
+                    {
+                      "type": "ALIAS",
+                      "content": {
+                        "type": "SYMBOL",
+                        "name": "_operand_heredoc"
+                      },
+                      "named": true,
+                      "value": "heredoc_beginning"
+                    }
+                  ]
                 }
               }
             ]
@@ -9553,6 +9682,10 @@
     {
       "type": "SYMBOL",
       "name": "_rational_imaginary_suffix"
+    },
+    {
+      "type": "SYMBOL",
+      "name": "_operand_heredoc"
     }
   ],
   "inline": [

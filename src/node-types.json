@@ -1241,6 +1241,10 @@
         {
           "type": "argument_list",
           "named": true
+        },
+        {
+          "type": "heredoc_beginning",
+          "named": true
         }
       ]
     }
@@ -2622,6 +2626,10 @@
         {
           "type": "argument_list",
           "named": true
+        },
+        {
+          "type": "heredoc_beginning",
+          "named": true
         }
       ]
     }
@@ -3128,6 +3136,14 @@
       "types": [
         {
           "type": "argument_list",
+          "named": true
+        },
+        {
+          "type": "heredoc_beginning",
+          "named": true
+        },
+        {
+          "type": "parenthesized_statements",
           "named": true
         }
       ]
@@ -3777,6 +3793,10 @@
       "types": [
         {
           "type": "argument_list",
+          "named": true
+        },
+        {
+          "type": "heredoc_beginning",
           "named": true
         }
       ]

@@ -96,6 +96,7 @@ module.exports = grammar({
     $._imaginary_suffix,
     $._rational_suffix,
     $._rational_imaginary_suffix,
+    $._operand_heredoc,
   ],
 
   extras: ($) => [$.comment, $.heredoc_body, /\s/, /\\\r?\n/],
@@ -298,10 +299,26 @@ module.exports = grammar({
     yield_command: ($) => prec.left(seq('yield', alias($.command_argument_list, $.argument_list))),
     break_command: ($) => prec.left(seq('break', alias($.command_argument_list, $.argument_list))),
     next_command: ($) => prec.left(seq('next', alias($.command_argument_list, $.argument_list))),
-    return: ($) => prec.left(seq('return', optional($.argument_list))),
-    yield: ($) => prec.left(seq('yield', optional($.argument_list))),
-    break: ($) => prec.left(seq('break', optional($.argument_list))),
-    next: ($) => prec.left(seq('next', optional($.argument_list))),
+    return: ($) =>
+      prec.left(
+        seq(
+          'return',
+          optional(
+            choice(
+              $.argument_list,
+              alias($._return_statement_group, $.parenthesized_statements),
+              alias($._operand_heredoc, $.heredoc_beginning)
+            )
+          )
+        )
+      ),
+    yield: ($) =>
+      prec.left(seq('yield', optional(choice($.argument_list, alias($._operand_heredoc, $.heredoc_beginning))))),
+    _return_statement_group: ($) => seq(token.immediate('('), $._statement, ';', optional($._statements), ')'),
+    break: ($) =>
+      prec.left(seq('break', optional(choice($.argument_list, alias($._operand_heredoc, $.heredoc_beginning))))),
+    next: ($) =>
+      prec.left(seq('next', optional(choice($.argument_list, alias($._operand_heredoc, $.heredoc_beginning))))),
     redo: ($) => prec.left(seq('redo', optional($.argument_list))),
     retry: ($) => prec.left(seq('retry', optional($.argument_list))),
 
@@ -878,7 +895,7 @@ module.exports = grammar({
 
     range: ($) => {
       const begin = field('begin', $._arg);
-      const end = field('end', $._arg);
+      const end = field('end', choice($._arg, alias($._operand_heredoc, $.heredoc_beginning)));
       const operator = field('operator', choice('..', '...'));
       // `_no_line_break` never matches; it tells the scanner that the end may follow on the next line.
       return prec.right(

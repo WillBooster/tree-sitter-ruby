@@ -1,0 +1,117 @@
+============================
+Grouped return operands
+============================
+
+def finish(log)
+  return(log << :done; log.length)
+end
+
+---
+
+(program
+  (method
+    (identifier)
+    (method_parameters
+      (identifier))
+    (body_statement
+      (return
+        (parenthesized_statements
+          (binary
+            (identifier)
+            (simple_symbol))
+          (call
+            (identifier)
+            (identifier)))))))
+
+====================================
+Whitespace-delimited typed literals
+====================================
+
+puts %q hello 
+puts %Q hello 
+puts %r hello 
+
+---
+
+(program
+  (call
+    (identifier)
+    (argument_list
+      (string
+        (string_content))))
+  (call
+    (identifier)
+    (argument_list
+      (string
+        (string_content))))
+  (call
+    (identifier)
+    (argument_list
+      (regex
+        (string_content)))))
+
+=========================
+Continued heredoc openers
+=========================
+
+text = <<~TEXT \
+  body
+TEXT
+  if true
+puts(<<~TEXT \
+  body
+TEXT
+)
+
+---
+
+(program
+  (if_modifier
+    (assignment
+      (identifier)
+      (heredoc_beginning))
+    (heredoc_body
+      (heredoc_content)
+      (heredoc_end))
+    (true))
+  (call
+    (identifier)
+    (argument_list
+      (heredoc_beginning)
+      (heredoc_body
+        (heredoc_content)
+        (heredoc_end)))))
+
+=============================
+Heredocs in explicit operands
+=============================
+
+def message
+  return<<TEXT
+hello
+TEXT
+end
+range = "a".. <<~TEXT
+  z
+TEXT
+
+---
+
+(program
+  (method
+    (identifier)
+    (body_statement
+      (return
+        (heredoc_beginning))
+      (heredoc_body
+        (heredoc_content)
+        (heredoc_end))))
+  (assignment
+    (identifier)
+    (range
+      (string
+        (string_content))
+      (heredoc_beginning)))
+  (heredoc_body
+    (heredoc_content)
+    (heredoc_end)))
