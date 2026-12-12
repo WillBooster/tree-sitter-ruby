@@ -55,7 +55,7 @@ function characterClass(ranges) {
 // oxlint-disable-next-line unicorn/prefer-module -- This package is CommonJS, so tree-sitter loads grammar.js as CommonJS.
 module.exports = grammar({
   name: 'ruby',
-  inline: ($) => [$._statement_expression, $._arg_rhs, $._call_operator, $._assignment_value, $._method_identifier],
+  inline: ($) => [$._statement_expression, $._call_operator, $._assignment_value, $._method_identifier],
   externals: ($) => [
     $._line_break,
     $._no_line_break,
@@ -240,8 +240,9 @@ module.exports = grammar({
 
     rescue_modifier_arg: ($) => prec(PREC.RESCUE, seq(field('body', $._arg), 'rescue', field('handler', $._arg))),
 
+    // Shift rescue directly after an argument before assignment can reduce, including calls with blocks.
     rescue_modifier_expression: ($) =>
-      prec(PREC.RESCUE, seq(field('body', $._expression), 'rescue', field('handler', $._expression))),
+      prec(PREC.RESCUE, seq(field('body', choice($._arg, $._expression)), 'rescue', field('handler', $._expression))),
 
     _body_expr: ($) => seq('=', field('body', choice($._arg, alias($.rescue_modifier_arg, $.rescue_modifier)))),
 
@@ -819,8 +820,7 @@ module.exports = grammar({
 
     _command_rhs: ($) =>
       prec.right(PREC.ASSIGN, choice($._expression, alias($.rescue_modifier_expression, $.rescue_modifier))),
-    _arg_rhs: ($) => choice($._arg, alias($.rescue_modifier_arg, $.rescue_modifier)),
-    _assignment_value: ($) => choice($._arg_rhs, alias($._splat_value, $.splat_argument), $.right_assignment_list),
+    _assignment_value: ($) => choice($._arg, alias($._splat_value, $.splat_argument), $.right_assignment_list),
     assignment: ($) => prec.right(PREC.ASSIGN, seq(field('left', $._lhs), '=', field('right', $._assignment_value))),
     _multiple_assignment: ($) =>
       prec.right(
@@ -840,7 +840,7 @@ module.exports = grammar({
         seq(
           field('left', $._lhs),
           field('operator', choice('+=', '-=', '*=', '**=', '/=', '||=', '|=', '&&=', '&=', '%=', '>>=', '<<=', '^=')),
-          field('right', $._arg_rhs)
+          field('right', $._arg)
         )
       ),
 

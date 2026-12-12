@@ -745,8 +745,17 @@
             "type": "FIELD",
             "name": "body",
             "content": {
-              "type": "SYMBOL",
-              "name": "_expression"
+              "type": "CHOICE",
+              "members": [
+                {
+                  "type": "SYMBOL",
+                  "name": "_arg"
+                },
+                {
+                  "type": "SYMBOL",
+                  "name": "_expression"
+                }
+              ]
             }
           },
           {
@@ -5567,30 +5576,12 @@
         ]
       }
     },
-    "_arg_rhs": {
-      "type": "CHOICE",
-      "members": [
-        {
-          "type": "SYMBOL",
-          "name": "_arg"
-        },
-        {
-          "type": "ALIAS",
-          "content": {
-            "type": "SYMBOL",
-            "name": "rescue_modifier_arg"
-          },
-          "named": true,
-          "value": "rescue_modifier"
-        }
-      ]
-    },
     "_assignment_value": {
       "type": "CHOICE",
       "members": [
         {
           "type": "SYMBOL",
-          "name": "_arg_rhs"
+          "name": "_arg"
         },
         {
           "type": "ALIAS",
@@ -5792,7 +5783,7 @@
             "name": "right",
             "content": {
               "type": "SYMBOL",
-              "name": "_arg_rhs"
+              "name": "_arg"
             }
           }
         ]
@@ -9679,7 +9670,6 @@
   ],
   "inline": [
     "_statement_expression",
-    "_arg_rhs",
     "_call_operator",
     "_assignment_value",
     "_method_identifier"
