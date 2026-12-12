@@ -92,7 +92,8 @@ typedef struct {
 
 typedef struct {
     String word;
-    uint8_t depth, binding_source, interpolation_start;
+    uint8_t depth, binding_source;
+    bool live;
     Bindings saved;
     bool end_word_indentation_allowed;
     bool allows_interpolation;
@@ -179,16 +180,15 @@ static inline unsigned serialize(Scanner *scanner, char *buffer) {
     for (uint32_t i = 0; i < scanner->open_heredocs.size; i++) {
         Heredoc *heredoc = array_get(&scanner->open_heredocs, i);
         bool saved = heredoc->depth == UINT8_MAX;
-        if (heredoc->word.size > UINT8_MAX || size + 6 + heredoc->word.size > TREE_SITTER_SERIALIZATION_BUFFER_SIZE) return 0;
+        if (heredoc->word.size > UINT8_MAX || size + 5 + heredoc->word.size > TREE_SITTER_SERIALIZATION_BUFFER_SIZE) return 0;
         buffer[size++] = (char)heredoc->depth;
-        buffer[size++] = (char)heredoc->interpolation_start;
         buffer[size++] = (char)(saved ? heredoc->binding_source : heredoc->saved.local_count);
         if (saved) {
             unsigned bytes = write_bindings(buffer + size, TREE_SITTER_SERIALIZATION_BUFFER_SIZE - size - 3 - heredoc->word.size, &heredoc->saved, &longest);
             if (!bytes) return 0;
             size += bytes;
         }
-        buffer[size++] = (char)(heredoc->end_word_indentation_allowed | heredoc->allows_interpolation << 1);
+        buffer[size++] = (char)(heredoc->end_word_indentation_allowed | heredoc->allows_interpolation << 1 | heredoc->live << 2);
         buffer[size++] = (char)(heredoc->started | heredoc->mid_line << 1 | heredoc->escaped_newline << 2);
         buffer[size++] = (char)heredoc->word.size;
         if (heredoc->word.size) memcpy(&buffer[size], heredoc->word.contents, heredoc->word.size);
@@ -222,13 +222,13 @@ static inline void deserialize(Scanner *scanner, const char *buffer, unsigned le
     for (unsigned j = 0; j < open_heredoc_count; j++) {
         Heredoc heredoc = {0};
         heredoc.depth = (uint8_t)buffer[size++];
-        heredoc.interpolation_start = (uint8_t)buffer[size++];
         if (heredoc.depth == UINT8_MAX) {
             heredoc.binding_source = (uint8_t)buffer[size++];
             size += read_bindings(&heredoc.saved, buffer + size, &longest);
         } else heredoc.saved.local_count = (uint8_t)buffer[size++];
         heredoc.end_word_indentation_allowed = buffer[size] & 1;
-        heredoc.allows_interpolation = buffer[size++] & 2;
+        heredoc.allows_interpolation = buffer[size] & 2;
+        heredoc.live = buffer[size++] & 4;
         heredoc.started = buffer[size] & 1;
         heredoc.mid_line = (buffer[size] >> 1) & 1;
         heredoc.escaped_newline = (buffer[size++] >> 2) & 1;
@@ -318,7 +318,7 @@ static inline void bind_local(Bindings *bindings, uint32_t hash) {
 }
 
 // code-gauge-allow functionCognitiveComplexity -- One pass links each deferred body to its nearest visible source while capturing only new locals.
-static void save_pending_bindings(Scanner *scanner) {
+static void save_pending_bindings(Scanner *scanner, bool live) {
     Heredoc *previous = NULL;
     uint8_t floor = visible_scope(&scanner->bindings);
     uint8_t first = first_visible_local(&scanner->bindings);
@@ -329,8 +329,9 @@ static void save_pending_bindings(Scanner *scanner) {
         if (h->depth == scanner->bindings.scope_count) {
             h->binding_source = previous ? (uint8_t)(h - previous) : 0;
             uint8_t at_opener = h->saved.local_count;
+            h->live = live;
             h->saved.scope_count = 1;
-            h->saved.scopes[0] = scanner->bindings.scopes[h->depth - 1] & ISOLATED_SCOPE;
+            h->saved.scopes[0] = ISOLATED_SCOPE;
             // Earlier bodies pass on their bindings, so only the names added between openers need storage here.
             if (first < at_opener && at_opener <= scanner->bindings.local_count) {
                 h->saved.local_count = at_opener - first;
@@ -348,7 +349,7 @@ static inline bool scan_scope_token(Scanner *scanner, TSLexer *lexer, const bool
         if (scanner->bindings.scope_overflow > 0) {
             scanner->bindings.scope_overflow--;
         } else if (scanner->bindings.scope_count > 0) {
-            save_pending_bindings(scanner);
+            save_pending_bindings(scanner, false);
             scanner->bindings.local_count = scanner->bindings.scopes[--scanner->bindings.scope_count] & ~ISOLATED_SCOPE;
         }
         lexer->result_symbol = valid_symbols[SCOPE_CLOSE] ? SCOPE_CLOSE : COMMAND_SCOPE_CLOSE;
@@ -587,17 +588,11 @@ static inline bool scan_continuation(TSLexer *lexer, Heredoc *pending, bool raw)
 }
 
 static inline bool start_heredoc(Scanner *scanner, Heredoc *pending, TSLexer *lexer) {
+    if (pending->allows_interpolation && pending->depth != UINT8_MAX) save_pending_bindings(scanner, true);
     if (pending->depth == UINT8_MAX) {
         Bindings outer = scanner->bindings;
         scanner->bindings = pending->saved;
         pending->saved = outer;
-    } else if (!pending->interpolation_start) {
-        // A captured opener already has its lexical prefix. Only forward names introduced by earlier bodies.
-        for (uint32_t i = 0; i < scanner->open_heredocs.size; i++) {
-            Heredoc *h = array_get(&scanner->open_heredocs, i);
-            if (h->started) break;
-            if (h->depth == pending->depth) h->interpolation_start = scanner->bindings.local_count + 1;
-        }
     }
     pending->started = true;
     lexer->result_symbol = HEREDOC_BODY_START;
@@ -1113,10 +1108,12 @@ static inline bool scan_heredoc_content(Scanner *scanner, TSLexer *lexer) {
                     Heredoc *next = array_get(&scanner->open_heredocs, j);
                     if (next->started) break;
                     if (next->binding_source != j - index) continue;
-                    unsigned first = heredoc->interpolation_start ? heredoc->interpolation_start - 1 : first_visible_local(&scanner->bindings);
-                    for (unsigned i = first; i < scanner->bindings.local_count; i++)
+                    for (unsigned i = 0; i < scanner->bindings.local_count; i++)
                         bind_local(&next->saved, scanner->bindings.locals[i]);
                 }
+                if (heredoc->live)
+                    for (unsigned i = 0; i < scanner->bindings.local_count; i++)
+                        bind_local(&heredoc->saved, scanner->bindings.locals[i]);
                 if (heredoc->depth == UINT8_MAX) scanner->bindings = heredoc->saved;
                 array_delete(&heredoc->word);
                 array_erase(&scanner->open_heredocs, index);
