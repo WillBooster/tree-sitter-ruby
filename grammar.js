@@ -286,10 +286,10 @@ module.exports = grammar({
     keyword_parameter: ($) =>
       prec.right(
         PREC.BITWISE_OR + 1,
-        seq(field('name', $._parameter_name), token.immediate(':'), field('value', optional($._operator_operand)))
+        seq(field('name', $._parameter_name), token.immediate(':'), field('value', optional($._value_arg)))
       ),
     optional_parameter: ($) =>
-      prec(PREC.BITWISE_OR + 1, seq(field('name', $._parameter_name), '=', field('value', $._operator_operand))),
+      prec(PREC.BITWISE_OR + 1, seq(field('name', $._parameter_name), '=', field('value', $._value_arg))),
 
     class: ($) =>
       seq(
@@ -653,13 +653,21 @@ module.exports = grammar({
     match_pattern: ($) =>
       prec(
         PREC.ASSIGN - 1,
-        seq(field('value', choice($._arg, $._command_definition)), '=>', field('pattern', $._pattern_top_expr_body))
+        seq(
+          field('value', choice($._value_arg, $._command_definition)),
+          '=>',
+          field('pattern', $._pattern_top_expr_body)
+        )
       ),
 
     test_pattern: ($) =>
       prec(
         PREC.ASSIGN - 1,
-        seq(field('value', choice($._arg, $._command_definition)), 'in', field('pattern', $._pattern_top_expr_body))
+        seq(
+          field('value', choice($._value_arg, $._command_definition)),
+          'in',
+          field('pattern', $._pattern_top_expr_body)
+        )
       ),
 
     _arg: ($) => $._operator_operand,
@@ -684,7 +692,7 @@ module.exports = grammar({
         seq(
           field('left', $._simple_numeric),
           field('operator', alias($._binary_star_star, '**')),
-          field('right', $._operator_operand)
+          field('right', $._value_arg)
         )
       ),
 
@@ -862,18 +870,12 @@ module.exports = grammar({
     conditional: ($) =>
       prec.right(
         PREC.CONDITIONAL,
-        seq(
-          field('condition', $._operator_operand),
-          '?',
-          field('consequence', $._arg),
-          ':',
-          field('alternative', $._arg)
-        )
+        seq(field('condition', $._value_arg), '?', field('consequence', $._arg), ':', field('alternative', $._arg))
       ),
 
     range: ($) => {
       const begin = field('begin', $._value_arg);
-      const end = choice($._operand_heredoc, field('end', $._arg));
+      const end = choice($._operand_heredoc, field('end', $._value_arg));
       const operator = field('operator', choice('..', '...'));
       // `_no_line_break` never matches; it tells the scanner that the end may follow on the next line.
       return prec.right(
@@ -905,7 +907,7 @@ module.exports = grammar({
         ...operators.map(([fn, precedence, operator]) =>
           fn(
             precedence,
-            seq(field('left', $._operator_operand), field('operator', operator), field('right', $._operator_operand))
+            seq(field('left', $._value_arg), field('operator', operator), field('right', $._operator_operand))
           )
         )
       );

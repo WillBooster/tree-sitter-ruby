@@ -440,3 +440,35 @@ A::B << X
       scope: (constant)
       name: (constant))
     right: (constant)))
+
+=============================================
+Range conditions and negated pattern tests
+=============================================
+
+a..b ? c : d
+..b ? c : d
+not a in x
+!a in x
+
+---
+
+(program
+  (conditional
+    condition: (range
+      begin: (identifier)
+      end: (identifier))
+    consequence: (identifier)
+    alternative: (identifier))
+  (conditional
+    condition: (range
+      end: (identifier))
+    consequence: (identifier)
+    alternative: (identifier))
+  (unary
+    operand: (test_pattern
+      value: (identifier)
+      pattern: (identifier)))
+  (test_pattern
+    value: (unary
+      operand: (identifier))
+    pattern: (identifier)))

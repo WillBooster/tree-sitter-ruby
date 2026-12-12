@@ -1534,15 +1534,7 @@
             "named": true
           },
           {
-            "type": "break",
-            "named": true
-          },
-          {
             "type": "conditional",
-            "named": true
-          },
-          {
-            "type": "next",
             "named": true
           },
           {
@@ -1551,10 +1543,6 @@
           },
           {
             "type": "range",
-            "named": true
-          },
-          {
-            "type": "return",
             "named": true
           }
         ]
@@ -2332,10 +2320,6 @@
             "named": true
           },
           {
-            "type": "break",
-            "named": true
-          },
-          {
             "type": "conditional",
             "named": true
           },
@@ -2352,10 +2336,6 @@
             "named": true
           },
           {
-            "type": "next",
-            "named": true
-          },
-          {
             "type": "nil",
             "named": true
           },
@@ -2365,10 +2345,6 @@
           },
           {
             "type": "range",
-            "named": true
-          },
-          {
-            "type": "return",
             "named": true
           },
           {
@@ -2543,15 +2519,27 @@
         "required": true,
         "types": [
           {
-            "type": "_arg",
+            "type": "_primary",
             "named": true
           },
           {
-            "type": "method",
+            "type": "assignment",
             "named": true
           },
           {
-            "type": "singleton_method",
+            "type": "binary",
+            "named": true
+          },
+          {
+            "type": "conditional",
+            "named": true
+          },
+          {
+            "type": "operator_assignment",
+            "named": true
+          },
+          {
+            "type": "range",
             "named": true
           }
         ]
@@ -2831,10 +2819,6 @@
             "named": true
           },
           {
-            "type": "break",
-            "named": true
-          },
-          {
             "type": "conditional",
             "named": true
           },
@@ -2851,10 +2835,6 @@
             "named": true
           },
           {
-            "type": "next",
-            "named": true
-          },
-          {
             "type": "nil",
             "named": true
           },
@@ -2864,10 +2844,6 @@
           },
           {
             "type": "range",
-            "named": true
-          },
-          {
-            "type": "return",
             "named": true
           },
           {
@@ -3036,11 +3012,31 @@
         "required": false,
         "types": [
           {
-            "type": "_arg",
+            "type": "_pattern_primitive",
             "named": true
           },
           {
-            "type": "_pattern_primitive",
+            "type": "_primary",
+            "named": true
+          },
+          {
+            "type": "assignment",
+            "named": true
+          },
+          {
+            "type": "binary",
+            "named": true
+          },
+          {
+            "type": "conditional",
+            "named": true
+          },
+          {
+            "type": "operator_assignment",
+            "named": true
+          },
+          {
+            "type": "range",
             "named": true
           }
         ]
@@ -3539,15 +3535,27 @@
         "required": true,
         "types": [
           {
-            "type": "_arg",
+            "type": "_primary",
             "named": true
           },
           {
-            "type": "method",
+            "type": "assignment",
             "named": true
           },
           {
-            "type": "singleton_method",
+            "type": "binary",
+            "named": true
+          },
+          {
+            "type": "conditional",
+            "named": true
+          },
+          {
+            "type": "operator_assignment",
+            "named": true
+          },
+          {
+            "type": "range",
             "named": true
           }
         ]

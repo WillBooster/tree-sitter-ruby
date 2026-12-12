@@ -1417,7 +1417,8 @@ static inline bool scan(Scanner *scanner, TSLexer *lexer, const bool *valid_symb
     // All tokens are valid only during error recovery, where scopes are not tracked.
     bool error_recovery = valid_symbols[SCOPE_OPEN] && valid_symbols[SCOPE_CLOSE];
     bool closing = valid_symbols[SCOPE_CLOSE] || valid_symbols[COMMAND_SCOPE_CLOSE];
-    bool endless = !error_recovery && (valid_symbols[COMMAND_SCOPE_CLOSE] || (closing && valid_symbols[FORWARD_SLASH]));
+    bool endless = !error_recovery && (valid_symbols[COMMAND_SCOPE_CLOSE] ||
+        (closing && (valid_symbols[FORWARD_SLASH] || valid_symbols[OPERAND_HEREDOC])));
     Heredoc *pending = valid_symbols[HEREDOC_BODY_START] && scanner->open_heredocs.size > 0
                            ? &scanner->open_heredocs.contents[0] : NULL;
     if (pending && pending->started) pending = NULL;
