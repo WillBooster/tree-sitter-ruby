@@ -140,12 +140,6 @@ static inline void skip(Scanner *scanner, TSLexer *lexer) {
 
 static inline void advance(TSLexer *lexer) { lexer->advance(lexer, false); }
 
-static inline void reset(Scanner *scanner) {
-    array_delete(&scanner->literal_stack);
-    array_delete(&scanner->open_heredocs);
-    scanner->bindings = (Bindings){0};
-}
-
 // A branch can revisit an earlier queue. Share unchanged records across tokens and retain old versions until reset by the runtime.
 static uint32_t save_heredoc(Scanner *scanner, Heredoc *h) {
     if (!h->snapshot || memcmp(h, array_get(&scanner->snapshots, h->snapshot - 1), sizeof *h)) {
@@ -186,13 +180,14 @@ static uint32_t save_bindings(Scanner *scanner, const Bindings *b) {
     return count + 1;
 }
 
-static Bindings load_bindings(const Scanner *scanner, uint32_t id) {
-    if (!id) return (Bindings){0};
-    const BindingRef *ref = array_get(&scanner->outer_bindings, id - 1);
-    Bindings b = {.local_count = ref->local_count, .scope_count = ref->scope_count, .scope_overflow = ref->scope_overflow};
-    memcpy(b.scopes, ref->scopes, b.scope_count);
-    if (b.local_count) memcpy(b.locals, array_get(&scanner->names, ref->offset), b.local_count * sizeof(uint32_t));
-    return b;
+static void restore_bindings(const Scanner *scanner, uint32_t id, Bindings *b) {
+    static const BindingRef empty = {0};
+    const BindingRef *ref = id ? array_get(&scanner->outer_bindings, id - 1) : &empty;
+    b->local_count = ref->local_count;
+    b->scope_count = ref->scope_count;
+    b->scope_overflow = ref->scope_overflow;
+    memcpy(b->scopes, ref->scopes, b->scope_count);
+    if (b->local_count) memcpy(b->locals, array_get(&scanner->names, ref->offset), b->local_count * sizeof(uint32_t));
 }
 
 static inline unsigned serialize(Scanner *scanner, char *buffer) {
@@ -221,9 +216,13 @@ static inline unsigned serialize(Scanner *scanner, char *buffer) {
 static inline void deserialize(Scanner *scanner, const char *buffer, unsigned length) {
     unsigned size = 0;
     scanner->has_leading_whitespace = false;
-    reset(scanner);
-
-    if (!length) return;
+    array_clear(&scanner->literal_stack);
+    array_clear(&scanner->open_heredocs);
+    if (!length) {
+        scanner->outer_id = 0;
+        restore_bindings(scanner, 0, &scanner->bindings);
+        return;
+    }
 
     uint8_t literal_depth = buffer[size++];
     for (unsigned j = 0; j < literal_depth; j++) {
@@ -238,7 +237,7 @@ static inline void deserialize(Scanner *scanner, const char *buffer, unsigned le
 
     memcpy(&scanner->outer_id, buffer + size, sizeof(uint32_t));
     size += sizeof(uint32_t);
-    scanner->bindings = load_bindings(scanner, scanner->outer_id);
+    restore_bindings(scanner, scanner->outer_id, &scanner->bindings);
     while (size < length) {
         uint32_t id;
         memcpy(&id, buffer + size, sizeof id);
@@ -657,7 +656,7 @@ static inline bool start_heredoc(Scanner *scanner, Heredoc *pending, TSLexer *le
     if (pending->allows_interpolation && pending->depth != UINT8_MAX) save_pending_bindings(scanner, pending->depth, true);
     if (pending->depth == UINT8_MAX) {
         uint32_t outer = save_bindings(scanner, &scanner->bindings);
-        scanner->bindings = load_bindings(scanner, pending->saved);
+        restore_bindings(scanner, pending->saved, &scanner->bindings);
         pending->saved = outer;
     }
     pending->started = true;
@@ -1213,12 +1212,14 @@ static void finish_heredoc(Scanner *scanner, TSLexer *lexer, uint32_t index, con
         Heredoc *next = array_get(&scanner->open_heredocs, j);
         if (next->started) break;
         if (next->binding_source != j - index) continue;
-        Bindings saved = load_bindings(scanner, next->saved);
+        Bindings saved = {0};
+        restore_bindings(scanner, next->saved, &saved);
         for (unsigned i = 0; i < scanner->bindings.local_count; i++) bind_local(&saved, scanner->bindings.locals[i]);
         next->saved = save_bindings(scanner, &saved);
     }
     if (heredoc->depth == UINT8_MAX) {
-        Bindings outer = load_bindings(scanner, heredoc->saved);
+        Bindings outer = {0};
+        restore_bindings(scanner, heredoc->saved, &outer);
         if (heredoc->live_depth) merge_heredoc_bindings(scanner, index, &outer);
         scanner->bindings = outer;
     }
@@ -1816,6 +1817,7 @@ void tree_sitter_ruby_external_scanner_destroy(void *payload) {
     array_delete(&scanner->snapshots);
     array_delete(&scanner->names);
     array_delete(&scanner->outer_bindings);
-    reset(scanner);
+    array_delete(&scanner->literal_stack);
+    array_delete(&scanner->open_heredocs);
     ts_free(payload);
 }
