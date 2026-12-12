@@ -55,6 +55,8 @@ typedef enum {
     RATIONAL_SUFFIX,
     RATIONAL_IMAGINARY_SUFFIX,
     OPERAND_HEREDOC,
+    MULTI_TARGET,
+    BINDING_TARGET,
 
     NONE
 } TokenType;
@@ -371,27 +373,19 @@ static inline bool scan_assignment(TSLexer *lexer) {
 // After an identifier, returns whether it is assigned, which binds it, or is a bound local followed by a gap and an
 // operator that could otherwise start an argument (`items <<item`, `total -1`), so that the parser reads it as a
 // LOCAL_VARIABLE rather than a command.
-static inline bool scan_local_variable(Scanner *scanner, TSLexer *lexer, uint32_t hash) {
+static inline bool scan_local_variable(Scanner *scanner, TSLexer *lexer, uint32_t hash, const bool *valid_symbols) {
     bool gap = false;
     while (lexer->lookahead == ' ' || lexer->lookahead == '\t') {
         gap = true;
         advance(lexer);
     }
     bool operand = gap && lexer->lookahead != 0 && strchr("<+-*&%/[", lexer->lookahead) != NULL && is_local(scanner, hash);
-    // Limit target lookahead to the number of names the scanner can bind.
-    for (unsigned i = 0; i < MAX_LOCALS && lexer->lookahead == ','; i++) {
-        advance(lexer);
-        while (lexer->lookahead == ' ' || lexer->lookahead == '\t') advance(lexer);
-        if (!is_iden_char(lexer->lookahead)) return false;
-        char word[MAX_KEYWORD_LENGTH + 1] = {0};
-        scan_local_name(lexer, word);
-        while (lexer->lookahead == ' ' || lexer->lookahead == '\t') advance(lexer);
-    }
-    if (!operand && !scan_assignment(lexer)) {
-        return false;
-    }
+    bool first = valid_symbols[MULTI_TARGET] && lexer->lookahead == ',';
+    bool target = valid_symbols[BINDING_TARGET] && lexer->lookahead != '.' && lexer->lookahead != '[' &&
+                  lexer->lookahead != '&' && lexer->lookahead != ':';
+    if (!first && !target && !operand && !scan_assignment(lexer)) return false;
     bind_local(scanner, hash);
-    lexer->result_symbol = LOCAL_VARIABLE;
+    lexer->result_symbol = first ? MULTI_TARGET : target ? BINDING_TARGET : LOCAL_VARIABLE;
     return true;
 }
 
@@ -761,7 +755,7 @@ static inline bool scan_open_delimiter(Scanner *scanner, TSLexer *lexer, Literal
                 return false;
             }
             advance(lexer);
-            bool typed = lexer->lookahead != 0 && strchr("srxqQ", lexer->lookahead) != NULL;
+            bool typed = false;
 
             switch (lexer->lookahead) {
                 case 's':
@@ -770,6 +764,7 @@ static inline bool scan_open_delimiter(Scanner *scanner, TSLexer *lexer, Literal
                     }
                     literal->type = SYMBOL_START;
                     literal->allows_interpolation = false;
+                    typed = true;
                     advance(lexer);
                     break;
 
@@ -779,6 +774,7 @@ static inline bool scan_open_delimiter(Scanner *scanner, TSLexer *lexer, Literal
                     }
                     literal->type = REGEX_START;
                     literal->allows_interpolation = true;
+                    typed = true;
                     advance(lexer);
                     break;
 
@@ -788,6 +784,7 @@ static inline bool scan_open_delimiter(Scanner *scanner, TSLexer *lexer, Literal
                     }
                     literal->type = SUBSHELL_START;
                     literal->allows_interpolation = true;
+                    typed = true;
                     advance(lexer);
                     break;
 
@@ -797,6 +794,7 @@ static inline bool scan_open_delimiter(Scanner *scanner, TSLexer *lexer, Literal
                     }
                     literal->type = STRING_START;
                     literal->allows_interpolation = false;
+                    typed = true;
                     advance(lexer);
                     break;
 
@@ -806,6 +804,7 @@ static inline bool scan_open_delimiter(Scanner *scanner, TSLexer *lexer, Literal
                     }
                     literal->type = STRING_START;
                     literal->allows_interpolation = true;
+                    typed = true;
                     advance(lexer);
                     break;
 
@@ -1538,13 +1537,13 @@ static inline bool scan(Scanner *scanner, TSLexer *lexer, const bool *valid_symb
                 return false;
             }
             bind_local(scanner, hash);
-            lexer->result_symbol = valid_symbols[LOCAL_VARIABLE] ? LOCAL_VARIABLE : PARAMETER_BINDING;
+            lexer->result_symbol = PARAMETER_BINDING;
             return true;
         }
         if (lexer->lookahead == ':' || lexer->lookahead == '!') {
             return scan_suffixed_word_rest(lexer, valid_symbols);
         }
-        return lexer->lookahead != '?' && !is_keyword(word) && scan_local_variable(scanner, lexer, hash);
+        return lexer->lookahead != '?' && !is_keyword(word) && scan_local_variable(scanner, lexer, hash, valid_symbols);
     }
 
     if (((valid_symbols[HASH_KEY_SYMBOL] || valid_symbols[IDENTIFIER_SUFFIX]) &&

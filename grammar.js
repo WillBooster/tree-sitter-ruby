@@ -44,7 +44,7 @@ const ALPHA_CHAR = /[^\x00-\x1F\s0-9:;`"'@$#.,|^&<=>+\-*/\\%?!~()\[\]{}]/;
 // oxlint-disable-next-line unicorn/prefer-module -- This package is CommonJS, so tree-sitter loads grammar.js as CommonJS.
 module.exports = grammar({
   name: 'ruby',
-  inline: ($) => [$._arg_rhs, $._call_operator],
+  inline: ($) => [$._arg_rhs, $._call_operator, $._assignment_value],
   externals: ($) => [
     $._line_break,
     $._no_line_break,
@@ -97,6 +97,8 @@ module.exports = grammar({
     $._rational_suffix,
     $._rational_imaginary_suffix,
     $._operand_heredoc,
+    $._multi_target,
+    $._binding_target,
   ],
 
   extras: ($) => [$.comment, $.heredoc_body, /\s/, /\\\r?\n/],
@@ -143,6 +145,7 @@ module.exports = grammar({
 
     _statement: ($) =>
       choice(
+        alias($._multiple_assignment, $.assignment),
         $.undef,
         $.alias,
         $.if_modifier,
@@ -349,7 +352,7 @@ module.exports = grammar({
     for: ($) =>
       seq(
         'for',
-        field('pattern', choice($._parameter_name, $._lhs, $.left_assignment_list)),
+        field('pattern', choice($._binding_lhs, $.left_assignment_list)),
         field('value', $.in),
         field('body', $.do)
       ),
@@ -595,7 +598,7 @@ module.exports = grammar({
 
     exceptions: ($) => commaSep1(choice($._arg, $.splat_argument)),
 
-    exception_variable: ($) => seq('=>', choice($._parameter_name, $._lhs)),
+    exception_variable: ($) => seq('=>', $._binding_lhs),
 
     body_statement: ($) => $._body_statement,
 
@@ -856,14 +859,22 @@ module.exports = grammar({
     _block_open: () => prec(PREC.CURLY_BLOCK, '{'),
 
     _arg_rhs: ($) => choice($._arg, alias($.rescue_modifier_arg, $.rescue_modifier)),
-    assignment: ($) =>
+    _assignment_value: ($) => choice($._arg_rhs, alias($._splat_value, $.splat_argument), $.right_assignment_list),
+    assignment: ($) => prec.right(PREC.ASSIGN, seq(field('left', $._lhs), '=', field('right', $._assignment_value))),
+    _multiple_assignment: ($) =>
       prec.right(
         PREC.ASSIGN,
-        choice(
-          seq(
-            field('left', choice($._lhs, $.left_assignment_list)),
-            '=',
-            field('right', choice($._arg_rhs, alias($._splat_value, $.splat_argument), $.right_assignment_list))
+        seq(
+          field('left', $.left_assignment_list),
+          '=',
+          field(
+            'right',
+            choice(
+              $._expression,
+              alias($.rescue_modifier_expression, $.rescue_modifier),
+              alias($._splat_value, $.splat_argument),
+              $.right_assignment_list
+            )
           )
         )
       ),
@@ -872,7 +883,7 @@ module.exports = grammar({
       prec.right(
         PREC.ASSIGN,
         seq(
-          field('left', choice($._lhs, $.left_assignment_list)),
+          field('left', $._lhs),
           '=',
           field('right', choice($._expression, alias($.rescue_modifier_expression, $.rescue_modifier)))
         )
@@ -996,10 +1007,18 @@ module.exports = grammar({
 
     left_assignment_list: ($) => $._mlhs,
     _mlhs: ($) =>
-      prec.left(-1, seq(commaSep1(choice($._lhs, $.rest_assignment, $.destructured_left_assignment)), optional(','))),
+      prec.left(
+        -1,
+        seq(
+          choice(alias($._multi_target, $.identifier), $._lhs, $.rest_assignment, $.destructured_left_assignment),
+          repeat(seq(',', $._assignment_target)),
+          optional(',')
+        )
+      ),
+    _binding_lhs: ($) => prec(-2, choice(alias($._binding_target, $.identifier), $._lhs)),
+    _assignment_target: ($) => choice($._binding_lhs, $.rest_assignment, $.destructured_left_assignment),
     destructured_left_assignment: ($) => prec(-1, seq('(', $._mlhs, ')')),
-
-    rest_assignment: ($) => prec(-1, seq('*', optional($._lhs))),
+    rest_assignment: ($) => prec(-1, seq('*', optional($._binding_lhs))),
 
     _function_identifier: ($) => choice(alias($.identifier_suffix, $.identifier), alias($.constant_suffix, $.constant)),
     _function_identifier_call: ($) => prec.left(field('method', $._function_identifier)),

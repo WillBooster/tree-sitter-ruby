@@ -564,6 +564,10 @@
         "named": true
       },
       {
+        "type": "assignment",
+        "named": true
+      },
+      {
         "type": "begin_block",
         "named": true
       },

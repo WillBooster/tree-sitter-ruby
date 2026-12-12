@@ -256,3 +256,44 @@ def invalid?(value) = not valid? value rescue false
           (argument_list
             (identifier))))
       (false))))
+
+==================
+Multiple assignment and argument lists distinguish modulo from percent literals
+==================
+
+n, *rest = 10, 20
+puts n %r + nil
+foo(a, b = 1)
+a %q hello 
+
+---
+
+(program
+  (assignment
+    (left_assignment_list
+      (identifier)
+      (rest_assignment
+        (identifier)))
+    (right_assignment_list
+      (integer)
+      (integer)))
+  (call
+    (identifier)
+    (argument_list
+      (binary
+        (binary
+          (identifier)
+          (identifier))
+        (nil))))
+  (call
+    (identifier)
+    (argument_list
+      (identifier)
+      (assignment
+        (identifier)
+        (integer))))
+  (call
+    (identifier)
+    (argument_list
+      (string
+        (string_content)))))
