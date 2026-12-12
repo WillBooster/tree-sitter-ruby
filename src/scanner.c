@@ -94,8 +94,8 @@ typedef struct {
 } Bindings;
 
 typedef struct {
-    uint32_t offset;
-    uint16_t local_count;
+    uint32_t offset, parent;
+    uint16_t shared, local_count;
     uint8_t scope_count;
     uint16_t scopes[MAX_SCOPES];
 } BindingRef;
@@ -161,33 +161,40 @@ static bool can_open(const Scanner *scanner, TSLexer *lexer, bool heredoc) {
 // code-gauge-allow functionCognitiveComplexity -- A single pass must distinguish identical scope states from extendable name prefixes.
 static uint32_t save_bindings(Scanner *scanner, const Bindings *b) {
     if (!b->local_count && !b->scope_count) return 0;
-    BindingRef ref = {scanner->names.size, b->local_count, b->scope_count, {0}};
+    BindingRef ref = {.offset = scanner->names.size, .local_count = b->local_count, .scope_count = b->scope_count};
     memcpy(ref.scopes, b->scopes, b->scope_count * sizeof *b->scopes);
-    uint32_t count = scanner->outer_bindings.size;
+    uint32_t count = scanner->outer_bindings.size - 1, shared = 0;
     // Successive parameters can extend a saved prefix without changing what earlier branches see.
     for (uint32_t j = 0; j <= count && j <= 16; j++) {
         uint32_t id = j ? count - j + 1 : scanner->outer_id;
-        if (!id) continue;
-        const BindingRef *prior = array_get(&scanner->outer_bindings, id - 1);
-        if (prior->local_count > b->local_count) continue;
-        if (prior->local_count && memcmp(b->locals, array_get(&scanner->names, prior->offset), prior->local_count * sizeof(uint32_t))) continue;
+        const BindingRef *prior = array_get(&scanner->outer_bindings, id);
+        if (prior->local_count > b->local_count || prior->local_count < shared) continue;
+        const BindingRef *part = prior;
+        while (part->local_count && !memcmp(b->locals + part->shared, array_get(&scanner->names, part->offset),
+                                            (part->local_count - part->shared) * sizeof(uint32_t)))
+            part = array_get(&scanner->outer_bindings, part->parent);
+        if (part->local_count) continue;
         if (prior->local_count == b->local_count && prior->scope_count == b->scope_count &&
             !memcmp(prior->scopes, b->scopes, b->scope_count * sizeof *b->scopes)) return id;
-        if (prior->offset + prior->local_count == scanner->names.size) ref.offset = prior->offset;
+        if (shared == prior->local_count) continue;
+        shared = prior->local_count;
+        bool extend = shared == b->local_count || prior->offset + (shared - prior->shared) == scanner->names.size;
+        ref.offset = extend ? prior->offset : scanner->names.size;
+        ref.parent = extend ? prior->parent : id;
+        ref.shared = extend ? prior->shared : shared;
     }
-    uint32_t shared = scanner->names.size - ref.offset;
     if (shared < b->local_count) array_extend(&scanner->names, b->local_count - shared, b->locals + shared);
     array_push(&scanner->outer_bindings, ref);
     return count + 1;
 }
 
 static void restore_bindings(const Scanner *scanner, uint32_t id, Bindings *b) {
-    static const BindingRef empty = {0};
-    const BindingRef *ref = id ? array_get(&scanner->outer_bindings, id - 1) : &empty;
+    const BindingRef *ref = array_get(&scanner->outer_bindings, id);
     b->local_count = ref->local_count;
     b->scope_count = ref->scope_count;
     memcpy(b->scopes, ref->scopes, b->scope_count * sizeof *b->scopes);
-    if (b->local_count) memcpy(b->locals, array_get(&scanner->names, ref->offset), b->local_count * sizeof(uint32_t));
+    for (; ref->local_count; ref = array_get(&scanner->outer_bindings, ref->parent))
+        memcpy(b->locals + ref->shared, array_get(&scanner->names, ref->offset), (ref->local_count - ref->shared) * sizeof(uint32_t));
 }
 
 static inline unsigned serialize(Scanner *scanner, char *buffer) {
@@ -1796,7 +1803,9 @@ static inline bool scan_line_comment(TSLexer *lexer) {
 }
 
 void *tree_sitter_ruby_external_scanner_create() {
-    return ts_calloc(1, sizeof(Scanner));
+    Scanner *scanner = ts_calloc(1, sizeof(Scanner));
+    array_push(&scanner->outer_bindings, ((BindingRef){0}));
+    return scanner;
 }
 
 bool tree_sitter_ruby_external_scanner_scan(void *payload, TSLexer *lexer, const bool *valid_symbols) {
