@@ -96,6 +96,7 @@ module.exports = grammar({
     $._line_comment,
     $._uninterpreted,
     $._word_separator,
+    $._literal_continuation,
 
     // Local variable scopes: see `Scanner.locals` in src/scanner.c.
     $._scope_open,
@@ -1161,7 +1162,10 @@ module.exports = grammar({
     heredoc_body: ($) =>
       seq($._heredoc_body_start, repeat(choice($.heredoc_content, $.interpolation, $.escape_sequence)), $.heredoc_end),
 
-    _literal_contents: ($) => repeat1(choice($.string_content, $.interpolation, $.escape_sequence)),
+    _literal_contents: ($) =>
+      repeat1(
+        choice($.string_content, $.interpolation, $.escape_sequence, alias($._literal_continuation, $.escape_sequence))
+      ),
 
     // https://ruby-doc.org/core-2.5.0/doc/syntax/literals_rdoc.html#label-Strings
     escape_sequence: () =>

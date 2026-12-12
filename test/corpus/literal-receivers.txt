@@ -25,7 +25,7 @@ line
 TEXT
 after]
 ---
-(program (string_array (bare_string (interpolation (heredoc_beginning)) (string_content) (heredoc_body (heredoc_content) (heredoc_end)) (string_content))))
+(program (string_array (bare_string (interpolation (heredoc_beginning)) (escape_sequence) (heredoc_body (heredoc_content) (heredoc_end)) (string_content))))
 
 ==================
 Keyword names with a setter suffix
@@ -46,7 +46,7 @@ Empty heredoc after an escaped newline
   TEXT
 after]
 ---
-(program (string_array (bare_string (interpolation (heredoc_beginning)) (string_content) (heredoc_body (heredoc_end)) (string_content))))
+(program (string_array (bare_string (interpolation (heredoc_beginning)) (escape_sequence) (heredoc_body (heredoc_end)) (string_content))))
 
 ==================
 Heredoc inside a non-interpolating word
@@ -76,7 +76,7 @@ after"
 (program
   (string
     (interpolation (heredoc_beginning))
-    (string_content)
+    (escape_sequence)
     (heredoc_body
       (heredoc_content)
       (interpolation (identifier))

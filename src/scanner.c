@@ -46,6 +46,7 @@ typedef enum {
     LINE_COMMENT,
     UNINTERPRETED,
     WORD_SEPARATOR,
+    LITERAL_CONTINUATION,
     SCOPE_OPEN,
     BLOCK_SCOPE_OPEN,
     SCOPE_CLOSE,
@@ -1241,22 +1242,17 @@ static inline bool scan_literal_content(Scanner *scanner, TSLexer *lexer, const 
                 return true;
             }
             advance(lexer);
-            // Keep a pending body's newline out of the internal lexer's line-continuation extras.
-            if (literal->allows_interpolation &&
-                (!heredoc_body_start_is_valid || (lexer->lookahead != '\r' && lexer->lookahead != '\n'))) {
-                return false;
-            }
-            bool escaped_cr = lexer->lookahead == '\r';
+            // Keep literal continuations separate from line-continuation extras between code tokens.
+            bool cr = lexer->lookahead == '\r';
+            bool newline = cr || lexer->lookahead == '\n';
+            if (literal->allows_interpolation && !newline) return false;
             advance(lexer);
-            if (escaped_cr && lexer->lookahead == '\n') {
-                advance(lexer);
-            }
-            if (heredoc_body_start_is_valid && is_at_line_start(lexer)) {
+            if (cr && lexer->lookahead == '\n') advance(lexer);
+            if (newline && (literal->allows_interpolation || heredoc_body_start_is_valid)) {
                 lexer->mark_end(lexer);
-                lexer->result_symbol = STRING_CONTENT;
+                lexer->result_symbol = literal->allows_interpolation ? LITERAL_CONTINUATION : STRING_CONTENT;
                 return true;
             }
-
         } else if (lexer->eof(lexer)) {
             advance(lexer);
             lexer->mark_end(lexer);
