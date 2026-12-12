@@ -364,7 +364,7 @@ static void save_pending_bindings(Scanner *scanner, uint8_t depth, bool live) {
 }
 
 static bool scan_inline_space(TSLexer *lexer);
-typedef enum { INLINE_TRIVIA, LOGICAL_BREAK, ASSIGNMENT_SIGN, OTHER_OPERATOR } BindingTrivia;
+typedef enum { INLINE_TRIVIA, LOGICAL_BREAK, ASSIGNMENT_SIGN, ARROW, OTHER_OPERATOR } BindingTrivia;
 static BindingTrivia binding_trivia(TSLexer *lexer, bool pending);
 
 // code-gauge-allow functionCognitiveComplexity -- Receiver lookahead and the selected scope token must agree before changing the binding stack.
@@ -495,7 +495,8 @@ static bool document_marker(TSLexer *lexer, const char *marker) {
 static BindingTrivia scan_equals(TSLexer *lexer) {
     bool line_start = is_at_line_start(lexer);
     advance(lexer);
-    if (lexer->lookahead == '=' || lexer->lookahead == '~' || lexer->lookahead == '>') return OTHER_OPERATOR;
+    if (lexer->lookahead == '>') return ARROW;
+    if (lexer->lookahead == '=' || lexer->lookahead == '~') return OTHER_OPERATOR;
     if (!line_start || lexer->is_at_included_range_start(lexer) || !document_marker(lexer, "begin")) return ASSIGNMENT_SIGN;
     while (document_line(lexer)) {
         if (!document_marker(lexer, "=end")) continue;
@@ -522,7 +523,7 @@ static BindingTrivia binding_trivia(TSLexer *lexer, bool pending) {
 }
 
 static bool binding_end(TSLexer *lexer, BindingTrivia trivia, bool pattern) {
-    if (trivia == ASSIGNMENT_SIGN || (lexer->lookahead < 128 && strchr(",;)]}|", lexer->lookahead))) return true;
+    if (trivia == ASSIGNMENT_SIGN || trivia == ARROW || (lexer->lookahead < 128 && strchr(",;)]}|", lexer->lookahead))) return true;
     if (trivia == LOGICAL_BREAK) {
         int32_t c = lexer->lookahead;
         if (c != '.' && c != '&') return true;
@@ -544,7 +545,7 @@ static inline bool scan_local_variable(Scanner *scanner, TSLexer *lexer, uint32_
     bool first = trivia == INLINE_TRIVIA && valid_symbols[MULTI_TARGET] && lexer->lookahead == ',';
     // An expression after => in an argument list can be a hash value instead of a pattern.
     bool target = binding && binding_end(lexer, trivia, !valid_symbols[LOCAL_VARIABLE]);
-    if (!first && !target && !operand && trivia != ASSIGNMENT_SIGN && (trivia == LOGICAL_BREAK || !scan_assignment(lexer))) return false;
+    if (!first && !target && !operand && trivia != ASSIGNMENT_SIGN && (trivia != INLINE_TRIVIA || !scan_assignment(lexer))) return false;
     bind_local(&scanner->bindings, hash);
     lexer->result_symbol = first ? MULTI_TARGET : target ? BINDING_TARGET : LOCAL_VARIABLE;
     return true;
