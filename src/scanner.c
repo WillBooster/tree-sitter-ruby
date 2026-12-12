@@ -80,15 +80,13 @@ typedef struct {
     bool allows_interpolation;
 } Literal;
 
-enum { ISOLATED_SCOPE = 0x8000, MAX_SCOPES = 16, MAX_LOCALS = (MAX_SCOPES + 1) * 128 };
+enum { ISOLATED_SCOPE = 0x8000, MAX_SCOPES = 64, MAX_LOCALS = 2176 };
 
 typedef struct {
     uint16_t local_count;
     // For each open scope, innermost last, `local_count` at its start, with ISOLATED_SCOPE for an isolated one.
     uint8_t scope_count;
     uint16_t scopes[MAX_SCOPES];
-    // The number of scopes opened past MAX_SCOPES and not closed yet.
-    uint16_t scope_overflow;
     // Hashes of the names bound by assignments and parameters, oldest first. The parser opens a scope at each
     // definition, class and module (isolated from the enclosing names) and at each block and lambda (seeing them), and
     // closes it at its end, dropping the names bound inside.
@@ -99,7 +97,6 @@ typedef struct {
     uint32_t offset;
     uint16_t local_count;
     uint8_t scope_count;
-    uint16_t scope_overflow;
     uint16_t scopes[MAX_SCOPES];
 } BindingRef;
 
@@ -163,8 +160,8 @@ static bool can_open(const Scanner *scanner, TSLexer *lexer, bool heredoc) {
 
 // code-gauge-allow functionCognitiveComplexity -- A single pass must distinguish identical scope states from extendable name prefixes.
 static uint32_t save_bindings(Scanner *scanner, const Bindings *b) {
-    if (!b->local_count && !b->scope_count && !b->scope_overflow) return 0;
-    BindingRef ref = {scanner->names.size, b->local_count, b->scope_count, b->scope_overflow, {0}};
+    if (!b->local_count && !b->scope_count) return 0;
+    BindingRef ref = {scanner->names.size, b->local_count, b->scope_count, {0}};
     memcpy(ref.scopes, b->scopes, b->scope_count * sizeof *b->scopes);
     uint32_t count = scanner->outer_bindings.size;
     // Successive parameters can extend a saved prefix without changing what earlier branches see.
@@ -175,7 +172,7 @@ static uint32_t save_bindings(Scanner *scanner, const Bindings *b) {
         if (prior->local_count > b->local_count) continue;
         if (prior->local_count && memcmp(b->locals, array_get(&scanner->names, prior->offset), prior->local_count * sizeof(uint32_t))) continue;
         if (prior->local_count == b->local_count && prior->scope_count == b->scope_count &&
-            prior->scope_overflow == b->scope_overflow && !memcmp(prior->scopes, b->scopes, b->scope_count * sizeof *b->scopes)) return id;
+            !memcmp(prior->scopes, b->scopes, b->scope_count * sizeof *b->scopes)) return id;
         if (prior->offset + prior->local_count == scanner->names.size) ref.offset = prior->offset;
     }
     uint32_t shared = scanner->names.size - ref.offset;
@@ -189,7 +186,6 @@ static void restore_bindings(const Scanner *scanner, uint32_t id, Bindings *b) {
     const BindingRef *ref = id ? array_get(&scanner->outer_bindings, id - 1) : &empty;
     b->local_count = ref->local_count;
     b->scope_count = ref->scope_count;
-    b->scope_overflow = ref->scope_overflow;
     memcpy(b->scopes, ref->scopes, b->scope_count * sizeof *b->scopes);
     if (b->local_count) memcpy(b->locals, array_get(&scanner->names, ref->offset), b->local_count * sizeof(uint32_t));
 }
@@ -359,9 +355,7 @@ static bool scan_qualification(TSLexer *lexer, const bool *valid_symbols) {
 }
 
 static void close_scope(Scanner *scanner) {
-    if (scanner->bindings.scope_overflow > 0) {
-        scanner->bindings.scope_overflow--;
-    } else if (scanner->bindings.scope_count > 0) {
+    if (scanner->bindings.scope_count > 0) {
         save_pending_bindings(scanner, scanner->bindings.scope_count, false);
         scanner->bindings.local_count = scanner->bindings.scopes[--scanner->bindings.scope_count] & ~ISOLATED_SCOPE;
     }
@@ -392,10 +386,10 @@ static inline bool scan_scope_token(Scanner *scanner, TSLexer *lexer, const bool
         }
     }
     if (scanner->bindings.scope_count == MAX_SCOPES) {
-        scanner->bindings.scope_overflow++;
-    } else {
-        scanner->bindings.scopes[scanner->bindings.scope_count++] = scanner->bindings.local_count | (open == BLOCK_SCOPE_OPEN ? 0 : ISOLATED_SCOPE);
+        lexer->result_symbol = STATE_LIMIT;
+        return true;
     }
+    scanner->bindings.scopes[scanner->bindings.scope_count++] = scanner->bindings.local_count | (open == BLOCK_SCOPE_OPEN ? 0 : ISOLATED_SCOPE);
     lexer->result_symbol = open;
     return true;
 }

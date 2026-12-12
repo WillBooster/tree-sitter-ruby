@@ -146,3 +146,15 @@ test.each([
     parser.delete();
   }
 });
+
+test('a nested block local does not change a later command into subtraction', () => {
+  const parser = new Parser().setLanguage(language);
+  const tree = parser.parse(`${'1.times do\n'.repeat(16)}1.times do |; item|\nend\nitem -1\n${'end\n'.repeat(16)}`)!;
+  try {
+    expect(tree.rootNode.hasError).toBe(false);
+    expect(tree.rootNode.descendantsOfType('unary')[0]?.text).toBe('-1');
+  } finally {
+    tree.delete();
+    parser.delete();
+  }
+});

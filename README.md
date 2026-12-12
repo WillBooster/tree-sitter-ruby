@@ -25,8 +25,8 @@ incompatible ABI versions of the fork's runtime reject it.
 Each full parse shares heredoc labels and local bindings across scanner states. The 1,024-byte scanner buffer
 uses five bytes for the binding reference and literal count, four per active heredoc, and five per stacked literal.
 An opener that exceeds this budget produces a syntax error. Up to 254 heredocs fit with no stacked literals.
-The scanner tracks up to 2,175 simultaneous local names across active scopes. Reaching the next slot signals
-a syntax error so the parser cannot silently reinterpret an untracked local as a command.
+The scanner tracks up to 2,175 simultaneous local names and 64 nested binding scopes. A lambda uses separate
+scopes for its parameters and body. Exceeding either limit signals a syntax error to avoid losing local bindings.
 
 ## Support Scope
 
