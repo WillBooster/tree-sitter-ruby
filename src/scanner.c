@@ -382,15 +382,20 @@ static inline bool scan_scope_token(Scanner *scanner, TSLexer *lexer, const bool
                      valid_symbols[SCOPE_OPEN] ? SCOPE_OPEN : BLOCK_SCOPE_OPEN;
     if (open == METHOD_SCOPE_OPEN || open == CLASS_SCOPE_OPEN) {
         lexer->mark_end(lexer);
-        scan_inline_space(lexer);
-        if (open == METHOD_SCOPE_OPEN) binding_line_break(lexer);
-        if (open == METHOD_SCOPE_OPEN ? lexer->lookahead == '(' : lexer->lookahead == '<' || lexer->lookahead == ':') return false;
+        bool gap = scan_inline_space(lexer);
+        if (open == METHOD_SCOPE_OPEN) {
+            binding_line_break(lexer);
+            if (lexer->lookahead == '(') return false;
+        } else if (lexer->lookahead == '<' || (!gap && lexer->lookahead == ':')) {
+            int32_t first = lexer->lookahead;
+            advance(lexer);
+            if ((first == '<') != (lexer->lookahead == first)) return false;
+        }
     }
-    bool isolated = open != BLOCK_SCOPE_OPEN;
     if (scanner->bindings.scope_count == MAX_SCOPES) {
         scanner->bindings.scope_overflow++;
     } else {
-        scanner->bindings.scopes[scanner->bindings.scope_count++] = scanner->bindings.local_count | (isolated ? ISOLATED_SCOPE : 0);
+        scanner->bindings.scopes[scanner->bindings.scope_count++] = scanner->bindings.local_count | (open == BLOCK_SCOPE_OPEN ? 0 : ISOLATED_SCOPE);
     }
     lexer->result_symbol = open;
     return true;
@@ -472,11 +477,31 @@ static bool scan_inline_space(TSLexer *lexer) {
     return gap;
 }
 
+static void skip_document(TSLexer *lexer) {
+    char word[MAX_KEYWORD_LENGTH + 1];
+    advance(lexer);
+    scan_local_name(lexer, word);
+    if (strcmp(word, "begin")) return;
+    while (!lexer->eof(lexer)) {
+        if (lexer->lookahead != '\n') scan_line_comment(lexer);
+        if (lexer->eof(lexer)) return;
+        advance(lexer);
+        if (lexer->lookahead != '=') continue;
+        advance(lexer);
+        scan_local_name(lexer, word);
+        if (!strcmp(word, "end") && is_ascii_space(lexer->lookahead)) {
+            if (lexer->lookahead != '\n') scan_line_comment(lexer);
+            return;
+        }
+    }
+}
+
 static bool binding_line_break(TSLexer *lexer) {
     bool newline = lexer->lookahead == '#' || lexer->lookahead == '\n';
     while (lexer->lookahead == '#' || lexer->lookahead == '\n') {
         if (lexer->lookahead == '#') scan_line_comment(lexer);
         else advance(lexer);
+        if (lexer->lookahead == '=' && is_at_line_start(lexer)) skip_document(lexer);
         scan_inline_space(lexer);
     }
     return newline;
