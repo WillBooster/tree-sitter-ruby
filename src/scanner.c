@@ -83,6 +83,7 @@ typedef struct {
 enum { ISOLATED_SCOPE = 0x8000, MAX_SCOPES = 64, MAX_LOCALS = 2176, PAGE_NAMES = 128 };
 
 typedef struct {
+    uint32_t snapshot;
     uint16_t local_count;
     // For each open scope, innermost last, `local_count` at its start, with ISOLATED_SCOPE for an isolated one.
     uint8_t scope_count;
@@ -129,7 +130,6 @@ typedef struct {
     Array(BindingRef) outer_bindings;
     Array(uint32_t) names;
     Array(uint16_t) scope_starts;
-    uint32_t outer_id;
     Array(Heredoc) open_heredocs;
     Bindings bindings;
 } Scanner;
@@ -165,7 +165,7 @@ static unsigned page_length(unsigned count, unsigned start) {
 
 static uint32_t recent_bindings(const Scanner *scanner, const Bindings *b) {
     for (uint32_t j = 0, count = scanner->outer_bindings.size; j < count && j <= 16; j++) {
-        uint32_t id = j ? count - j : scanner->outer_id;
+        uint32_t id = j ? count - j : b->snapshot;
         const BindingRef *prior = array_get(&scanner->outer_bindings, id);
         if (prior->local_count != b->local_count || prior->scope_count != b->scope_count ||
             (b->scope_count && memcmp(array_get(&scanner->scope_starts, prior->scope_offset), b->scopes, b->scope_count * sizeof *b->scopes))) continue;
@@ -183,7 +183,7 @@ static uint32_t save_bindings(Scanner *scanner, const Bindings *b) {
     if (id || (!b->local_count && !b->scope_count)) return id;
     BindingRef ref = {.scope_offset = scanner->scope_starts.size, .local_count = b->local_count, .scope_count = b->scope_count};
     if (b->scope_count) array_extend(&scanner->scope_starts, b->scope_count, b->scopes);
-    const BindingRef *prior = array_get(&scanner->outer_bindings, scanner->outer_id);
+    const BindingRef *prior = array_get(&scanner->outer_bindings, b->snapshot);
     for (unsigned i = 0; i < b->local_count; i += PAGE_NAMES) {
         unsigned page = i / PAGE_NAMES, n = page_length(b->local_count, i);
         unsigned shared = page_length(prior->local_count < b->local_count ? prior->local_count : b->local_count, i);
@@ -199,6 +199,7 @@ static uint32_t save_bindings(Scanner *scanner, const Bindings *b) {
 
 static void restore_bindings(const Scanner *scanner, uint32_t id, Bindings *b) {
     const BindingRef *ref = array_get(&scanner->outer_bindings, id);
+    b->snapshot = id;
     b->local_count = ref->local_count;
     b->scope_count = ref->scope_count;
     if (b->scope_count) memcpy(b->scopes, array_get(&scanner->scope_starts, ref->scope_offset), b->scope_count * sizeof *b->scopes);
@@ -218,9 +219,9 @@ static inline unsigned serialize(Scanner *scanner, char *buffer) {
         buffer[size++] = (char)literal->allows_interpolation;
     }
 
-    scanner->outer_id = save_bindings(scanner, &scanner->bindings);
-    memcpy(buffer + size, &scanner->outer_id, sizeof(uint32_t));
-    size += sizeof(uint32_t);
+    uint32_t binding_id = save_bindings(scanner, &scanner->bindings);
+    memcpy(buffer + size, &binding_id, sizeof binding_id);
+    size += sizeof binding_id;
     for (uint32_t i = 0; i < scanner->open_heredocs.size; i++) {
         uint32_t id = save_heredoc(scanner, array_get(&scanner->open_heredocs, i));
         memcpy(buffer + size, &id, sizeof id);
@@ -235,7 +236,6 @@ static inline void deserialize(Scanner *scanner, const char *buffer, unsigned le
     array_clear(&scanner->literal_stack);
     array_clear(&scanner->open_heredocs);
     if (!length) {
-        scanner->outer_id = 0;
         restore_bindings(scanner, 0, &scanner->bindings);
         return;
     }
@@ -251,9 +251,10 @@ static inline void deserialize(Scanner *scanner, const char *buffer, unsigned le
         array_push(&scanner->literal_stack, literal);
     }
 
-    memcpy(&scanner->outer_id, buffer + size, sizeof(uint32_t));
-    size += sizeof(uint32_t);
-    restore_bindings(scanner, scanner->outer_id, &scanner->bindings);
+    uint32_t binding_id;
+    memcpy(&binding_id, buffer + size, sizeof binding_id);
+    size += sizeof binding_id;
+    restore_bindings(scanner, binding_id, &scanner->bindings);
     while (size < length) {
         uint32_t id;
         memcpy(&id, buffer + size, sizeof id);
@@ -332,11 +333,11 @@ static inline void bind_local(Bindings *bindings, uint32_t hash) {
     }
 }
 
-// code-gauge-allow functionCognitiveComplexity -- One pass links each deferred body to its nearest visible source while capturing only new locals.
+// code-gauge-allow functionCognitiveComplexity -- One pass links each deferred body to its nearest visible source while preserving the isolation boundary.
 static void save_pending_bindings(Scanner *scanner, uint8_t depth, bool live) {
     Heredoc *previous = NULL;
     uint8_t floor = visible_scope(&scanner->bindings, depth);
-    uint16_t first = floor ? scanner->bindings.scopes[floor - 1] & ~ISOLATED_SCOPE : 0;
+    uint16_t boundary = floor ? scanner->bindings.scopes[floor - 1] : ISOLATED_SCOPE;
     for (uint32_t i = 0; i < scanner->open_heredocs.size; i++) {
         Heredoc *h = array_get(&scanner->open_heredocs, i);
         if (h->started) break;
@@ -344,13 +345,10 @@ static void save_pending_bindings(Scanner *scanner, uint8_t depth, bool live) {
         if (h->depth == depth) {
             h->binding_source = previous ? (uint8_t)(h - previous) : 0;
             h->live_depth = live ? depth + 1 : 0;
-            Bindings saved = {.scope_count = 1, .scopes = {ISOLATED_SCOPE}};
-            // Earlier bodies pass on their bindings, so only the names added between openers need storage here.
-            if (first < h->at_opener && h->at_opener <= scanner->bindings.local_count) {
-                saved.local_count = h->at_opener - first;
-                memcpy(saved.locals, scanner->bindings.locals + first, saved.local_count * sizeof(uint32_t));
-                first = h->at_opener;
-            }
+            Bindings saved = scanner->bindings;
+            saved.scope_count = 1;
+            saved.scopes[0] = boundary;
+            if (h->at_opener < saved.local_count) saved.local_count = h->at_opener;
             h->saved = save_bindings(scanner, &saved);
             h->depth = UINT8_MAX;
         }
