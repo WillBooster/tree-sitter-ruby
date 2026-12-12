@@ -18,5 +18,14 @@
       "matchPackageNames": ["@willbooster/web-tree-sitter"],
       "minimumReleaseAge": "7 days",
     },
+    // 8.0.0: Version 8 removes the default export (https://github.com/moxystudio/node-cross-spawn/releases/tag/v8.0.0); both execa versions used by semantic-release import it, causing a Node.js SyntaxError. Resolving this requires patching or replacing dependencies.
+    {
+      "enabled": false,
+      "matchDepNames": ["cross-spawn"],
+      "matchJsonata": [
+        "$matchRegexOrGlob(newVersion, '/^v?(8[.]0[.]0)$/')",
+        "newValue != currentValue and $matchRegexOrGlob(newValue, '/^[~^=<>]*v?(8[.]0[.]0)$/')",
+      ],
+    },
   ],
 }
