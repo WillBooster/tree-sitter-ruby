@@ -45,6 +45,7 @@ test.each([
 test.each([
   ['def target = create(arg)::Item', ['identifier', 'scope_resolution']],
   ['def target = create(arg)::item', ['identifier', 'call']],
+  ['begin\n  def options = set flag:\n=begin\ntext\n=end\nrescue\n  retry\nend', ['method', 'rescue']],
   ['begin\n  def upper = 2..\nrescue RangeError\n  recover\nend', ['method', 'rescue']],
 ] as const)('preserves the scope of %j', (source, children) => {
   const parser = new Parser().setLanguage(language);

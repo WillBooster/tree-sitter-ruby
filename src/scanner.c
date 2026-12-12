@@ -1442,7 +1442,8 @@ static inline bool scan(Scanner *scanner, TSLexer *lexer, const bool *valid_symb
         case '#':
             if (raw_data || !valid_symbols[LINE_COMMENT]) return false;
             if (lexer->lookahead == '=') {
-                if (scan_equals(lexer) != INLINE_TRIVIA) return false;
+                // The grammar's document token leaves the newline for the pending operand or enclosing clause.
+                if (after_operand_newline || scan_equals(lexer) != INLINE_TRIVIA) return false;
             } else if (!scan_line_comment(lexer)) return false;
             lexer->mark_end(lexer);
             lexer->result_symbol = LINE_COMMENT;
