@@ -509,6 +509,7 @@ static bool binding_line_break(TSLexer *lexer) {
 }
 
 static bool binding_end(TSLexer *lexer, bool pending, bool pattern) {
+    if (lexer->lookahead < 128 && strchr(",=;)]}|", lexer->lookahead)) return true;
     if (pending && (lexer->lookahead == '#' || lexer->lookahead == '\n')) return true;
     if (binding_line_break(lexer)) {
         int32_t c = lexer->lookahead;
@@ -516,7 +517,6 @@ static bool binding_end(TSLexer *lexer, bool pending, bool pattern) {
         advance(lexer);
         return (c == '.') == (lexer->lookahead == '.');
     }
-    if (lexer->lookahead < 128 && strchr(",=;)]}|", lexer->lookahead)) return true;
     char word[MAX_KEYWORD_LENGTH + 1];
     scan_local_name(lexer, word);
     return is_keyword(word) && (pattern || strcmp(word, "do"));
