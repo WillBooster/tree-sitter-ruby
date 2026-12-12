@@ -324,3 +324,35 @@ a %q hello  if ready
         (string
           (string_content))))
     (identifier)))
+
+============================
+Pattern captures across a queued heredoc
+============================
+
+q = 3
+p(<<TEXT, (8 in value \
+body
+TEXT
+=> saved))
+p(value %q + 1, saved %q + 1)
+
+---
+
+(program
+  (assignment (identifier) (integer))
+  (call
+    (identifier)
+    (argument_list
+      (heredoc_beginning)
+      (parenthesized_statements
+        (test_pattern
+          (integer)
+          (as_pattern
+            (identifier)
+            (heredoc_body (heredoc_content) (heredoc_end))
+            (identifier))))))
+  (call
+    (identifier)
+    (argument_list
+      (binary (binary (identifier) (identifier)) (integer))
+      (binary (binary (identifier) (identifier)) (integer)))))
