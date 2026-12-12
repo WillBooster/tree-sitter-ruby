@@ -114,6 +114,8 @@ module.exports = grammar({
     $._binding_target,
     $._bare_pattern_key,
     $._command_scope_close,
+    $._method_scope_open,
+    $._class_scope_open,
   ],
 
   extras: ($) => [$.comment, $.heredoc_body, /\s/, /\\\r?\n/],
@@ -175,22 +177,25 @@ module.exports = grammar({
 
     _statement_expression: ($) => prec.left(choice($.match_pattern, $._expression)),
 
-    method: ($) => seq('def', $._scope_open, $._method_rest, $._scope_close),
+    method: ($) => seq('def', $._method_scope_open, $._method_rest, $._scope_close),
 
-    singleton_method: ($) => seq('def', $._scope_open, $._singleton_method_object, $._method_rest, $._scope_close),
+    singleton_method: ($) => seq('def', $._singleton_method_object, $._method_rest, $._scope_close),
 
     _singleton_method_object: ($) =>
       seq(
-        choice(field('object', choice($._variable, $.nil, $.true, $.false)), seq('(', field('object', $._arg), ')')),
+        choice(
+          seq($._method_scope_open, field('object', choice($._variable, $.nil, $.true, $.false))),
+          seq('(', field('object', $._arg), ')', $._scope_open)
+        ),
         choice('.', '::')
       ),
 
     // An endless definition whose body is a command call (`def name = raise Error, "message"`) ends its statement, so
     // it is no primary expression.
-    _command_method: ($) => seq('def', $._scope_open, $._command_method_rest, $._command_scope_close),
+    _command_method: ($) => seq('def', $._method_scope_open, $._command_method_rest, $._command_scope_close),
 
     _command_singleton_method: ($) =>
-      seq('def', $._scope_open, $._singleton_method_object, $._command_method_rest, $._command_scope_close),
+      seq('def', $._singleton_method_object, $._command_method_rest, $._command_scope_close),
 
     _command_method_rest: ($) =>
       seq(
@@ -285,9 +290,11 @@ module.exports = grammar({
     class: ($) =>
       seq(
         'class',
-        $._scope_open,
         field('name', choice($.constant, $.scope_resolution)),
-        choice(seq(field('superclass', $.superclass), $._terminator), optional($._terminator)),
+        choice(
+          seq(field('superclass', $.superclass), $._terminator, $._scope_open),
+          seq($._class_scope_open, optional($._terminator))
+        ),
         optional(field('body', $.body_statement)),
         'end',
         $._scope_close
@@ -298,10 +305,10 @@ module.exports = grammar({
     singleton_class: ($) =>
       seq(
         'class',
-        $._scope_open,
         alias($._singleton_class_left_angle_left_langle, '<<'),
         field('value', $._arg),
         $._terminator,
+        $._scope_open,
         optional(field('body', $.body_statement)),
         'end',
         $._scope_close
@@ -627,8 +634,7 @@ module.exports = grammar({
         alias($.command_assignment, $.assignment),
         alias($.command_operator_assignment, $.operator_assignment),
         alias($.command_call, $.call),
-        alias($._command_method, $.method),
-        alias($._command_singleton_method, $.singleton_method),
+        $._command_definition,
         alias($.return_command, $.return),
         alias($.yield_command, $.yield),
         alias($.break_command, $.break),
@@ -637,11 +643,17 @@ module.exports = grammar({
         $._arg
       ),
 
+    _command_definition: ($) =>
+      choice(alias($._command_method, $.method), alias($._command_singleton_method, $.singleton_method)),
+
     match_pattern: ($) =>
       prec(PREC.ASSIGN - 1, seq(field('value', $._arg), '=>', field('pattern', $._pattern_top_expr_body))),
 
     test_pattern: ($) =>
-      prec(PREC.ASSIGN - 1, seq(field('value', $._arg), 'in', field('pattern', $._pattern_top_expr_body))),
+      prec(
+        PREC.ASSIGN - 1,
+        seq(field('value', choice($._arg, $._command_definition)), 'in', field('pattern', $._pattern_top_expr_body))
+      ),
 
     _arg: ($) =>
       choice(

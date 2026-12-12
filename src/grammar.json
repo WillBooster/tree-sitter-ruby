@@ -247,7 +247,7 @@
         },
         {
           "type": "SYMBOL",
-          "name": "_scope_open"
+          "name": "_method_scope_open"
         },
         {
           "type": "SYMBOL",
@@ -265,10 +265,6 @@
         {
           "type": "STRING",
           "value": "def"
-        },
-        {
-          "type": "SYMBOL",
-          "name": "_scope_open"
         },
         {
           "type": "SYMBOL",
@@ -291,29 +287,38 @@
           "type": "CHOICE",
           "members": [
             {
-              "type": "FIELD",
-              "name": "object",
-              "content": {
-                "type": "CHOICE",
-                "members": [
-                  {
-                    "type": "SYMBOL",
-                    "name": "_variable"
-                  },
-                  {
-                    "type": "SYMBOL",
-                    "name": "nil"
-                  },
-                  {
-                    "type": "SYMBOL",
-                    "name": "true"
-                  },
-                  {
-                    "type": "SYMBOL",
-                    "name": "false"
+              "type": "SEQ",
+              "members": [
+                {
+                  "type": "SYMBOL",
+                  "name": "_method_scope_open"
+                },
+                {
+                  "type": "FIELD",
+                  "name": "object",
+                  "content": {
+                    "type": "CHOICE",
+                    "members": [
+                      {
+                        "type": "SYMBOL",
+                        "name": "_variable"
+                      },
+                      {
+                        "type": "SYMBOL",
+                        "name": "nil"
+                      },
+                      {
+                        "type": "SYMBOL",
+                        "name": "true"
+                      },
+                      {
+                        "type": "SYMBOL",
+                        "name": "false"
+                      }
+                    ]
                   }
-                ]
-              }
+                }
+              ]
             },
             {
               "type": "SEQ",
@@ -333,6 +338,10 @@
                 {
                   "type": "STRING",
                   "value": ")"
+                },
+                {
+                  "type": "SYMBOL",
+                  "name": "_scope_open"
                 }
               ]
             }
@@ -362,7 +371,7 @@
         },
         {
           "type": "SYMBOL",
-          "name": "_scope_open"
+          "name": "_method_scope_open"
         },
         {
           "type": "SYMBOL",
@@ -380,10 +389,6 @@
         {
           "type": "STRING",
           "value": "def"
-        },
-        {
-          "type": "SYMBOL",
-          "name": "_scope_open"
         },
         {
           "type": "SYMBOL",
@@ -1214,10 +1219,6 @@
           "value": "class"
         },
         {
-          "type": "SYMBOL",
-          "name": "_scope_open"
-        },
-        {
           "type": "FIELD",
           "name": "name",
           "content": {
@@ -1251,18 +1252,31 @@
                 {
                   "type": "SYMBOL",
                   "name": "_terminator"
+                },
+                {
+                  "type": "SYMBOL",
+                  "name": "_scope_open"
                 }
               ]
             },
             {
-              "type": "CHOICE",
+              "type": "SEQ",
               "members": [
                 {
                   "type": "SYMBOL",
-                  "name": "_terminator"
+                  "name": "_class_scope_open"
                 },
                 {
-                  "type": "BLANK"
+                  "type": "CHOICE",
+                  "members": [
+                    {
+                      "type": "SYMBOL",
+                      "name": "_terminator"
+                    },
+                    {
+                      "type": "BLANK"
+                    }
+                  ]
                 }
               ]
             }
@@ -1315,10 +1329,6 @@
           "value": "class"
         },
         {
-          "type": "SYMBOL",
-          "name": "_scope_open"
-        },
-        {
           "type": "ALIAS",
           "content": {
             "type": "SYMBOL",
@@ -1338,6 +1348,10 @@
         {
           "type": "SYMBOL",
           "name": "_terminator"
+        },
+        {
+          "type": "SYMBOL",
+          "name": "_scope_open"
         },
         {
           "type": "CHOICE",
@@ -4053,22 +4067,8 @@
           "value": "call"
         },
         {
-          "type": "ALIAS",
-          "content": {
-            "type": "SYMBOL",
-            "name": "_command_method"
-          },
-          "named": true,
-          "value": "method"
-        },
-        {
-          "type": "ALIAS",
-          "content": {
-            "type": "SYMBOL",
-            "name": "_command_singleton_method"
-          },
-          "named": true,
-          "value": "singleton_method"
+          "type": "SYMBOL",
+          "name": "_command_definition"
         },
         {
           "type": "ALIAS",
@@ -4116,6 +4116,29 @@
         }
       ]
     },
+    "_command_definition": {
+      "type": "CHOICE",
+      "members": [
+        {
+          "type": "ALIAS",
+          "content": {
+            "type": "SYMBOL",
+            "name": "_command_method"
+          },
+          "named": true,
+          "value": "method"
+        },
+        {
+          "type": "ALIAS",
+          "content": {
+            "type": "SYMBOL",
+            "name": "_command_singleton_method"
+          },
+          "named": true,
+          "value": "singleton_method"
+        }
+      ]
+    },
     "match_pattern": {
       "type": "PREC",
       "value": 14,
@@ -4155,8 +4178,17 @@
             "type": "FIELD",
             "name": "value",
             "content": {
-              "type": "SYMBOL",
-              "name": "_arg"
+              "type": "CHOICE",
+              "members": [
+                {
+                  "type": "SYMBOL",
+                  "name": "_arg"
+                },
+                {
+                  "type": "SYMBOL",
+                  "name": "_command_definition"
+                }
+              ]
             }
           },
           {
@@ -9647,6 +9679,14 @@
     {
       "type": "SYMBOL",
       "name": "_command_scope_close"
+    },
+    {
+      "type": "SYMBOL",
+      "name": "_method_scope_open"
+    },
+    {
+      "type": "SYMBOL",
+      "name": "_class_scope_open"
     }
   ],
   "inline": [

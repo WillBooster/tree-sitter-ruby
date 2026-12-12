@@ -62,6 +62,8 @@ typedef enum {
     BINDING_TARGET,
     BARE_PATTERN_KEY,
     COMMAND_SCOPE_CLOSE,
+    METHOD_SCOPE_OPEN,
+    CLASS_SCOPE_OPEN,
 
     NONE
 } TokenType;
@@ -349,6 +351,9 @@ static void save_pending_bindings(Scanner *scanner, uint8_t depth, bool live) {
     }
 }
 
+static bool scan_inline_space(TSLexer *lexer);
+
+// code-gauge-allow functionCognitiveComplexity -- Receiver lookahead and the selected scope token must agree before changing the binding stack.
 static inline bool scan_scope_token(Scanner *scanner, TSLexer *lexer, const bool *valid_symbols) {
     if (valid_symbols[SCOPE_CLOSE] || valid_symbols[COMMAND_SCOPE_CLOSE]) {
         if (scanner->bindings.scope_overflow > 0) {
@@ -360,13 +365,21 @@ static inline bool scan_scope_token(Scanner *scanner, TSLexer *lexer, const bool
         lexer->result_symbol = valid_symbols[SCOPE_CLOSE] ? SCOPE_CLOSE : COMMAND_SCOPE_CLOSE;
         return true;
     }
-    bool isolated = valid_symbols[SCOPE_OPEN];
+    TokenType open = valid_symbols[METHOD_SCOPE_OPEN] ? METHOD_SCOPE_OPEN :
+                     valid_symbols[CLASS_SCOPE_OPEN] ? CLASS_SCOPE_OPEN :
+                     valid_symbols[SCOPE_OPEN] ? SCOPE_OPEN : BLOCK_SCOPE_OPEN;
+    if (open == METHOD_SCOPE_OPEN || open == CLASS_SCOPE_OPEN) {
+        lexer->mark_end(lexer);
+        scan_inline_space(lexer);
+        if (open == METHOD_SCOPE_OPEN ? lexer->lookahead == '(' : lexer->lookahead == '<' || lexer->lookahead == ':') return false;
+    }
+    bool isolated = open != BLOCK_SCOPE_OPEN;
     if (scanner->bindings.scope_count == MAX_SCOPES) {
         scanner->bindings.scope_overflow++;
     } else {
         scanner->bindings.scopes[scanner->bindings.scope_count++] = scanner->bindings.local_count | (isolated ? ISOLATED_SCOPE : 0);
     }
-    lexer->result_symbol = isolated ? SCOPE_OPEN : BLOCK_SCOPE_OPEN;
+    lexer->result_symbol = open;
     return true;
 }
 
@@ -565,17 +578,6 @@ static bool scan_quoted_key(TSLexer *lexer, Literal literal, uint32_t *hash) {
         else return false;
     }
     return false;
-}
-
-static bool shorthand_key(TSLexer *lexer, const bool *valid_symbols) {
-    if (lexer->lookahead != ':') return false;
-    advance(lexer);
-    scan_inline_space(lexer);
-    if (binding_line_break(lexer) && valid_symbols[BARE_PATTERN_KEY]) return true;
-    if (lexer->lookahead < 128 && strchr(",})];", lexer->lookahead)) return true;
-    char word[MAX_KEYWORD_LENGTH + 1];
-    scan_local_name(lexer, word);
-    return !strcmp(word, "then") || !strcmp(word, "if") || !strcmp(word, "unless");
 }
 
 // A physical continuation consumes the host break, so the terminator must consume its own break too.
@@ -1085,6 +1087,36 @@ static inline bool scan_terminator(TSLexer *lexer, const Heredoc *heredoc, bool 
     return lexer->lookahead == '\n' || lexer->eof(lexer);
 }
 
+static bool skip_heredoc_body(TSLexer *lexer, const Heredoc *pending) {
+    while (lexer->lookahead == '\n') {
+        advance(lexer);
+        if (scan_terminator(lexer, pending, true)) return true;
+        while (!lexer->eof(lexer) && lexer->lookahead != '\n') advance(lexer);
+    }
+    return false;
+}
+
+// code-gauge-allow functionCognitiveComplexity -- The same key probe must distinguish a bare line ending from an explicit value after pending heredocs.
+static bool shorthand_key(const Scanner *scanner, TSLexer *lexer, const bool *valid_symbols) {
+    if (lexer->lookahead != ':') return false;
+    advance(lexer);
+    scan_inline_space(lexer);
+    if (lexer->lookahead == '#' || lexer->lookahead == '\n') {
+        if (valid_symbols[BARE_PATTERN_KEY]) return true;
+        if (lexer->lookahead == '#') scan_line_comment(lexer);
+        for (uint32_t i = 0; i < scanner->open_heredocs.size; i++) {
+            const Heredoc *pending = &scanner->open_heredocs.contents[i];
+            if (pending->started) break;
+            if (!skip_heredoc_body(lexer, pending)) return false;
+        }
+        binding_line_break(lexer);
+    }
+    if (lexer->lookahead < 128 && strchr(",})];", lexer->lookahead)) return true;
+    char word[MAX_KEYWORD_LENGTH + 1];
+    scan_local_name(lexer, word);
+    return !strcmp(word, "then") || !strcmp(word, "if") || !strcmp(word, "unless");
+}
+
 static inline bool scan_literal_continuation(TSLexer *lexer, Heredoc *pending) {
     if (!scan_continuation(lexer, pending, false)) return false;
     lexer->mark_end(lexer);
@@ -1299,7 +1331,8 @@ static inline bool scan(Scanner *scanner, TSLexer *lexer, const bool *valid_symb
     bool error_recovery = valid_symbols[SCOPE_OPEN] && valid_symbols[SCOPE_CLOSE];
     bool closing = valid_symbols[SCOPE_CLOSE] || valid_symbols[COMMAND_SCOPE_CLOSE];
     bool endless = !error_recovery && (valid_symbols[COMMAND_SCOPE_CLOSE] || (closing && valid_symbols[FORWARD_SLASH]));
-    if (!error_recovery && !endless && (valid_symbols[SCOPE_OPEN] || valid_symbols[BLOCK_SCOPE_OPEN] || closing)) {
+    if (!error_recovery && !endless && (valid_symbols[SCOPE_OPEN] || valid_symbols[METHOD_SCOPE_OPEN] ||
+        valid_symbols[CLASS_SCOPE_OPEN] || valid_symbols[BLOCK_SCOPE_OPEN] || closing)) {
         return scan_scope_token(scanner, lexer, valid_symbols);
     }
 
@@ -1584,7 +1617,7 @@ static inline bool scan(Scanner *scanner, TSLexer *lexer, const bool *valid_symb
             return true;
         }
         if (lexer->lookahead == ':' && pattern_key) {
-            if (!shorthand_key(lexer, valid_symbols)) return false;
+            if (!shorthand_key(scanner, lexer, valid_symbols)) return false;
             bind_local(&scanner->bindings, hash);
             lexer->result_symbol = valid_symbols[BARE_PATTERN_KEY] ? BARE_PATTERN_KEY : BINDING_TARGET;
             return true;
@@ -1667,7 +1700,7 @@ static inline bool scan(Scanner *scanner, TSLexer *lexer, const bool *valid_symb
             if (literal.type == STRING_START && pattern_key) {
                 lexer->mark_end(lexer);
                 uint32_t hash = 2166136261u;
-                if (scan_quoted_key(lexer, literal, &hash) && shorthand_key(lexer, valid_symbols)) bind_local(&scanner->bindings, hash);
+                if (scan_quoted_key(lexer, literal, &hash) && shorthand_key(scanner, lexer, valid_symbols)) bind_local(&scanner->bindings, hash);
             }
             array_push(&scanner->literal_stack, literal);
             lexer->result_symbol = literal.type;
