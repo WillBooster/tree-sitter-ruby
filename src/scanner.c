@@ -546,6 +546,14 @@ static inline bool start_heredoc(Heredoc *pending, TSLexer *lexer) {
     return true;
 }
 
+static inline bool continues_expression(TSLexer *lexer) {
+    int32_t first = lexer->lookahead;
+    if (first != '.' && first != '&' && first != '|') return false;
+    advance(lexer);
+    if (first == '.') return lexer->lookahead != '.';
+    return lexer->lookahead == first || (first == '&' && lexer->lookahead == '.');
+}
+
 static inline bool scan_whitespace(Scanner *scanner, TSLexer *lexer, const bool *valid_symbols, Heredoc *pending) {
     bool line_break = valid_symbols[LINE_BREAK] || ((valid_symbols[SCOPE_CLOSE] || valid_symbols[COMMAND_SCOPE_CLOSE]) && !valid_symbols[SCOPE_OPEN]);
     bool crossed_newline = false;
@@ -611,30 +619,11 @@ static inline bool scan_whitespace(Scanner *scanner, TSLexer *lexer, const bool 
                     }
                     return scan_suffixed_word_rest(lexer, valid_symbols);
                 }
-                if (crossed_newline) {
-                    if (lexer->lookahead == '|') {
-                        // Ruby 4.0 continues a line before one starting with `||`, `and`, or `or`.
-                        advance(lexer);
-                        if (lexer->lookahead == '|') {
-                            return false;
-                        }
-                        lexer->result_symbol = LINE_BREAK;
-                    } else if (lexer->lookahead != '.' && lexer->lookahead != '&' && lexer->lookahead != '#') {
-                        lexer->result_symbol = LINE_BREAK;
-                        if (!valid_symbols[SCOPE_CLOSE] && !valid_symbols[COMMAND_SCOPE_CLOSE] && line_starts_with_and_or(lexer)) {
-                            return false;
-                        }
-                    } else if (lexer->lookahead == '.') {
-                        // Don't return LINE_BREAK for the call operator (`.`) but do return one for range
-                        // operators
-                        // (`..` and `...`)
-                        advance(lexer);
-                        if (!lexer->eof(lexer) && lexer->lookahead == '.') {
-                            lexer->result_symbol = LINE_BREAK;
-                        } else {
-                            return false;
-                        }
-                    }
+                if (crossed_newline && lexer->lookahead != '#') {
+                    if (continues_expression(lexer)) return false;
+                    if (!valid_symbols[SCOPE_CLOSE] && !valid_symbols[COMMAND_SCOPE_CLOSE] && line_starts_with_and_or(lexer))
+                        return false;
+                    lexer->result_symbol = LINE_BREAK;
                 }
                 return true;
         }
@@ -1266,11 +1255,7 @@ static inline bool scan(Scanner *scanner, TSLexer *lexer, const bool *valid_symb
                     if (scan_line_comment(lexer)) return false;
                     while (is_ascii_space(lexer->lookahead)) advance(lexer);
                 } while (lexer->lookahead == '#');
-                if (lexer->lookahead == '.' || lexer->lookahead == '&') {
-                    bool dot = lexer->lookahead == '.';
-                    advance(lexer);
-                    if (dot != (lexer->lookahead == '.')) return false;
-                }
+                if (continues_expression(lexer)) return false;
                 return scan_scope_token(scanner, lexer, valid_symbols);
             }
             if (!raw_data && valid_symbols[LINE_COMMENT] && scan_line_comment(lexer)) {
