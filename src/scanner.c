@@ -365,7 +365,8 @@ static void save_pending_bindings(Scanner *scanner, uint8_t depth, bool live) {
 }
 
 static bool scan_inline_space(TSLexer *lexer);
-static bool binding_line_break(TSLexer *lexer);
+typedef enum { INLINE_TRIVIA, LOGICAL_BREAK, ASSIGNMENT_SIGN } BindingTrivia;
+static BindingTrivia binding_trivia(TSLexer *lexer);
 
 // code-gauge-allow functionCognitiveComplexity -- Receiver lookahead and the selected scope token must agree before changing the binding stack.
 static inline bool scan_scope_token(Scanner *scanner, TSLexer *lexer, const bool *valid_symbols) {
@@ -386,7 +387,7 @@ static inline bool scan_scope_token(Scanner *scanner, TSLexer *lexer, const bool
         lexer->mark_end(lexer);
         bool gap = scan_inline_space(lexer);
         if (open == METHOD_SCOPE_OPEN) {
-            binding_line_break(lexer);
+            binding_trivia(lexer);
             if (lexer->lookahead == '(') return false;
         } else if (lexer->lookahead == '<' || (!gap && lexer->lookahead == ':')) {
             int32_t first = lexer->lookahead;
@@ -483,7 +484,7 @@ static bool skip_document(TSLexer *lexer) {
     char word[MAX_KEYWORD_LENGTH + 1];
     advance(lexer);
     scan_local_name(lexer, word);
-    if (strcmp(word, "begin")) return false;
+    if (strcmp(word, "begin") || !is_ascii_space(lexer->lookahead)) return false;
     while (!lexer->eof(lexer)) {
         if (lexer->lookahead != '\n') scan_line_comment(lexer);
         if (lexer->eof(lexer)) return false;
@@ -499,23 +500,26 @@ static bool skip_document(TSLexer *lexer) {
     return false;
 }
 
-static bool binding_line_break(TSLexer *lexer) {
+static BindingTrivia binding_trivia(TSLexer *lexer) {
     bool newline = false;
     for (;;) {
         newline |= lexer->lookahead == '#' || lexer->lookahead == '\n';
         if (lexer->lookahead == '#') scan_line_comment(lexer);
         else if (lexer->lookahead == '\n') advance(lexer);
-        else if (lexer->lookahead == '=' && is_at_line_start(lexer) && skip_document(lexer) && !lexer->eof(lexer)) advance(lexer);
-        else break;
+        else if (lexer->lookahead == '=' && is_at_line_start(lexer)) {
+            if (!skip_document(lexer)) return ASSIGNMENT_SIGN;
+            if (!lexer->eof(lexer)) advance(lexer);
+        } else break;
         scan_inline_space(lexer);
     }
-    return newline;
+    return newline ? LOGICAL_BREAK : INLINE_TRIVIA;
 }
 
 static bool binding_end(TSLexer *lexer, bool pending, bool pattern) {
-    if (lexer->lookahead < 128 && strchr(",=;)]}|", lexer->lookahead)) return true;
     if (pending && (lexer->lookahead == '#' || lexer->lookahead == '\n')) return true;
-    if (binding_line_break(lexer)) {
+    BindingTrivia trivia = binding_trivia(lexer);
+    if (trivia == ASSIGNMENT_SIGN || (lexer->lookahead < 128 && strchr(",=;)]}|", lexer->lookahead))) return true;
+    if (trivia == LOGICAL_BREAK) {
         int32_t c = lexer->lookahead;
         if (c != '.' && c != '&') return true;
         advance(lexer);
@@ -1137,7 +1141,7 @@ static inline bool scan_terminator(TSLexer *lexer, const Heredoc *heredoc, bool 
 
 static bool pattern_value_omitted(TSLexer *lexer, bool bare) {
     scan_inline_space(lexer);
-    if (binding_line_break(lexer) && bare) return true;
+    if (binding_trivia(lexer) == LOGICAL_BREAK && bare) return true;
     if (lexer->lookahead < 128 && strchr(",})];", lexer->lookahead)) return true;
     char word[MAX_KEYWORD_LENGTH + 1];
     scan_local_name(lexer, word);
