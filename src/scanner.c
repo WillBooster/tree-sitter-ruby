@@ -393,14 +393,30 @@ static bool scan_inline_space(TSLexer *lexer) {
     return gap;
 }
 
+static bool binding_line_break(TSLexer *lexer) {
+    bool newline = lexer->lookahead == '#' || lexer->lookahead == '\n';
+    while (lexer->lookahead == '#' || lexer->lookahead == '\n') {
+        if (lexer->lookahead == '#') scan_line_comment(lexer);
+        else advance(lexer);
+        scan_inline_space(lexer);
+    }
+    return newline;
+}
+
+static bool binding_end(TSLexer *lexer) {
+    if (binding_line_break(lexer)) return lexer->lookahead != '.' && lexer->lookahead != '&';
+    if (lexer->lookahead < 128 && strchr(",=;)]}|", lexer->lookahead)) return true;
+    char word[MAX_KEYWORD_LENGTH + 1];
+    scan_local_name(lexer, word);
+    return is_keyword(word) && strcmp(word, "do");
+}
+
 static inline bool scan_local_variable(Scanner *scanner, TSLexer *lexer, uint32_t hash, const bool *valid_symbols) {
     bool gap = scan_inline_space(lexer);
     bool operand = gap && lexer->lookahead > 0 && lexer->lookahead < 128 && strchr("<+-*&%/[", lexer->lookahead) != NULL && is_local(scanner, hash);
     bool first = valid_symbols[MULTI_TARGET] && lexer->lookahead == ',';
     // An expression after => in an argument list can be a hash value instead of a pattern.
-    bool target = valid_symbols[BINDING_TARGET] && !valid_symbols[UNARY_MINUS] &&
-                  lexer->lookahead != '.' && lexer->lookahead != '[' &&
-                  lexer->lookahead != '&' && lexer->lookahead != ':';
+    bool target = valid_symbols[BINDING_TARGET] && !valid_symbols[UNARY_MINUS] && binding_end(lexer);
     if (!first && !target && !operand && !scan_assignment(lexer)) return false;
     bind_local(scanner, hash);
     lexer->result_symbol = first ? MULTI_TARGET : target ? BINDING_TARGET : LOCAL_VARIABLE;
@@ -412,9 +428,8 @@ static inline bool scan_clause_keyword(TSLexer *lexer) {
     char word[MAX_KEYWORD_LENGTH + 1];
     scan_local_name(lexer, word);
     if (lexer->lookahead == '?' || lexer->lookahead == '!') return false;
-    for (size_t i = 0; i < sizeof(KEYWORDS) / sizeof(KEYWORDS[0]); i++) {
+    for (size_t i = 0; i < sizeof(KEYWORDS) / sizeof(KEYWORDS[0]); i++)
         if (strcmp(word, KEYWORDS[i]) == 0) return true;
-    }
     return false;
 }
 
@@ -499,13 +514,8 @@ static bool shorthand_key(TSLexer *lexer, const bool *valid_symbols) {
     if (lexer->lookahead != ':') return false;
     advance(lexer);
     scan_inline_space(lexer);
-    while (lexer->lookahead == '#' || lexer->lookahead == '\n') {
-        if (valid_symbols[BARE_PATTERN_KEY]) return true;
-        if (lexer->lookahead == '#') scan_line_comment(lexer);
-        else advance(lexer);
-        scan_inline_space(lexer);
-    }
-    if (lexer->eof(lexer) || (lexer->lookahead < 128 && strchr(",})];", lexer->lookahead))) return true;
+    if (binding_line_break(lexer) && valid_symbols[BARE_PATTERN_KEY]) return true;
+    if (lexer->lookahead < 128 && strchr(",})];", lexer->lookahead)) return true;
     char word[MAX_KEYWORD_LENGTH + 1];
     scan_local_name(lexer, word);
     return !strcmp(word, "then") || !strcmp(word, "if") || !strcmp(word, "unless");
