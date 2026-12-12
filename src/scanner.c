@@ -445,22 +445,25 @@ static bool scan_unicode_key_escape(TSLexer *lexer, uint32_t *hash) {
 }
 
 static uint8_t read_key_byte(TSLexer *lexer) {
+    uint8_t mask = 0xff, meta = 0;
     int32_t c = lexer->lookahead;
-    bool meta = c == 'M';
-    if (meta) {
+    while (c == 'M' || c == 'C' || c == 'c') {
+        if (c == 'M') meta = 0x80;
+        else mask = 0x9f;
         advance(lexer);
-        if (lexer->lookahead != '-') return 0;
-        advance(lexer);
+        if (c != 'c' && lexer->lookahead == '-') advance(lexer);
         c = lexer->lookahead;
         advance(lexer);
-        if (c != '\\') return c | 0x80;
+        if (c != '\\') return (c & mask) | meta;
         c = lexer->lookahead;
     }
-    bool octal = c >= '0' && c <= '7';
-    if (!octal) advance(lexer);
-    if (octal) c = read_key_escape(lexer, 8, 3);
-    else if (c == 'x') c = read_key_escape(lexer, 16, 2);
-    return meta ? c | 0x80 : c;
+    if (c >= '0' && c <= '7') return (read_key_escape(lexer, 8, 3) & mask) | meta;
+    advance(lexer);
+    if (c == 'x') return (read_key_escape(lexer, 16, 2) & mask) | meta;
+    static const char mnemonics[] = "abefnrstv";
+    const char *code = strchr(mnemonics, c);
+    if (code) c = "\a\b\x1b\f\n\r \t\v"[code - mnemonics];
+    return (c & mask) | meta;
 }
 
 static bool hash_key_escape(TSLexer *lexer, uint32_t *hash) {
