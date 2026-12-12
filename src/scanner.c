@@ -1205,10 +1205,11 @@ static void merge_heredoc_bindings(Scanner *scanner, uint32_t index, Bindings *o
 // code-gauge-allow functionCognitiveComplexity -- Propagation and scope restoration must precede removal of the current queue entry.
 static void finish_heredoc(Scanner *scanner, TSLexer *lexer, uint32_t index, const Heredoc *heredoc) {
     Continuation continued = heredoc->continuation;
+    bool queued = index + 1 < scanner->open_heredocs.size && !array_get(&scanner->open_heredocs, index + 1)->started;
     if (continued) {
         if (lexer->lookahead == '\n') advance(lexer);
         // Leave the final break before an absolute constant to preserve the gap preceding the backslash.
-        if (continued != SEPARATED_NAME || lexer->lookahead != ':' || index > 0) lexer->mark_end(lexer);
+        if (continued != SEPARATED_NAME || lexer->lookahead != ':' || queued) lexer->mark_end(lexer);
     }
     for (uint32_t j = index + 1; j < scanner->open_heredocs.size; j++) {
         Heredoc *next = array_get(&scanner->open_heredocs, j);
@@ -1229,9 +1230,10 @@ static void finish_heredoc(Scanner *scanner, TSLexer *lexer, uint32_t index, con
         bind_local(&scanner->bindings, heredoc->pattern_key);
     array_erase(&scanner->open_heredocs, index);
     // A queued body inherits the previous terminator's unconsumed break, even for an empty label.
-    if (scanner->open_heredocs.size && !scanner->open_heredocs.contents[0].started) {
-        scanner->open_heredocs.contents[0].mid_line = !continued;
-        scanner->open_heredocs.contents[0].continuation = continued;
+    if (queued) {
+        Heredoc *next = array_get(&scanner->open_heredocs, index);
+        next->mid_line = !continued;
+        next->continuation = continued;
     }
     lexer->result_symbol = HEREDOC_BODY_END;
 }

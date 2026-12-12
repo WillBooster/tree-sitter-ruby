@@ -74,9 +74,10 @@ test.each([
   ['module Container', '', 'scope_resolution', undefined],
 ] as const)('preserves the declaration boundary after %j and a heredoc', (header, document, name, body) => {
   const parser = new Parser().setLanguage(language);
-  const tree = parser.parse(`p(<<DOC, ${header}\\\ntext\nDOC\n${document}::Entry\nend)`)!;
+  const tree = parser.parse(`p(<<DOC, <<TWO, ${header}\\\ntext\nDOC\n::Fake\nTWO\n${document}::Entry\nend)`)!;
   try {
     expect(tree.rootNode.hasError).toBe(false);
+    expect(tree.rootNode.descendantsOfType('heredoc_content')[1]?.text).toBe('::Fake\n');
     const declaration = tree.rootNode.descendantsOfType(['class', 'module'])[0];
     expect(declaration?.childForFieldName('name')?.type).toBe(name);
     expect(declaration?.childForFieldName('body')?.type).toBe(body);
