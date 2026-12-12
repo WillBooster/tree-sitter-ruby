@@ -1228,7 +1228,6 @@ static inline bool scan(Scanner *scanner, TSLexer *lexer, const bool *valid_symb
     if (pending && pending->started) pending = NULL;
     if (pending && (pending->mid_line || pending->escaped_newline)) return start_heredoc(pending, lexer);
 
-    // Contents of literals, which match any character except for some close delimiter
     if (!valid_symbols[STRING_START]) {
         if ((valid_symbols[STRING_CONTENT] || valid_symbols[STRING_END]) && scanner->literal_stack.size > 0) {
             return scan_literal_content(scanner, lexer, pending);
@@ -1244,17 +1243,14 @@ static inline bool scan(Scanner *scanner, TSLexer *lexer, const bool *valid_symb
         return scan_numeric_suffix(lexer, valid_symbols);
     }
 
-    // Whitespace
+    TSLexerCheckpoint before_space;
+    if (endless) lexer->get_checkpoint(lexer, &before_space);
     lexer->result_symbol = NONE;
-    if (!scan_whitespace(scanner, lexer, valid_symbols, pending)) {
-        return false;
-    }
+    if (!scan_whitespace(scanner, lexer, valid_symbols, pending)) return false;
     if (endless && (lexer->result_symbol == LINE_BREAK ||
         (lexer->result_symbol == NONE && lexer->lookahead < 128 && strchr(";)]}", lexer->lookahead))))
         return scan_scope_token(scanner, lexer, valid_symbols);
-    if (lexer->result_symbol != NONE) {
-        return true;
-    }
+    if (lexer->result_symbol != NONE) return true;
 
     if (endless && lexer->lookahead == '=' && !valid_symbols[COMMAND_SCOPE_CLOSE]) {
         lexer->mark_end(lexer);
@@ -1264,6 +1260,19 @@ static inline bool scan(Scanner *scanner, TSLexer *lexer, const bool *valid_symb
     if (endless && lexer->lookahead == ',' && !valid_symbols[COMMAND_SCOPE_CLOSE]) return scan_scope_token(scanner, lexer, valid_symbols);
     switch (lexer->lookahead) {
         case '#':
+            if (endless && !pending) {
+                lexer->mark_end_at(lexer, &before_space);
+                do {
+                    if (scan_line_comment(lexer)) return false;
+                    while (is_ascii_space(lexer->lookahead)) advance(lexer);
+                } while (lexer->lookahead == '#');
+                if (lexer->lookahead == '.' || lexer->lookahead == '&') {
+                    bool dot = lexer->lookahead == '.';
+                    advance(lexer);
+                    if (dot != (lexer->lookahead == '.')) return false;
+                }
+                return scan_scope_token(scanner, lexer, valid_symbols);
+            }
             if (!raw_data && valid_symbols[LINE_COMMENT] && scan_line_comment(lexer)) {
                 lexer->mark_end(lexer);
                 lexer->result_symbol = LINE_COMMENT;
