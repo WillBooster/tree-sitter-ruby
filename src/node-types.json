@@ -564,6 +564,10 @@
         "named": true
       },
       {
+        "type": "call",
+        "named": true
+      },
+      {
         "type": "end_block",
         "named": true
       },
@@ -3543,7 +3547,7 @@
         "required": true,
         "types": [
           {
-            "type": "_expression",
+            "type": "_statement",
             "named": true
           }
         ]

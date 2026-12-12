@@ -505,3 +505,52 @@ puts 1 rescue b in y
     handler: (test_pattern
       value: (identifier)
       pattern: (identifier))))
+
+=============================================
+Commands before case clauses and pattern tests
+=============================================
+
+case foo *a in y then render json: {} in p then y; obj.f *args in b then 2; end
+x if foo *a in p
+
+---
+
+(program
+  (case_match
+    value: (call
+      method: (identifier)
+      arguments: (argument_list
+        (splat_argument
+          (identifier))))
+    clauses: (in_clause
+      pattern: (identifier)
+      body: (then
+        (call
+          method: (identifier)
+          arguments: (argument_list
+            (pair
+              key: (hash_key_symbol)
+              value: (hash))))))
+    clauses: (in_clause
+      pattern: (identifier)
+      body: (then
+        (identifier)
+        (call
+          receiver: (identifier)
+          method: (identifier)
+          arguments: (argument_list
+            (splat_argument
+              (identifier))))))
+    clauses: (in_clause
+      pattern: (identifier)
+      body: (then
+        (integer))))
+  (test_pattern
+    value: (if_modifier
+      body: (identifier)
+      condition: (call
+        method: (identifier)
+        arguments: (argument_list
+          (splat_argument
+            (identifier)))))
+    pattern: (identifier)))

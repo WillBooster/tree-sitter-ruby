@@ -161,11 +161,10 @@ module.exports = grammar({
 
     block_body: ($) => $._statements,
 
-    _statements: ($) =>
-      choice(
-        seq(repeat1(choice(seq($._statement, $._terminator), $.empty_statement)), optional($._statement)),
-        $._statement
-      ),
+    _statements: ($) => {
+      const last = choice(prec(1, alias($.command_call, $.call)), $._statement);
+      return choice(seq(repeat1(choice(seq($._statement, $._terminator), $.empty_statement)), optional(last)), last);
+    },
 
     begin_block: ($) => seq('BEGIN', '{', optional($._statements), '}'),
     end_block: ($) => seq('END', '{', optional($._statements), '}'),
@@ -180,12 +179,14 @@ module.exports = grammar({
         $.while_modifier,
         $.until_modifier,
         $.rescue_modifier,
+        alias($._statement_test, $.test_pattern),
         $.begin_block,
         $.end_block,
         $._statement_expression
       ),
 
-    _statement_expression: ($) => prec.left(choice($.match_pattern, $._pattern_expression)),
+    _statement_expression: ($) =>
+      prec.left(1, choice(alias($._bare_command, $.call), $.match_pattern, $._pattern_expression)),
     _pattern_expression: ($) => prec(-1, choice($.test_pattern, $._expression)),
 
     method: ($) => seq('def', $._method_scope_open, $._method_rest, $._scope_close),
@@ -380,10 +381,11 @@ module.exports = grammar({
     in: ($) => seq('in', $._statement),
     do: ($) => seq(choice(seq('do', optional($._terminator)), $._terminator), optional($._statements), 'end'),
 
+    _case_value: ($) => prec.left($._statement),
     case: ($) =>
       seq(
         'case',
-        optional(seq(optional($._line_break), field('value', $._statement))),
+        optional(seq(optional($._line_break), field('value', $._case_value))),
         optional($._terminator),
         repeat($.when),
         optional($.else),
@@ -393,7 +395,7 @@ module.exports = grammar({
     case_match: ($) =>
       seq(
         'case',
-        seq(optional($._line_break), field('value', $._statement)),
+        seq(optional($._line_break), field('value', $._case_value)),
         optional($._terminator),
         repeat1(field('clauses', $.in_clause)),
         optional(field('else', $.else)),
@@ -663,6 +665,9 @@ module.exports = grammar({
         PREC.PATTERN,
         seq(field('value', choice($._arg, $._command_definition)), '=>', field('pattern', $._pattern_top_expr_body))
       ),
+
+    _statement_test: ($) =>
+      prec(-1, seq(field('value', $._statement), 'in', field('pattern', $._pattern_top_expr_body))),
 
     test_pattern: ($) =>
       prec(PREC.PATTERN, seq(field('value', $._expression), 'in', field('pattern', $._pattern_top_expr_body))),
