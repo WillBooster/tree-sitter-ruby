@@ -124,6 +124,8 @@ module.exports = grammar({
     $._command_scope_close,
     // The scanner never emits this token. It keeps the method scope open for an inner `in` predicate.
     $._pattern_in,
+    // This lookahead marks a method scope whose following do block belongs to the enclosing call.
+    $._method_argument,
     $._method_scope_open,
     $._class_scope_open,
     $._state_limit,
@@ -208,11 +210,11 @@ module.exports = grammar({
 
     _command_singleton_method: ($) => seq('def', $._singleton_method_object, $._command_method_rest),
 
+    _endless_header: ($) =>
+      seq(field('name', $._method_name), optional(field('parameters', alias($.parameters, $.method_parameters))), '='),
     _command_method_rest: ($) =>
       seq(
-        field('name', $._method_name),
-        optional(field('parameters', alias($.parameters, $.method_parameters))),
-        '=',
+        $._endless_header,
         choice(
           seq(field('body', $._endless_command), $._command_scope_close),
           seq(field('body', alias($._rescued_endless_command, $.rescue_modifier)), $._scope_close)
@@ -250,20 +252,16 @@ module.exports = grammar({
       prec(PREC.RESCUE, seq(field('body', $._endless_command), 'rescue', field('handler', $._arg))),
 
     _method_rest: ($) =>
-      seq(
-        field('name', $._method_name),
-        choice(
-          $._body_expr,
-          seq(
-            field('parameters', alias($.parameters, $.method_parameters)),
-            choice(seq(optional($._terminator), optional(field('body', $.body_statement)), 'end'), $._body_expr)
+      choice(
+        seq($._endless_header, field('body', $._arg_rhs)),
+        seq(
+          field('name', $._method_name),
+          choice(
+            seq(field('parameters', alias($.parameters, $.method_parameters)), optional($._terminator)),
+            seq(optional(field('parameters', alias($.bare_parameters, $.method_parameters))), $._terminator)
           ),
-          seq(
-            optional(field('parameters', alias($.bare_parameters, $.method_parameters))),
-            $._terminator,
-            optional(field('body', $.body_statement)),
-            'end'
-          )
+          optional(field('body', $.body_statement)),
+          'end'
         )
       ),
 
@@ -272,8 +270,6 @@ module.exports = grammar({
     // Shift rescue directly after an argument before assignment can reduce, including calls with blocks.
     rescue_modifier_expression: ($) =>
       prec(PREC.RESCUE, seq(field('body', choice($._arg, $._expression)), 'rescue', field('handler', $._expression))),
-
-    _body_expr: ($) => seq('=', field('body', choice($._arg, alias($.rescue_modifier_arg, $.rescue_modifier)))),
 
     parameters: ($) => seq('(', commaSep($._formal_parameter), ')'),
 
@@ -801,7 +797,7 @@ module.exports = grammar({
       ),
 
     _bare_method: ($) => field('method', choice($._callable, $._function_identifier)),
-    _command_arguments: ($) => field('arguments', alias($.command_argument_list, $.argument_list)),
+    _command_arguments: ($) => field('arguments', alias($._call_arguments, $.argument_list)),
     _command_head: ($) => choice($._call, $._bare_method, field('method', $.super)),
 
     command_call: ($) => choice($._bare_command, $._non_bare_command),
@@ -828,6 +824,8 @@ module.exports = grammar({
       );
     },
 
+    _call_arguments: ($) =>
+      prec.right(commaSep1(choice($._argument, seq('def', optional(seq('(', $._arg, ')')), $._method_argument)))),
     command_argument_list: ($) => prec.right(commaSep1($._argument)),
 
     argument_list: ($) => prec.right(seq(token.immediate('('), optional($._argument_list_with_trailing_comma), ')')),
@@ -879,14 +877,19 @@ module.exports = grammar({
     _arg_rhs: ($) => prec.right(PREC.ASSIGN, choice($._arg, alias($.rescue_modifier_arg, $.rescue_modifier))),
     _assignment_value: ($) => choice($._command_rhs, $._multiple_values),
     _multiple_values: ($) => choice(alias($._splat_value, $.splat_argument), $.right_assignment_list),
-    assignment: ($) => choice(assign($._non_attribute_lhs, $._arg_rhs), $._attribute_assignment),
-    _attribute_assignment: ($) => assign(alias($._call, $.call), $._arg_rhs),
-    _multiple_assignment: ($) => assign($.left_assignment_list, $._assignment_value),
+    _attribute_assignment_left: ($) => prec.right(PREC.ASSIGN, seq(field('left', alias($._call, $.call)), '=')),
+    _ordinary_assignment_left: ($) => prec.right(PREC.ASSIGN, seq(field('left', $._non_attribute_lhs), '=')),
+    assignment: ($) => choice(assign($._ordinary_assignment_left, $._arg_rhs), $._attribute_assignment),
+    _attribute_assignment: ($) => assign($._attribute_assignment_left, $._arg_rhs),
+    _multiple_assignment: ($) => assign(seq(field('left', $.left_assignment_list), '='), $._assignment_value),
 
     _clause_assignment: ($) =>
-      choice(assign(alias($._call, $.call), $._assignment_value), assign($._non_attribute_lhs, $._multiple_values)),
+      choice(
+        assign($._attribute_assignment_left, $._assignment_value),
+        assign($._ordinary_assignment_left, $._multiple_values)
+      ),
 
-    command_assignment: ($) => choice($._clause_assignment, assign($._non_attribute_lhs, $._command_rhs)),
+    command_assignment: ($) => choice($._clause_assignment, assign($._ordinary_assignment_left, $._command_rhs)),
 
     _operator_assignment_left: ($) =>
       seq(
@@ -1434,5 +1437,5 @@ function literalPart($, content) {
 /** @param {Rule} left
  * @param {Rule} right */
 function assign(left, right) {
-  return prec.right(PREC.ASSIGN, seq(field('left', left), '=', field('right', right)));
+  return prec.right(PREC.ASSIGN, seq(left, field('right', right)));
 }

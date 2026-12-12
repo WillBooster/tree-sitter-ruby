@@ -645,3 +645,37 @@ def g = not foo a in p
           arguments: (argument_list
             (identifier)))))
     pattern: (identifier)))
+
+=============================================
+A method argument leaves do for the outer command
+=============================================
+
+private def f = a.b do end
+register def g = 1 do end
+def h = a.b do end
+
+---
+
+(program
+  (call
+    method: (identifier)
+    arguments: (argument_list
+      (method
+        name: (identifier)
+        body: (call
+          receiver: (identifier)
+          method: (identifier))))
+    block: (do_block))
+  (call
+    method: (identifier)
+    arguments: (argument_list
+      (method
+        name: (identifier)
+        body: (integer)))
+    block: (do_block))
+  (method
+    name: (identifier)
+    body: (call
+      receiver: (identifier)
+      method: (identifier)
+      block: (do_block))))
