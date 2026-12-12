@@ -364,7 +364,7 @@ static void save_pending_bindings(Scanner *scanner, uint8_t depth, bool live) {
 }
 
 static bool scan_inline_space(TSLexer *lexer);
-typedef enum { INLINE_TRIVIA, LOGICAL_BREAK, ASSIGNMENT_SIGN } BindingTrivia;
+typedef enum { INLINE_TRIVIA, LOGICAL_BREAK, ASSIGNMENT_SIGN, OTHER_OPERATOR } BindingTrivia;
 static BindingTrivia binding_trivia(TSLexer *lexer, bool pending);
 
 // code-gauge-allow functionCognitiveComplexity -- Receiver lookahead and the selected scope token must agree before changing the binding stack.
@@ -454,10 +454,6 @@ static inline uint32_t scan_local_name(TSLexer *lexer, char word[MAX_KEYWORD_LEN
 
 static inline bool scan_assignment(TSLexer *lexer) {
     int32_t first = lexer->lookahead;
-    if (first == '=') {
-        advance(lexer);
-        return lexer->lookahead != '=' && lexer->lookahead != '~' && lexer->lookahead != '>';
-    }
     if (first <= 0 || first > 127 || !strchr("+-*/%|&^<>", first)) return false;
     advance(lexer);
     if (lexer->lookahead == first && strchr("*|&<>", first)) advance(lexer);
@@ -496,14 +492,17 @@ static bool document_marker(TSLexer *lexer, const char *marker) {
     return is_ascii_space(lexer->lookahead) || lexer->eof(lexer);
 }
 
-static bool skip_document(TSLexer *lexer) {
-    if (!document_marker(lexer, "=begin")) return false;
+static BindingTrivia scan_equals(TSLexer *lexer) {
+    bool line_start = is_at_line_start(lexer);
+    advance(lexer);
+    if (lexer->lookahead == '=' || lexer->lookahead == '~' || lexer->lookahead == '>') return OTHER_OPERATOR;
+    if (!line_start || lexer->is_at_included_range_start(lexer) || !document_marker(lexer, "begin")) return ASSIGNMENT_SIGN;
     while (document_line(lexer)) {
         if (!document_marker(lexer, "=end")) continue;
         document_line(lexer);
-        return true;
+        return INLINE_TRIVIA;
     }
-    return false;
+    return ASSIGNMENT_SIGN;
 }
 
 static BindingTrivia binding_trivia(TSLexer *lexer, bool pending) {
@@ -513,8 +512,9 @@ static BindingTrivia binding_trivia(TSLexer *lexer, bool pending) {
         if (pending && newline) return LOGICAL_BREAK;
         if (lexer->lookahead == '#') scan_line_comment(lexer);
         else if (lexer->lookahead == '\n') advance(lexer);
-        else if (lexer->lookahead == '=' && is_at_line_start(lexer)) {
-            if (!skip_document(lexer)) return ASSIGNMENT_SIGN;
+        else if (lexer->lookahead == '=') {
+            BindingTrivia token = scan_equals(lexer);
+            if (token != INLINE_TRIVIA) return token;
         } else break;
         scan_inline_space(lexer);
     }
@@ -522,7 +522,7 @@ static BindingTrivia binding_trivia(TSLexer *lexer, bool pending) {
 }
 
 static bool binding_end(TSLexer *lexer, BindingTrivia trivia, bool pattern) {
-    if (trivia == ASSIGNMENT_SIGN || (lexer->lookahead < 128 && strchr(",=;)]}|", lexer->lookahead))) return true;
+    if (trivia == ASSIGNMENT_SIGN || (lexer->lookahead < 128 && strchr(",;)]}|", lexer->lookahead))) return true;
     if (trivia == LOGICAL_BREAK) {
         int32_t c = lexer->lookahead;
         if (c != '.' && c != '&') return true;
@@ -538,7 +538,8 @@ static inline bool scan_local_variable(Scanner *scanner, TSLexer *lexer, uint32_
     bool gap = scan_inline_space(lexer);
     bool binding = valid_symbols[BINDING_TARGET] && !valid_symbols[UNARY_MINUS];
     bool local = gap && is_local(&scanner->bindings, hash);
-    BindingTrivia trivia = binding || (local && lexer->lookahead == '=') ? binding_trivia(lexer, pending) : INLINE_TRIVIA;
+    BindingTrivia trivia = binding || lexer->lookahead == '=' ? binding_trivia(lexer, pending) : INLINE_TRIVIA;
+    if (trivia == OTHER_OPERATOR) return false;
     bool operand = trivia == INLINE_TRIVIA && local && lexer->lookahead > 0 && lexer->lookahead < 128 && strchr("<+-*&%/[", lexer->lookahead);
     bool first = trivia == INLINE_TRIVIA && valid_symbols[MULTI_TARGET] && lexer->lookahead == ',';
     // An expression after => in an argument list can be a hash value instead of a pattern.
@@ -1449,7 +1450,7 @@ static inline bool scan(Scanner *scanner, TSLexer *lexer, const bool *valid_symb
         case '#':
             if (raw_data || !valid_symbols[LINE_COMMENT]) return false;
             if (lexer->lookahead == '=') {
-                if (!is_at_line_start(lexer) || !skip_document(lexer)) return false;
+                if (scan_equals(lexer) != INLINE_TRIVIA) return false;
             } else if (!scan_line_comment(lexer)) return false;
             lexer->mark_end(lexer);
             lexer->result_symbol = LINE_COMMENT;
