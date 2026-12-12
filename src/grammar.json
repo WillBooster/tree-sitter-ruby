@@ -4614,12 +4614,8 @@
             "type": "CHOICE",
             "members": [
               {
-                "type": "PREC_DYNAMIC",
-                "value": 1,
-                "content": {
-                  "type": "STRING",
-                  "value": "::"
-                }
+                "type": "STRING",
+                "value": "::"
               },
               {
                 "type": "SEQ",
@@ -5031,36 +5027,32 @@
       ]
     },
     "command_argument_list": {
-      "type": "PREC_DYNAMIC",
-      "value": 1,
+      "type": "PREC_RIGHT",
+      "value": 0,
       "content": {
-        "type": "PREC_RIGHT",
-        "value": 0,
-        "content": {
-          "type": "SEQ",
-          "members": [
-            {
-              "type": "SYMBOL",
-              "name": "_argument"
-            },
-            {
-              "type": "REPEAT",
-              "content": {
-                "type": "SEQ",
-                "members": [
-                  {
-                    "type": "STRING",
-                    "value": ","
-                  },
-                  {
-                    "type": "SYMBOL",
-                    "name": "_argument"
-                  }
-                ]
-              }
+        "type": "SEQ",
+        "members": [
+          {
+            "type": "SYMBOL",
+            "name": "_argument"
+          },
+          {
+            "type": "REPEAT",
+            "content": {
+              "type": "SEQ",
+              "members": [
+                {
+                  "type": "STRING",
+                  "value": ","
+                },
+                {
+                  "type": "SYMBOL",
+                  "name": "_argument"
+                }
+              ]
             }
-          ]
-        }
+          }
+        ]
       }
     },
     "argument_list": {
@@ -9316,12 +9308,7 @@
       "value": "\\\\\\r?\\n"
     }
   ],
-  "conflicts": [
-    [
-      "scope_resolution",
-      "_call_prefix"
-    ]
-  ],
+  "conflicts": [],
   "precedences": [],
   "externals": [
     {
@@ -9547,6 +9534,7 @@
   ],
   "inline": [
     "_command_head",
+    "_call_prefix",
     "_call_operator",
     "_method_identifier",
     "_operator_operand"

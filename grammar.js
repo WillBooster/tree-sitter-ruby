@@ -56,8 +56,7 @@ function characterClass(ranges) {
 // oxlint-disable-next-line unicorn/prefer-module -- This package is CommonJS, so tree-sitter loads grammar.js as CommonJS.
 module.exports = grammar({
   name: 'ruby',
-  conflicts: ($) => [[$.scope_resolution, $._call_prefix]],
-  inline: ($) => [$._command_head, $._call_operator, $._method_identifier, $._operator_operand],
+  inline: ($) => [$._command_head, $._call_prefix, $._call_operator, $._method_identifier, $._operator_operand],
   externals: ($) => [
     $._line_break,
     $._no_line_break,
@@ -743,10 +742,7 @@ module.exports = grammar({
     scope_resolution: ($) =>
       prec.left(
         PREC.CALL + 1,
-        seq(
-          choice(prec.dynamic(1, '::'), seq(field('scope', $._primary), alias($._qualified_colon, '::'))),
-          field('name', $.constant)
-        )
+        seq(choice('::', seq(field('scope', $._primary), alias($._qualified_colon, '::'))), field('name', $.constant))
       ),
 
     _call_operator: ($) => choice('.', '&.', alias($._qualified_colon, '::')),
@@ -784,7 +780,7 @@ module.exports = grammar({
       );
     },
 
-    command_argument_list: ($) => prec.dynamic(1, prec.right(commaSep1($._argument))),
+    command_argument_list: ($) => prec.right(commaSep1($._argument)),
 
     argument_list: ($) => prec.right(seq(token.immediate('('), optional($._argument_list_with_trailing_comma), ')')),
 
