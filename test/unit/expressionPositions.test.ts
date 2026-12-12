@@ -43,6 +43,8 @@ test.each([
 });
 
 test.each([
+  ['def target = @factory ::Item', ['identifier', 'scope_resolution']],
+  ['def target = factory ::Item', ['identifier', 'call']],
   ['def target = create(arg)::Item', ['identifier', 'scope_resolution']],
   ['def target = create(arg)::item', ['identifier', 'call']],
   ['begin\n  def options = set flag:\n=begin\ntext\n=end\nrescue\n  retry\nend', ['method', 'rescue']],

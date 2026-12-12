@@ -65,6 +65,7 @@ typedef enum {
     METHOD_SCOPE_OPEN,
     CLASS_SCOPE_OPEN,
     STATE_LIMIT,
+    QUALIFIED_COLON,
 
     NONE
 } TokenType;
@@ -346,15 +347,27 @@ static bool scan_inline_space(TSLexer *lexer);
 typedef enum { INLINE_TRIVIA, LOGICAL_BREAK, ASSIGNMENT_SIGN, OTHER_OPERATOR } BindingTrivia;
 static BindingTrivia binding_trivia(TSLexer *lexer, bool pending);
 
+static bool scan_qualification(TSLexer *lexer, const bool *valid_symbols) {
+    if (!valid_symbols[QUALIFIED_COLON]) return false;
+    advance(lexer);
+    lexer->mark_end(lexer);
+    lexer->result_symbol = QUALIFIED_COLON;
+    return true;
+}
+
+static void close_scope(Scanner *scanner) {
+    if (scanner->bindings.scope_overflow > 0) {
+        scanner->bindings.scope_overflow--;
+    } else if (scanner->bindings.scope_count > 0) {
+        save_pending_bindings(scanner, scanner->bindings.scope_count, false);
+        scanner->bindings.local_count = scanner->bindings.scopes[--scanner->bindings.scope_count] & ~ISOLATED_SCOPE;
+    }
+}
+
 // code-gauge-allow functionCognitiveComplexity -- Receiver lookahead and the selected scope token must agree before changing the binding stack.
 static inline bool scan_scope_token(Scanner *scanner, TSLexer *lexer, const bool *valid_symbols) {
     if (valid_symbols[SCOPE_CLOSE] || valid_symbols[COMMAND_SCOPE_CLOSE]) {
-        if (scanner->bindings.scope_overflow > 0) {
-            scanner->bindings.scope_overflow--;
-        } else if (scanner->bindings.scope_count > 0) {
-            save_pending_bindings(scanner, scanner->bindings.scope_count, false);
-            scanner->bindings.local_count = scanner->bindings.scopes[--scanner->bindings.scope_count] & ~ISOLATED_SCOPE;
-        }
+        close_scope(scanner);
         lexer->result_symbol = valid_symbols[SCOPE_CLOSE] ? SCOPE_CLOSE : COMMAND_SCOPE_CLOSE;
         return true;
     }
@@ -367,10 +380,12 @@ static inline bool scan_scope_token(Scanner *scanner, TSLexer *lexer, const bool
         if (open == METHOD_SCOPE_OPEN) {
             binding_trivia(lexer, false);
             if (lexer->lookahead == '(') return false;
-        } else if (lexer->lookahead == '<' || (!gap && lexer->lookahead == ':')) {
-            int32_t first = lexer->lookahead;
+        } else if (lexer->lookahead == '<') {
             advance(lexer);
-            if ((first == '<') != (lexer->lookahead == first)) return false;
+            if (lexer->lookahead != '<') return false;
+        } else if (!gap && lexer->lookahead == ':') {
+            advance(lexer);
+            if (lexer->lookahead == ':') return scan_qualification(lexer, valid_symbols);
         }
     }
     if (scanner->bindings.scope_count == MAX_SCOPES) {
@@ -1570,15 +1585,19 @@ static inline bool scan(Scanner *scanner, TSLexer *lexer, const bool *valid_symb
             break;
 
         case ':':
-            if (endless && valid_symbols[COMMAND_SCOPE_CLOSE] && !scanner->has_leading_whitespace) return false;
-            if (endless || valid_symbols[SYMBOL_START]) {
+            if (endless || valid_symbols[SYMBOL_START] || valid_symbols[QUALIFIED_COLON]) {
                 TSLexerCheckpoint colon;
                 if (endless) lexer->get_checkpoint(lexer, &colon);
                 Literal literal = {0};
                 literal.type = SYMBOL_START;
                 literal.nesting_depth = 1;
                 advance(lexer);
-                if (endless && lexer->lookahead == ':') return false;
+                if (lexer->lookahead == ':') {
+                    if (scanner->has_leading_whitespace && valid_symbols[SYMBOL_START]) return false;
+                    return scan_qualification(lexer, valid_symbols);
+                }
+                if (endless && valid_symbols[COMMAND_SCOPE_CLOSE] && !scanner->has_leading_whitespace) return false;
+                if (!endless && !valid_symbols[SYMBOL_START]) return false;
                 if (endless && (!valid_symbols[SYMBOL_START] || is_ascii_space(lexer->lookahead))) {
                     lexer->mark_end_at(lexer, &colon);
                     return scan_scope_token(scanner, lexer, valid_symbols);

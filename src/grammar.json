@@ -4616,11 +4616,13 @@
                     }
                   },
                   {
-                    "type": "IMMEDIATE_TOKEN",
+                    "type": "ALIAS",
                     "content": {
-                      "type": "STRING",
-                      "value": "::"
-                    }
+                      "type": "SYMBOL",
+                      "name": "_qualified_colon"
+                    },
+                    "named": false,
+                    "value": "::"
                   }
                 ]
               }
@@ -4649,11 +4651,13 @@
           "value": "&."
         },
         {
-          "type": "IMMEDIATE_TOKEN",
+          "type": "ALIAS",
           "content": {
-            "type": "STRING",
-            "value": "::"
-          }
+            "type": "SYMBOL",
+            "name": "_qualified_colon"
+          },
+          "named": false,
+          "value": "::"
         }
       ]
     },
@@ -9669,6 +9673,10 @@
     {
       "type": "SYMBOL",
       "name": "_state_limit"
+    },
+    {
+      "type": "SYMBOL",
+      "name": "_qualified_colon"
     }
   ],
   "inline": [

@@ -117,6 +117,7 @@ module.exports = grammar({
     $._method_scope_open,
     $._class_scope_open,
     $._state_limit,
+    $._qualified_colon,
   ],
 
   extras: ($) => [$.comment, $.heredoc_body, /\s/, /\\\r?\n/],
@@ -742,10 +743,10 @@ module.exports = grammar({
     scope_resolution: ($) =>
       prec.left(
         PREC.CALL + 1,
-        seq(choice('::', seq(field('scope', $._primary), token.immediate('::'))), field('name', $.constant))
+        seq(choice('::', seq(field('scope', $._primary), alias($._qualified_colon, '::'))), field('name', $.constant))
       ),
 
-    _call_operator: () => choice('.', '&.', token.immediate('::')),
+    _call_operator: ($) => choice('.', '&.', alias($._qualified_colon, '::')),
     _call_prefix: ($) => prec(PREC.CALL + 1, seq(field('receiver', $._primary), field('operator', $._call_operator))),
     _call: ($) =>
       prec.left(
