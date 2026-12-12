@@ -70,6 +70,7 @@ test.each([
 test.each([
   ['class Container ', '', 'constant', 'body_statement'],
   ['class Container ', '=begin\nnote\n=end\n', 'scope_resolution', undefined],
+  ['module Container ', '\\\n=begin\nnote\n=end\n', 'scope_resolution', undefined],
   ['module Container', '', 'scope_resolution', undefined],
 ] as const)('preserves the declaration boundary after %j and a heredoc', (header, document, name, body) => {
   const parser = new Parser().setLanguage(language);

@@ -377,14 +377,14 @@ static inline bool scan_scope_token(Scanner *scanner, TSLexer *lexer, const bool
                      valid_symbols[SCOPE_OPEN] ? SCOPE_OPEN : BLOCK_SCOPE_OPEN;
     if (open == METHOD_SCOPE_OPEN || open == CLASS_SCOPE_OPEN) {
         lexer->mark_end(lexer);
-        bool gap = scanner->has_leading_whitespace || scan_inline_space(lexer);
         if (open == METHOD_SCOPE_OPEN) {
+            scan_inline_space(lexer);
             binding_trivia(lexer, false);
             if (lexer->lookahead == '(') return false;
         } else if (lexer->lookahead == '<') {
             advance(lexer);
             if (lexer->lookahead != '<') return false;
-        } else if (!gap && lexer->lookahead == ':') {
+        } else if (!scanner->has_leading_whitespace && lexer->lookahead == ':') {
             advance(lexer);
             if (lexer->lookahead == ':') return scan_qualification(lexer, valid_symbols);
         }
@@ -698,6 +698,7 @@ static inline bool scan_whitespace(Scanner *scanner, TSLexer *lexer, const bool 
                 skip(scanner, lexer);
                 break;
             case '\n':
+                if (valid_symbols[CLASS_SCOPE_OPEN] && !valid_symbols[SCOPE_CLOSE]) return true;
                 if (!valid_symbols[NO_LINE_BREAK] && line_break && !crossed_newline) {
                     lexer->mark_end(lexer);
                     // Keep the saved LINE_BREAK endpoint, but exclude this newline from a following external token.
@@ -1402,10 +1403,9 @@ static inline bool scan(Scanner *scanner, TSLexer *lexer, const bool *valid_symb
     if (pending && pending->started) pending = NULL;
     if (pending && (pending->mid_line || pending->continuation)) return start_heredoc(scanner, pending, lexer);
 
-    bool declaration = !error_recovery && (valid_symbols[METHOD_SCOPE_OPEN] ||
-        (valid_symbols[CLASS_SCOPE_OPEN] && lexer->lookahead != '='));
+    bool declaration = !error_recovery && (valid_symbols[METHOD_SCOPE_OPEN] || valid_symbols[CLASS_SCOPE_OPEN]);
     if (!error_recovery && !endless && (valid_symbols[SCOPE_OPEN] || valid_symbols[BLOCK_SCOPE_OPEN] || closing ||
-        (declaration && !pending))) {
+        (valid_symbols[METHOD_SCOPE_OPEN] && !pending))) {
         return scan_scope_token(scanner, lexer, valid_symbols);
     }
 
@@ -1451,7 +1451,7 @@ static inline bool scan(Scanner *scanner, TSLexer *lexer, const bool *valid_symb
         return scan_scope_token(scanner, lexer, valid_symbols);
     if (lexer->result_symbol != NONE) return true;
 
-    if (declaration && lexer->lookahead != '#') return scan_scope_token(scanner, lexer, valid_symbols);
+    if (declaration && lexer->lookahead != '#' && !(valid_symbols[CLASS_SCOPE_OPEN] && lexer->lookahead == '=')) return scan_scope_token(scanner, lexer, valid_symbols);
     if (endless && lexer->lookahead == ',' && !valid_symbols[COMMAND_SCOPE_CLOSE]) return scan_scope_token(scanner, lexer, valid_symbols);
     switch (lexer->lookahead) {
         case '=':
