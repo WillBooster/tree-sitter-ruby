@@ -42,12 +42,16 @@ test.each([
   }
 });
 
-test('keeps a rescue clause outside an endless method with an open range', () => {
+test.each([
+  ['def target = create(arg)::Item', ['identifier', 'scope_resolution']],
+  ['def target = create(arg)::item', ['identifier', 'call']],
+  ['begin\n  def upper = 2..\nrescue RangeError\n  recover\nend', ['method', 'rescue']],
+] as const)('preserves the scope of %j', (source, children) => {
   const parser = new Parser().setLanguage(language);
-  const tree = parser.parse('begin\n  def upper = 2..\nrescue RangeError\n  recover\nend')!;
+  const tree = parser.parse(source)!;
   try {
     expect(tree.rootNode.hasError).toBe(false);
-    expect(tree.rootNode.firstNamedChild?.namedChildren.map((node) => node?.type)).toEqual(['method', 'rescue']);
+    expect(tree.rootNode.firstNamedChild?.namedChildren.map((node) => node?.type)).toEqual(children);
   } finally {
     tree.delete();
     parser.delete();

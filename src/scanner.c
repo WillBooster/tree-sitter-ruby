@@ -1570,15 +1570,15 @@ static inline bool scan(Scanner *scanner, TSLexer *lexer, const bool *valid_symb
 
         case ':':
             if (endless && valid_symbols[COMMAND_SCOPE_CLOSE] && !scanner->has_leading_whitespace) return false;
-            if (endless && !valid_symbols[SYMBOL_START]) return scan_scope_token(scanner, lexer, valid_symbols);
-            if (valid_symbols[SYMBOL_START]) {
+            if (endless || valid_symbols[SYMBOL_START]) {
                 TSLexerCheckpoint colon;
                 if (endless) lexer->get_checkpoint(lexer, &colon);
                 Literal literal = {0};
                 literal.type = SYMBOL_START;
                 literal.nesting_depth = 1;
                 advance(lexer);
-                if (endless && is_ascii_space(lexer->lookahead)) {
+                if (endless && lexer->lookahead == ':') return false;
+                if (endless && (!valid_symbols[SYMBOL_START] || is_ascii_space(lexer->lookahead))) {
                     lexer->mark_end_at(lexer, &colon);
                     return scan_scope_token(scanner, lexer, valid_symbols);
                 }
