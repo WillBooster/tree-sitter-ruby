@@ -42,6 +42,19 @@ test.each([
   }
 });
 
+test('a comment after an unfinished tag leaves later Ruby visible during recovery', () => {
+  const source = '<% do %>\n<%# note %>\n<% [1, %>\n<% value %>';
+  const tree = parser.parse(source, { includedRanges: includedRanges(source) })!;
+  try {
+    expect(tree.rootNode.descendantsOfType(['comment', 'identifier']).map((node) => node.text)).toEqual([
+      '# note ',
+      'value',
+    ]);
+  } finally {
+    tree.delete();
+  }
+});
+
 test.each([
   ['<%x=1%><%item%>', '(integer)'],
   ['<%x=1r%><%i%>', '(rational (integer))'],
