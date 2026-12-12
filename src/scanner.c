@@ -80,7 +80,7 @@ typedef struct {
     bool allows_interpolation;
 } Literal;
 
-enum { ISOLATED_SCOPE = 0x8000, MAX_SCOPES = 64, MAX_LOCALS = 2176 };
+enum { ISOLATED_SCOPE = 0x8000, MAX_SCOPES = 64, MAX_LOCALS = 2176, PAGE_NAMES = 128 };
 
 typedef struct {
     uint16_t local_count;
@@ -94,10 +94,10 @@ typedef struct {
 } Bindings;
 
 typedef struct {
-    uint32_t offset, parent;
-    uint16_t shared, local_count;
+    uint32_t offsets[(MAX_LOCALS + PAGE_NAMES - 1) / PAGE_NAMES];
+    uint16_t local_count;
     uint8_t scope_count;
-    uint16_t scopes[MAX_SCOPES];
+    uint32_t scope_offset;
 } BindingRef;
 
 typedef enum { UNCONTINUED, CONTINUED, SEPARATED_NAME } Continuation;
@@ -128,6 +128,7 @@ typedef struct {
     Array(Heredoc) snapshots;
     Array(BindingRef) outer_bindings;
     Array(uint32_t) names;
+    Array(uint16_t) scope_starts;
     uint32_t outer_id;
     Array(Heredoc) open_heredocs;
     Bindings bindings;
@@ -158,43 +159,51 @@ static bool can_open(const Scanner *scanner, TSLexer *lexer, bool heredoc) {
     return false;
 }
 
-// code-gauge-allow functionCognitiveComplexity -- A single pass must distinguish identical scope states from extendable name prefixes.
-static uint32_t save_bindings(Scanner *scanner, const Bindings *b) {
-    if (!b->local_count && !b->scope_count) return 0;
-    BindingRef ref = {.offset = scanner->names.size, .local_count = b->local_count, .scope_count = b->scope_count};
-    memcpy(ref.scopes, b->scopes, b->scope_count * sizeof *b->scopes);
-    uint32_t count = scanner->outer_bindings.size - 1, shared = 0;
-    // Successive parameters can extend a saved prefix without changing what earlier branches see.
-    for (uint32_t j = 0; j <= count && j <= 16; j++) {
-        uint32_t id = j ? count - j + 1 : scanner->outer_id;
+static unsigned page_length(unsigned count, unsigned start) {
+    return count <= start ? 0 : count - start < PAGE_NAMES ? count - start : PAGE_NAMES;
+}
+
+static uint32_t recent_bindings(const Scanner *scanner, const Bindings *b) {
+    for (uint32_t j = 0, count = scanner->outer_bindings.size; j < count && j <= 16; j++) {
+        uint32_t id = j ? count - j : scanner->outer_id;
         const BindingRef *prior = array_get(&scanner->outer_bindings, id);
-        if (prior->local_count > b->local_count || prior->local_count < shared) continue;
-        const BindingRef *part = prior;
-        while (part->local_count && !memcmp(b->locals + part->shared, array_get(&scanner->names, part->offset),
-                                            (part->local_count - part->shared) * sizeof(uint32_t)))
-            part = array_get(&scanner->outer_bindings, part->parent);
-        if (part->local_count) continue;
-        if (prior->local_count == b->local_count && prior->scope_count == b->scope_count &&
-            !memcmp(prior->scopes, b->scopes, b->scope_count * sizeof *b->scopes)) return id;
-        if (shared == prior->local_count) continue;
-        shared = prior->local_count;
-        bool extend = shared == b->local_count || prior->offset + (shared - prior->shared) == scanner->names.size;
-        ref.offset = extend ? prior->offset : scanner->names.size;
-        ref.parent = extend ? prior->parent : id;
-        ref.shared = extend ? prior->shared : shared;
+        if (prior->local_count != b->local_count || prior->scope_count != b->scope_count ||
+            (b->scope_count && memcmp(array_get(&scanner->scope_starts, prior->scope_offset), b->scopes, b->scope_count * sizeof *b->scopes))) continue;
+        unsigned i = 0;
+        while (i < b->local_count && !memcmp(b->locals + i, array_get(&scanner->names, prior->offsets[i / PAGE_NAMES]),
+                                              page_length(b->local_count, i) * sizeof(uint32_t))) i += PAGE_NAMES;
+        if (i >= b->local_count) return id;
     }
-    if (shared < b->local_count) array_extend(&scanner->names, b->local_count - shared, b->locals + shared);
+    return 0;
+}
+
+// code-gauge-allow functionCognitiveComplexity -- Pages may extend in place only when no sibling has appended a different suffix.
+static uint32_t save_bindings(Scanner *scanner, const Bindings *b) {
+    uint32_t id = recent_bindings(scanner, b);
+    if (id || (!b->local_count && !b->scope_count)) return id;
+    BindingRef ref = {.scope_offset = scanner->scope_starts.size, .local_count = b->local_count, .scope_count = b->scope_count};
+    if (b->scope_count) array_extend(&scanner->scope_starts, b->scope_count, b->scopes);
+    const BindingRef *prior = array_get(&scanner->outer_bindings, scanner->outer_id);
+    for (unsigned i = 0; i < b->local_count; i += PAGE_NAMES) {
+        unsigned page = i / PAGE_NAMES, n = page_length(b->local_count, i);
+        unsigned shared = page_length(prior->local_count < b->local_count ? prior->local_count : b->local_count, i);
+        uint32_t start = prior->offsets[page];
+        if (shared && ((shared < n && start + shared != scanner->names.size) ||
+            memcmp(b->locals + i, array_get(&scanner->names, start), shared * sizeof(uint32_t)))) shared = 0;
+        ref.offsets[page] = shared ? start : scanner->names.size;
+        if (shared < n) array_extend(&scanner->names, n - shared, b->locals + i + shared);
+    }
     array_push(&scanner->outer_bindings, ref);
-    return count + 1;
+    return scanner->outer_bindings.size - 1;
 }
 
 static void restore_bindings(const Scanner *scanner, uint32_t id, Bindings *b) {
     const BindingRef *ref = array_get(&scanner->outer_bindings, id);
     b->local_count = ref->local_count;
     b->scope_count = ref->scope_count;
-    memcpy(b->scopes, ref->scopes, b->scope_count * sizeof *b->scopes);
-    for (; ref->local_count; ref = array_get(&scanner->outer_bindings, ref->parent))
-        memcpy(b->locals + ref->shared, array_get(&scanner->names, ref->offset), (ref->local_count - ref->shared) * sizeof(uint32_t));
+    if (b->scope_count) memcpy(b->scopes, array_get(&scanner->scope_starts, ref->scope_offset), b->scope_count * sizeof *b->scopes);
+    for (unsigned i = 0; i < b->local_count; i += PAGE_NAMES)
+        memcpy(b->locals + i, array_get(&scanner->names, ref->offsets[i / PAGE_NAMES]), page_length(b->local_count, i) * sizeof(uint32_t));
 }
 
 static inline unsigned serialize(Scanner *scanner, char *buffer) {
@@ -1833,6 +1842,7 @@ void tree_sitter_ruby_external_scanner_destroy(void *payload) {
     array_delete(&scanner->labels);
     array_delete(&scanner->snapshots);
     array_delete(&scanner->names);
+    array_delete(&scanner->scope_starts);
     array_delete(&scanner->outer_bindings);
     array_delete(&scanner->literal_stack);
     array_delete(&scanner->open_heredocs);
