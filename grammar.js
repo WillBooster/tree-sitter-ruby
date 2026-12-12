@@ -94,6 +94,7 @@ module.exports = grammar({
     $._unary_plus,
     $._binary_plus,
     $._line_comment,
+    $._end_of_source,
     $._uninterpreted,
     $._word_separator,
     $._literal_continuation,
@@ -141,7 +142,7 @@ module.exports = grammar({
   ],
 
   rules: {
-    program: ($) => seq(optional($._statements), optional(choice(seq(/__END__/, $.uninterpreted)))),
+    program: ($) => seq(optional($._statements), optional(seq($._end_of_source, $.uninterpreted))),
 
     // External extras must yield to the internal lexer after __END__.
     uninterpreted: ($) => choice(/(.|\s)*/, $._uninterpreted),

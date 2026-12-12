@@ -44,6 +44,7 @@ typedef enum {
     UNARY_PLUS,
     BINARY_PLUS,
     LINE_COMMENT,
+    END_OF_SOURCE,
     UNINTERPRETED,
     WORD_SEPARATOR,
     LITERAL_CONTINUATION,
@@ -1540,13 +1541,22 @@ static inline bool scan(Scanner *scanner, TSLexer *lexer, const bool *valid_symb
         return true;
     }
 
+    bool marker = valid_symbols[END_OF_SOURCE] && lexer->lookahead == '_' && is_at_line_start(lexer);
     bool pattern_key = valid_symbols[BARE_PATTERN_KEY] || valid_symbols[BINDING_TARGET];
-    if (!error_recovery && (endless || valid_symbols[LOCAL_VARIABLE] || valid_symbols[PARAMETER_BINDING] || pattern_key) &&
+    if (!error_recovery && (marker || endless || valid_symbols[LOCAL_VARIABLE] || valid_symbols[PARAMETER_BINDING] || pattern_key) &&
         (lexer->lookahead == '_' || (lexer->lookahead >= 'a' && lexer->lookahead <= 'z') || (lexer->lookahead > 0x7f && !ruby_unicode_uppercase(lexer->lookahead)))) {
         char word[MAX_KEYWORD_LENGTH + 1] = {0};
         TSLexerCheckpoint start;
         if (endless) lexer->get_checkpoint(lexer, &start);
         uint32_t hash = scan_local_name(lexer, word);
+        if (marker && !strcmp(word, "__END__") && lexer->get_column(lexer) == 7 &&
+            (lexer->lookahead == '\n' || lexer->lookahead == '\r' || lexer->eof(lexer))) {
+            lexer->mark_end(lexer);
+            lexer->result_symbol = END_OF_SOURCE;
+            if (lexer->eof(lexer)) return true;
+            if (lexer->lookahead == '\r') advance(lexer);
+            return lexer->lookahead == '\n';
+        }
         if (endless && lexer->lookahead != '?' && lexer->lookahead != '!' &&
             ((clause_keyword(word) && strcmp(word, "rescue")) || !strcmp(word, "then") ||
             !strcmp(word, "if") || !strcmp(word, "unless") || !strcmp(word, "while") ||

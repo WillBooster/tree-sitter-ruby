@@ -22,20 +22,15 @@
           "type": "CHOICE",
           "members": [
             {
-              "type": "CHOICE",
+              "type": "SEQ",
               "members": [
                 {
-                  "type": "SEQ",
-                  "members": [
-                    {
-                      "type": "PATTERN",
-                      "value": "__END__"
-                    },
-                    {
-                      "type": "SYMBOL",
-                      "name": "uninterpreted"
-                    }
-                  ]
+                  "type": "SYMBOL",
+                  "name": "_end_of_source"
+                },
+                {
+                  "type": "SYMBOL",
+                  "name": "uninterpreted"
                 }
               ]
             },
@@ -9580,6 +9575,10 @@
     {
       "type": "SYMBOL",
       "name": "_line_comment"
+    },
+    {
+      "type": "SYMBOL",
+      "name": "_end_of_source"
     },
     {
       "type": "SYMBOL",
