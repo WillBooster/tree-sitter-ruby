@@ -783,7 +783,7 @@ module.exports = grammar({
       );
     },
 
-    command_argument_list: ($) => prec.right(commaSep1($._argument)),
+    command_argument_list: ($) => prec.dynamic(1, prec.right(commaSep1($._argument))),
 
     argument_list: ($) => prec.right(seq(token.immediate('('), optional($._argument_list_with_trailing_comma), ')')),
 

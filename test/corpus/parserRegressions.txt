@@ -414,3 +414,29 @@ for a.b, in y; end
     value: (in
       (identifier))
     body: (do)))
+
+===============================================
+Qualified command arguments and constant shifts
+===============================================
+
+A::B <<~X
+y
+X
+A::B << X
+
+---
+
+(program
+  (call
+    receiver: (constant)
+    method: (constant)
+    arguments: (argument_list
+      (heredoc_beginning)))
+  (heredoc_body
+    (heredoc_content)
+    (heredoc_end))
+  (binary
+    left: (scope_resolution
+      scope: (constant)
+      name: (constant))
+    right: (constant)))
