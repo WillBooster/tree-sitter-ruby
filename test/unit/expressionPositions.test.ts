@@ -49,6 +49,8 @@ test.each([
   ['def result = fetch(2) \\\n=begin\nnote\n=end\n::Entry', ['identifier', 'scope_resolution']],
   ['def result = fetch 2 \\\n=begin\nnote\n=end\nin Integer', ['method', 'constant']],
   ['def target = @factory ::Item', ['identifier', 'scope_resolution']],
+  ['def target = A::B ::C', ['identifier', 'call']],
+  ['def target = A::B::C', ['identifier', 'scope_resolution']],
   ['def target = factory ::Item', ['identifier', 'call']],
   ['def target = create(arg)::Item', ['identifier', 'scope_resolution']],
   ['def target = create(arg)::item', ['identifier', 'call']],

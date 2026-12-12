@@ -743,7 +743,10 @@ module.exports = grammar({
     scope_resolution: ($) =>
       prec.left(
         PREC.CALL + 1,
-        seq(choice('::', seq(field('scope', $._primary), alias($._qualified_colon, '::'))), field('name', $.constant))
+        seq(
+          choice(prec.dynamic(1, '::'), seq(field('scope', $._primary), alias($._qualified_colon, '::'))),
+          field('name', $.constant)
+        )
       ),
 
     _call_operator: ($) => choice('.', '&.', alias($._qualified_colon, '::')),
