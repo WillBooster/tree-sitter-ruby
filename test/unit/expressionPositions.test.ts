@@ -126,18 +126,20 @@ end`)!;
   }
 });
 
-test('a large outer scope does not change arithmetic in a new method', () => {
-  const parser = new Parser().setLanguage(language);
-  const settings = Array.from({ length: 150 }, (_, i) => `setting_${i} = ${i}`).join('\n');
-  const tree = parser.parse(`${settings}\ndef calculate(n, s) = n %s + 1`)!;
-  try {
-    expect(tree.rootNode.hasError).toBe(false);
-    expect(tree.rootNode.descendantsOfType('binary').map((node) => node?.childForFieldName('operator')?.text)).toEqual([
-      '+',
-      '%',
-    ]);
-  } finally {
-    tree.delete();
-    parser.delete();
+test.each(['def calculate(n, s) = n %s + 1', '[[8, 3]].map { |n, s| (n %s +1 ) }'])(
+  'outer locals preserve arithmetic in %j',
+  (expression) => {
+    const parser = new Parser().setLanguage(language);
+    const settings = Array.from({ length: 150 }, (_, i) => `setting_${i} = ${i}`).join('\n');
+    const tree = parser.parse(`${settings}\n${expression}`)!;
+    try {
+      expect(tree.rootNode.hasError).toBe(false);
+      expect(
+        tree.rootNode.descendantsOfType('binary').map((node) => node?.childForFieldName('operator')?.text)
+      ).toEqual(['+', '%']);
+    } finally {
+      tree.delete();
+      parser.delete();
+    }
   }
-});
+);
