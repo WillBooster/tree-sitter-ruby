@@ -8642,11 +8642,7 @@
                     "members": [
                       {
                         "type": "PATTERN",
-                        "value": "\\r\\n"
-                      },
-                      {
-                        "type": "PATTERN",
-                        "value": "[^\\\\]"
+                        "value": "[^\\\\\\r\\n]"
                       },
                       {
                         "type": "SEQ",
@@ -8660,10 +8656,6 @@
                             "members": [
                               {
                                 "type": "PATTERN",
-                                "value": "\\r\\n"
-                              },
-                              {
-                                "type": "PATTERN",
                                 "value": "x[0-9a-fA-F]{1,2}"
                               },
                               {
@@ -8672,7 +8664,7 @@
                               },
                               {
                                 "type": "PATTERN",
-                                "value": "[^uUx0-7cCM]"
+                                "value": "[^uUx0-7cCM\\r\\n]"
                               }
                             ]
                           }
@@ -8684,7 +8676,7 @@
               },
               {
                 "type": "PATTERN",
-                "value": "[^ux0-7]"
+                "value": "[^ux0-7cCM]"
               },
               {
                 "type": "PATTERN",

@@ -1175,9 +1175,9 @@ module.exports = grammar({
                 seq(choice('c', 'C-'), optional(String.raw`\M-`)),
                 seq('M-', optional(choice(String.raw`\c`, String.raw`\C-`)))
               ),
-              choice(/\r\n/, /[^\\]/, seq('\\', choice(/\r\n/, /x[0-9a-fA-F]{1,2}/, /[0-7]{1,3}/, /[^uUx0-7cCM]/)))
+              choice(/[^\\\r\n]/, seq('\\', choice(/x[0-9a-fA-F]{1,2}/, /[0-7]{1,3}/, /[^uUx0-7cCM\r\n]/)))
             ),
-            /[^ux0-7]/, // single character
+            /[^ux0-7cCM]/, // single character
             /x[0-9a-fA-F]{1,2}/, // hex code
             /[0-7]{1,3}/, // octal
             /u[0-9a-fA-F]{4}/, // single unicode
