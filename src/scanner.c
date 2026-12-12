@@ -1162,14 +1162,6 @@ static inline bool scan_literal_content(Scanner *scanner, TSLexer *lexer, const 
     bool has_content = false;
     bool stop_on_space = literal->type == SYMBOL_ARRAY_START || literal->type == STRING_ARRAY_START;
 
-    // An escape token can already have consumed the opener's newline. Resume the same word after the terminator.
-    if (heredoc_body_start_is_valid && is_at_line_start(lexer)) {
-        scanner->open_heredocs.contents[0].started = true;
-        scanner->open_heredocs.contents[0].escaped_newline = true;
-        lexer->result_symbol = HEREDOC_BODY_START;
-        return true;
-    }
-
     for (;;) {
         if (heredoc_body_start_is_valid && (lexer->lookahead == '\n' || lexer->lookahead == '\r')) {
             lexer->mark_end(lexer);
@@ -1243,15 +1235,17 @@ static inline bool scan_literal_content(Scanner *scanner, TSLexer *lexer, const 
                 return true;
             }
         } else if (lexer->lookahead == '\\') {
-            if (literal->allows_interpolation) {
-                if (has_content) {
-                    lexer->mark_end(lexer);
-                    lexer->result_symbol = STRING_CONTENT;
-                    return true;
-                }
-                return false;
+            if (literal->allows_interpolation && has_content) {
+                lexer->mark_end(lexer);
+                lexer->result_symbol = STRING_CONTENT;
+                return true;
             }
             advance(lexer);
+            // Keep a pending body's newline out of the internal lexer's line-continuation extras.
+            if (literal->allows_interpolation &&
+                (!heredoc_body_start_is_valid || (lexer->lookahead != '\r' && lexer->lookahead != '\n'))) {
+                return false;
+            }
             bool escaped_cr = lexer->lookahead == '\r';
             advance(lexer);
             if (escaped_cr && lexer->lookahead == '\n') {
@@ -1299,6 +1293,15 @@ static inline bool scan(Scanner *scanner, TSLexer *lexer, const bool *valid_symb
     bool error_recovery = valid_symbols[SCOPE_OPEN] && valid_symbols[SCOPE_CLOSE];
     if (!error_recovery && (valid_symbols[SCOPE_OPEN] || valid_symbols[BLOCK_SCOPE_OPEN] || valid_symbols[SCOPE_CLOSE])) {
         return scan_scope_token(scanner, lexer, valid_symbols);
+    }
+
+    // After a continuation or a preceding heredoc consumed the newline, resume the host after the last terminator.
+    if (valid_symbols[HEREDOC_BODY_START] && scanner->open_heredocs.size > 0 &&
+        !scanner->open_heredocs.contents[0].started && is_at_line_start(lexer)) {
+        scanner->open_heredocs.contents[0].started = true;
+        scanner->open_heredocs.contents[0].escaped_newline = true;
+        lexer->result_symbol = HEREDOC_BODY_START;
+        return true;
     }
 
     // Contents of literals, which match any character except for some close delimiter
