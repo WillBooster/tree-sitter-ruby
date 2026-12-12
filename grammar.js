@@ -180,7 +180,7 @@ module.exports = grammar({
         field(
           'body',
           choice(
-            $._endless_command,
+            alias($.command_call, $.call),
             alias($.return_command, $.return),
             alias($.yield_command, $.yield),
             alias($._negated_endless_command, $.unary),
@@ -189,16 +189,14 @@ module.exports = grammar({
         )
       ),
 
-    _endless_command: ($) => alias($.command_call, $.call),
-
     _negated_endless_command: ($) =>
-      prec.right(PREC.NOT, seq(field('operator', 'not'), field('operand', $._endless_command))),
+      prec.right(PREC.NOT, seq(field('operator', 'not'), field('operand', alias($.command_call, $.call)))),
 
     _rescued_endless_command: ($) =>
       prec(
         PREC.RESCUE,
         seq(
-          field('body', choice($._endless_command, alias($._negated_endless_command, $.unary))),
+          field('body', choice(alias($.command_call, $.call), alias($._negated_endless_command, $.unary))),
           'rescue',
           field('handler', $._arg)
         )
@@ -243,7 +241,7 @@ module.exports = grammar({
       seq(
         '|',
         seq(commaSep($._formal_parameter), optional(',')),
-        optional(seq(';', sep1(field('locals', $.identifier), ','))), // Block shadow args e.g. {|; a, b| ...}
+        optional(seq(';', sep1(field('locals', $._parameter_name), ','))), // Block shadow args e.g. {|; a, b| ...}
         '|'
       ),
 
@@ -414,7 +412,7 @@ module.exports = grammar({
 
     _pattern_expr: ($) => choice($.as_pattern, $._pattern_expr_alt),
 
-    as_pattern: ($) => seq(field('value', $._pattern_expr), '=>', field('name', $.identifier)),
+    as_pattern: ($) => seq(field('value', $._pattern_expr), '=>', field('name', $._parameter_name)),
 
     _pattern_expr_alt: ($) => choice($.alternative_pattern, $._pattern_expr_basic),
 
@@ -460,6 +458,7 @@ module.exports = grammar({
           field(
             'key',
             choice(
+              alias($._binding_target, $.hash_key_symbol),
               alias(reserved('name', $.identifier), $.hash_key_symbol),
               alias($.constant, $.hash_key_symbol),
               alias($.identifier_suffix, $.hash_key_symbol),
@@ -487,7 +486,14 @@ module.exports = grammar({
     _pattern_expr_basic: ($) =>
       prec.right(
         -1,
-        choice($._pattern_value, $.identifier, $.array_pattern, $.find_pattern, $.hash_pattern, $.parenthesized_pattern)
+        choice(
+          $._pattern_value,
+          alias($._binding_target, $.identifier),
+          $.array_pattern,
+          $.find_pattern,
+          $.hash_pattern,
+          $.parenthesized_pattern
+        )
       ),
 
     parenthesized_pattern: ($) => seq('(', $._pattern_expr, ')'),
@@ -1281,7 +1287,7 @@ module.exports = grammar({
       ),
 
     _parenthesized_lambda_parameters: ($) =>
-      seq('(', commaSep($._formal_parameter), optional(seq(';', sep1(field('locals', $.identifier), ','))), ')'),
+      seq('(', commaSep($._formal_parameter), optional(seq(';', sep1(field('locals', $._parameter_name), ','))), ')'),
 
     empty_statement: () => prec(-1, ';'),
 

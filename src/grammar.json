@@ -401,8 +401,13 @@
             "type": "CHOICE",
             "members": [
               {
-                "type": "SYMBOL",
-                "name": "_endless_command"
+                "type": "ALIAS",
+                "content": {
+                  "type": "SYMBOL",
+                  "name": "command_call"
+                },
+                "named": true,
+                "value": "call"
               },
               {
                 "type": "ALIAS",
@@ -445,15 +450,6 @@
         }
       ]
     },
-    "_endless_command": {
-      "type": "ALIAS",
-      "content": {
-        "type": "SYMBOL",
-        "name": "command_call"
-      },
-      "named": true,
-      "value": "call"
-    },
     "_negated_endless_command": {
       "type": "PREC_RIGHT",
       "value": 5,
@@ -472,8 +468,13 @@
             "type": "FIELD",
             "name": "operand",
             "content": {
-              "type": "SYMBOL",
-              "name": "_endless_command"
+              "type": "ALIAS",
+              "content": {
+                "type": "SYMBOL",
+                "name": "command_call"
+              },
+              "named": true,
+              "value": "call"
             }
           }
         ]
@@ -492,8 +493,13 @@
               "type": "CHOICE",
               "members": [
                 {
-                  "type": "SYMBOL",
-                  "name": "_endless_command"
+                  "type": "ALIAS",
+                  "content": {
+                    "type": "SYMBOL",
+                    "name": "command_call"
+                  },
+                  "named": true,
+                  "value": "call"
                 },
                 {
                   "type": "ALIAS",
@@ -905,7 +911,7 @@
                       "name": "locals",
                       "content": {
                         "type": "SYMBOL",
-                        "name": "identifier"
+                        "name": "_parameter_name"
                       }
                     },
                     {
@@ -922,7 +928,7 @@
                             "name": "locals",
                             "content": {
                               "type": "SYMBOL",
-                              "name": "identifier"
+                              "name": "_parameter_name"
                             }
                           }
                         ]
@@ -2370,7 +2376,7 @@
           "name": "name",
           "content": {
             "type": "SYMBOL",
-            "name": "identifier"
+            "name": "_parameter_name"
           }
         }
       ]
@@ -2759,6 +2765,15 @@
                 {
                   "type": "ALIAS",
                   "content": {
+                    "type": "SYMBOL",
+                    "name": "_binding_target"
+                  },
+                  "named": true,
+                  "value": "hash_key_symbol"
+                },
+                {
+                  "type": "ALIAS",
+                  "content": {
                     "type": "RESERVED",
                     "content": {
                       "type": "SYMBOL",
@@ -2943,8 +2958,13 @@
             "name": "_pattern_value"
           },
           {
-            "type": "SYMBOL",
-            "name": "identifier"
+            "type": "ALIAS",
+            "content": {
+              "type": "SYMBOL",
+              "name": "_binding_target"
+            },
+            "named": true,
+            "value": "identifier"
           },
           {
             "type": "SYMBOL",
@@ -9208,7 +9228,7 @@
                       "name": "locals",
                       "content": {
                         "type": "SYMBOL",
-                        "name": "identifier"
+                        "name": "_parameter_name"
                       }
                     },
                     {
@@ -9225,7 +9245,7 @@
                             "name": "locals",
                             "content": {
                               "type": "SYMBOL",
-                              "name": "identifier"
+                              "name": "_parameter_name"
                             }
                           }
                         ]
