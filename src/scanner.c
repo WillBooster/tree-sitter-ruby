@@ -406,7 +406,6 @@ static inline bool scan_clause_keyword(TSLexer *lexer) {
 
 static inline bool start_heredoc(Heredoc *pending, TSLexer *lexer) {
     pending->started = true;
-    pending->mid_line = !pending->escaped_newline;
     lexer->result_symbol = HEREDOC_BODY_START;
     return true;
 }
@@ -1063,8 +1062,10 @@ static inline bool scan_heredoc_content(Scanner *scanner, TSLexer *lexer) {
                 array_delete(&heredoc->word);
                 array_erase(&scanner->open_heredocs, index);
                 // A queued body inherits the previous terminator's unconsumed break, even for an empty label.
-                if (scanner->open_heredocs.size && !scanner->open_heredocs.contents[0].started)
+                if (scanner->open_heredocs.size && !scanner->open_heredocs.contents[0].started) {
                     scanner->open_heredocs.contents[0].mid_line = !continued;
+                    scanner->open_heredocs.contents[0].escaped_newline = continued;
+                }
                 lexer->result_symbol = HEREDOC_BODY_END;
                 return true;
             }
@@ -1183,6 +1184,7 @@ static inline bool scan_literal_content(Scanner *scanner, TSLexer *lexer, Heredo
             if (lexer->lookahead == '\n') {
                 advance(lexer);
                 lexer->mark_end(lexer);
+                if (pending) pending->escaped_newline = true;
                 lexer->result_symbol = literal->allows_interpolation ? LITERAL_CONTINUATION : STRING_CONTENT;
                 return true;
             }
@@ -1231,7 +1233,8 @@ static inline bool scan(Scanner *scanner, TSLexer *lexer, const bool *valid_symb
     if (pending && pending->started) pending = NULL;
     // The internal lexer can also consume a continuation, including a control escape.
     if (pending && (pending->mid_line || is_at_line_start(lexer))) {
-        pending->escaped_newline = !pending->mid_line;
+        // In a literal, a control escape can consume a line break without continuing the host word.
+        if (valid_symbols[HEREDOC_CONTENT] && !pending->mid_line) pending->escaped_newline = true;
         return start_heredoc(pending, lexer);
     }
 
