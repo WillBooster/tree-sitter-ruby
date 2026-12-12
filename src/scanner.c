@@ -113,6 +113,7 @@ typedef struct {
     bool has_leading_whitespace;
     // The continuation decision depends only on source bytes, so parse branches share it across deserialization.
     uint32_t break_start, break_end;
+    TSLexerPosition document_end;
     Array(Literal) literal_stack;
     Array(Heredoc) open_heredocs;
     Bindings bindings;
@@ -478,31 +479,33 @@ static bool scan_inline_space(TSLexer *lexer) {
     return gap;
 }
 
-static void skip_document(TSLexer *lexer) {
+static bool skip_document(TSLexer *lexer) {
     char word[MAX_KEYWORD_LENGTH + 1];
     advance(lexer);
     scan_local_name(lexer, word);
-    if (strcmp(word, "begin")) return;
+    if (strcmp(word, "begin")) return false;
     while (!lexer->eof(lexer)) {
         if (lexer->lookahead != '\n') scan_line_comment(lexer);
-        if (lexer->eof(lexer)) return;
+        if (lexer->eof(lexer)) return false;
         advance(lexer);
         if (lexer->lookahead != '=') continue;
         advance(lexer);
         scan_local_name(lexer, word);
         if (!strcmp(word, "end") && is_ascii_space(lexer->lookahead)) {
             if (lexer->lookahead != '\n') scan_line_comment(lexer);
-            return;
+            return true;
         }
     }
+    return false;
 }
 
 static bool binding_line_break(TSLexer *lexer) {
-    bool newline = lexer->lookahead == '#' || lexer->lookahead == '\n';
+    bool newline = false;
     for (;;) {
+        newline |= lexer->lookahead == '#' || lexer->lookahead == '\n';
         if (lexer->lookahead == '#') scan_line_comment(lexer);
         else if (lexer->lookahead == '\n') advance(lexer);
-        else if (lexer->lookahead == '=' && is_at_line_start(lexer)) skip_document(lexer);
+        else if (lexer->lookahead == '=' && is_at_line_start(lexer) && skip_document(lexer) && !lexer->eof(lexer)) advance(lexer);
         else break;
         scan_inline_space(lexer);
     }
@@ -680,6 +683,11 @@ static inline bool scan_whitespace(Scanner *scanner, TSLexer *lexer, const bool 
                 skip(scanner, lexer);
                 break;
             case '\n':
+                if (scanner->document_end.bytes) {
+                    TSLexerPosition here;
+                    lexer->get_position(lexer, &here);
+                    if (here.bytes == scanner->document_end.bytes) { skip(scanner, lexer); break; }
+                }
                 if (!valid_symbols[NO_LINE_BREAK] && line_break && !crossed_newline) {
                     lexer->mark_end(lexer);
                     // Keep the saved LINE_BREAK endpoint, but exclude this newline from a following external token.
@@ -1129,8 +1137,7 @@ static inline bool scan_terminator(TSLexer *lexer, const Heredoc *heredoc, bool 
 
 static bool pattern_value_omitted(TSLexer *lexer, bool bare) {
     scan_inline_space(lexer);
-    if (bare && (lexer->lookahead == '#' || lexer->lookahead == '\n')) return true;
-    binding_line_break(lexer);
+    if (binding_line_break(lexer) && bare) return true;
     if (lexer->lookahead < 128 && strchr(",})];", lexer->lookahead)) return true;
     char word[MAX_KEYWORD_LENGTH + 1];
     scan_local_name(lexer, word);
@@ -1432,13 +1439,16 @@ static inline bool scan(Scanner *scanner, TSLexer *lexer, const bool *valid_symb
     }
     if (endless && lexer->lookahead == ',' && !valid_symbols[COMMAND_SCOPE_CLOSE]) return scan_scope_token(scanner, lexer, valid_symbols);
     switch (lexer->lookahead) {
+        case '=':
         case '#':
-            if (!raw_data && valid_symbols[LINE_COMMENT] && scan_line_comment(lexer)) {
-                lexer->mark_end(lexer);
-                lexer->result_symbol = LINE_COMMENT;
-                return true;
-            }
-            return false;
+            if (raw_data || !valid_symbols[LINE_COMMENT]) return false;
+            if (lexer->lookahead == '=') {
+                if (!is_at_line_start(lexer) || !skip_document(lexer)) return false;
+                lexer->get_position(lexer, &scanner->document_end);
+            } else if (!scan_line_comment(lexer)) return false;
+            lexer->mark_end(lexer);
+            lexer->result_symbol = LINE_COMMENT;
+            return true;
 
         case '&':
             // As in Ruby, `&` right after an operand (`flags&mask`) is the bitwise operator.
