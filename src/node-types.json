@@ -2368,35 +2368,11 @@
             "named": true
           },
           {
-            "type": "constant",
-            "named": true
-          },
-          {
-            "type": "false",
-            "named": true
-          },
-          {
-            "type": "identifier",
-            "named": true
-          },
-          {
-            "type": "nil",
-            "named": true
-          },
-          {
             "type": "operator_assignment",
             "named": true
           },
           {
             "type": "range",
-            "named": true
-          },
-          {
-            "type": "scope_resolution",
-            "named": true
-          },
-          {
-            "type": "true",
             "named": true
           }
         ]
@@ -2855,35 +2831,11 @@
             "named": true
           },
           {
-            "type": "constant",
-            "named": true
-          },
-          {
-            "type": "false",
-            "named": true
-          },
-          {
-            "type": "identifier",
-            "named": true
-          },
-          {
-            "type": "nil",
-            "named": true
-          },
-          {
             "type": "operator_assignment",
             "named": true
           },
           {
             "type": "range",
-            "named": true
-          },
-          {
-            "type": "scope_resolution",
-            "named": true
-          },
-          {
-            "type": "true",
             "named": true
           }
         ]
