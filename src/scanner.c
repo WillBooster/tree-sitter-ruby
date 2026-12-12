@@ -430,11 +430,9 @@ static inline bool scan_local_variable(Scanner *scanner, TSLexer *lexer, uint32_
     return true;
 }
 
-static inline bool scan_clause_keyword(TSLexer *lexer) {
+static inline bool clause_keyword(const char *word) {
     static const char KEYWORDS[][7] = {"rescue", "ensure", "else", "elsif", "end", "when", "in"};
-    char word[MAX_KEYWORD_LENGTH + 1];
-    scan_local_name(lexer, word);
-    if (lexer->lookahead == '?' || lexer->lookahead == '!') return false;
+
     for (size_t i = 0; i < sizeof(KEYWORDS) / sizeof(KEYWORDS[0]); i++)
         if (strcmp(word, KEYWORDS[i]) == 0) return true;
     return false;
@@ -605,7 +603,9 @@ static inline bool scan_whitespace(Scanner *scanner, TSLexer *lexer, const bool 
                 if (after_shorthand_line && lexer->lookahead >= 'a' && lexer->lookahead <= 'z' &&
                     strchr("eirw", lexer->lookahead) != NULL) {
                     lexer->mark_end(lexer);
-                    if (scan_clause_keyword(lexer)) {
+                    char word[MAX_KEYWORD_LENGTH + 1];
+                    scan_local_name(lexer, word);
+                    if (lexer->lookahead != '?' && lexer->lookahead != '!' && clause_keyword(word)) {
                         lexer->result_symbol = LINE_BREAK;
                         return true;
                     }
@@ -1218,7 +1218,7 @@ static inline bool scan(Scanner *scanner, TSLexer *lexer, const bool *valid_symb
     // All tokens are valid only during error recovery, where scopes are not tracked.
     bool error_recovery = valid_symbols[SCOPE_OPEN] && valid_symbols[SCOPE_CLOSE];
     bool closing = valid_symbols[SCOPE_CLOSE] || valid_symbols[COMMAND_SCOPE_CLOSE];
-    bool endless = !error_recovery && closing && valid_symbols[FORWARD_SLASH];
+    bool endless = !error_recovery && (valid_symbols[COMMAND_SCOPE_CLOSE] || (closing && valid_symbols[FORWARD_SLASH]));
     if (!error_recovery && !endless && (valid_symbols[SCOPE_OPEN] || valid_symbols[BLOCK_SCOPE_OPEN] || closing)) {
         return scan_scope_token(scanner, lexer, valid_symbols);
     }
@@ -1248,6 +1248,11 @@ static inline bool scan(Scanner *scanner, TSLexer *lexer, const bool *valid_symb
     lexer->result_symbol = NONE;
     if (!scan_whitespace(scanner, lexer, valid_symbols, pending)) {
         return false;
+    }
+    if (endless && lexer->lookahead == '=' && !valid_symbols[COMMAND_SCOPE_CLOSE]) {
+        lexer->mark_end(lexer);
+        advance(lexer);
+        return lexer->lookahead == '>' && scan_scope_token(scanner, lexer, valid_symbols);
     }
     if (endless && lexer->lookahead == ',' && !valid_symbols[COMMAND_SCOPE_CLOSE]) return scan_scope_token(scanner, lexer, valid_symbols);
     if (endless && (lexer->result_symbol == LINE_BREAK ||
@@ -1446,7 +1451,8 @@ static inline bool scan(Scanner *scanner, TSLexer *lexer, const bool *valid_symb
         if (endless) lexer->mark_end(lexer);
         uint32_t hash = scan_local_name(lexer, word);
         if (endless && lexer->lookahead != '?' && lexer->lookahead != '!' && lexer->lookahead != ':' &&
-            (!strcmp(word, "if") || !strcmp(word, "unless") || !strcmp(word, "while") ||
+            ((clause_keyword(word) && strcmp(word, "rescue")) || !strcmp(word, "then") ||
+            !strcmp(word, "if") || !strcmp(word, "unless") || !strcmp(word, "while") ||
             !strcmp(word, "until") || !strcmp(word, "and") || !strcmp(word, "or")))
             return scan_scope_token(scanner, lexer, valid_symbols);
         if (endless && !valid_symbols[LOCAL_VARIABLE]) return false;
