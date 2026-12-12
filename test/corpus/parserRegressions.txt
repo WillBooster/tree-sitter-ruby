@@ -690,3 +690,33 @@ def h = (a.b do end)
         receiver: (identifier)
         method: (identifier)
         block: (do_block)))))
+
+=============================================
+Negation before a second assignment value or command argument
+=============================================
+
+text = not <<DOC, 2
+body
+DOC
+x = not foo a, 2
+
+---
+
+(program
+  (assignment
+    left: (identifier)
+    right: (right_assignment_list
+      (unary
+        operand: (heredoc_beginning))
+      (integer)))
+  (heredoc_body
+    (heredoc_content)
+    (heredoc_end))
+  (assignment
+    left: (identifier)
+    right: (unary
+      operand: (call
+        method: (identifier)
+        arguments: (argument_list
+          (identifier)
+          (integer))))))

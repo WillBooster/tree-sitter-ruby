@@ -7217,25 +7217,11 @@
         "type": "SEQ",
         "members": [
           {
-            "type": "CHOICE",
-            "members": [
-              {
-                "type": "SYMBOL",
-                "name": "_arg"
-              },
-              {
-                "type": "ALIAS",
-                "content": {
-                  "type": "SYMBOL",
-                  "name": "_splat_value"
-                },
-                "named": true,
-                "value": "splat_argument"
-              }
-            ]
+            "type": "SYMBOL",
+            "name": "_assignment_element"
           },
           {
-            "type": "REPEAT",
+            "type": "REPEAT1",
             "content": {
               "type": "SEQ",
               "members": [
@@ -7244,25 +7230,33 @@
                   "value": ","
                 },
                 {
-                  "type": "CHOICE",
-                  "members": [
-                    {
-                      "type": "SYMBOL",
-                      "name": "_arg"
-                    },
-                    {
-                      "type": "ALIAS",
-                      "content": {
-                        "type": "SYMBOL",
-                        "name": "_splat_value"
-                      },
-                      "named": true,
-                      "value": "splat_argument"
-                    }
-                  ]
+                  "type": "SYMBOL",
+                  "name": "_assignment_element"
                 }
               ]
             }
+          }
+        ]
+      }
+    },
+    "_assignment_element": {
+      "type": "PREC",
+      "value": 8,
+      "content": {
+        "type": "CHOICE",
+        "members": [
+          {
+            "type": "SYMBOL",
+            "name": "_expression"
+          },
+          {
+            "type": "ALIAS",
+            "content": {
+              "type": "SYMBOL",
+              "name": "_splat_value"
+            },
+            "named": true,
+            "value": "splat_argument"
           }
         ]
       }

@@ -1007,7 +1007,8 @@ module.exports = grammar({
 
     _simple_numeric: ($) => choice($.integer, $.float, $.complex, $.rational),
 
-    right_assignment_list: ($) => prec(-1, commaSep1(choice($._arg, alias($._splat_value, $.splat_argument)))),
+    right_assignment_list: ($) => prec(-1, seq($._assignment_element, repeat1(seq(',', $._assignment_element)))),
+    _assignment_element: ($) => prec(PREC.PATTERN + 1, choice($._expression, alias($._splat_value, $.splat_argument))),
 
     // Unlike an argument, an assigned splat always has an operand, so no binary operator can follow its `*`.
     _splat_value: ($) => seq(alias($._splat_star, '*'), $._arg),

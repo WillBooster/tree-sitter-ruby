@@ -3270,7 +3270,7 @@
       "required": true,
       "types": [
         {
-          "type": "_arg",
+          "type": "_expression",
           "named": true
         },
         {
