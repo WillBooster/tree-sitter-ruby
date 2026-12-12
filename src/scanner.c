@@ -1042,19 +1042,14 @@ static inline bool scan_heredoc_content(Scanner *scanner, TSLexer *lexer) {
     }
     Heredoc *heredoc = array_get(&scanner->open_heredocs, index);
     size_t position_in_word = 0;
-    bool look_for_heredoc_end = !heredoc->mid_line;
+    bool look_for_heredoc_end = !heredoc->mid_line && is_at_line_start(lexer);
     bool has_content = false;
-    if (look_for_heredoc_end && heredoc->escaped_newline && is_at_line_start(lexer)) {
-        scan_heredoc_indent(lexer, heredoc);
-        has_content = !is_at_line_start(lexer);
-        if (has_content) lexer->mark_end(lexer);
-    }
     heredoc->mid_line = false;
 
     for (;;) {
-        // An empty label (`<<""`) ends the body at a blank line, which starts at column 0.
-        if (look_for_heredoc_end && position_in_word == heredoc->word.size &&
-            (position_in_word > 0 || is_at_line_start(lexer))) {
+        // Commit indentation to the body only after the terminator fails to match.
+        if (look_for_heredoc_end && position_in_word == 0) scan_heredoc_indent(lexer, heredoc);
+        if (look_for_heredoc_end && position_in_word == heredoc->word.size) {
             if (!has_content) {
                 lexer->mark_end(lexer);
             }
@@ -1094,7 +1089,7 @@ static inline bool scan_heredoc_content(Scanner *scanner, TSLexer *lexer) {
             position_in_word += length;
         } else {
             // A matched prefix of the label is body text.
-            if (position_in_word > 0) {
+            if (look_for_heredoc_end && !is_at_line_start(lexer)) {
                 has_content = true;
                 lexer->mark_end(lexer);
             }
@@ -1148,7 +1143,6 @@ static inline bool scan_heredoc_content(Scanner *scanner, TSLexer *lexer) {
                 }
                 has_content = true;
                 look_for_heredoc_end = true;
-                scan_heredoc_indent(lexer, heredoc);
                 lexer->mark_end(lexer);
             } else {
                 has_content = true;
