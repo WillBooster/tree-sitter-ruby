@@ -9665,6 +9665,10 @@
     {
       "type": "SYMBOL",
       "name": "_class_scope_open"
+    },
+    {
+      "type": "SYMBOL",
+      "name": "_state_limit"
     }
   ],
   "inline": [

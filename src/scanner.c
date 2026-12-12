@@ -64,6 +64,7 @@ typedef enum {
     COMMAND_SCOPE_CLOSE,
     METHOD_SCOPE_OPEN,
     CLASS_SCOPE_OPEN,
+    STATE_LIMIT,
 
     NONE
 } TokenType;
@@ -146,19 +147,34 @@ static uint32_t save_heredoc(Scanner *scanner, Heredoc *h) {
     return h->snapshot;
 }
 
-static unsigned binding_size(const Bindings *b) {
-    return 4 + b->scope_count + sizeof(uint32_t) * b->local_count;
+static bool can_open(const Scanner *scanner, TSLexer *lexer, bool heredoc) {
+    unsigned literals = scanner->literal_stack.size + !heredoc;
+    unsigned bodies = scanner->open_heredocs.size + heredoc;
+    if (1 + 5 * literals + (1 + bodies) * sizeof(uint32_t) <= TREE_SITTER_SERIALIZATION_BUFFER_SIZE) return true;
+    lexer->result_symbol = STATE_LIMIT;
+    return false;
 }
 
-// code-gauge-allow functionNcss -- Keep the binding tags, literal stack and queue in wire order alongside the matching codec.
+static bool same_bindings(const Bindings *a, const Bindings *b) {
+    return a->local_count == b->local_count && a->scope_count == b->scope_count && a->scope_overflow == b->scope_overflow &&
+           !memcmp(a->scopes, b->scopes, a->scope_count) && !memcmp(a->locals, b->locals, sizeof(uint32_t) * a->local_count);
+}
+
+static uint32_t save_bindings(Scanner *scanner) {
+    const Bindings *b = &scanner->bindings;
+    if (!b->local_count && !b->scope_count && !b->scope_overflow) return 0;
+    if (scanner->outer_id && same_bindings(b, array_get(&scanner->outer_bindings, scanner->outer_id - 1))) return scanner->outer_id;
+    // Branches that close the same scope must be able to merge again.
+    uint32_t count = scanner->outer_bindings.size;
+    for (uint32_t i = count; i && count - i < 16; i--) {
+        if (same_bindings(b, array_get(&scanner->outer_bindings, i - 1))) return i;
+    }
+    array_push(&scanner->outer_bindings, *b);
+    return count + 1;
+}
+
 static inline unsigned serialize(Scanner *scanner, char *buffer) {
     unsigned size = 0;
-
-    unsigned header = 1 + scanner->literal_stack.size * 5 + scanner->open_heredocs.size * sizeof(uint32_t);
-    const Bindings *b = &scanner->bindings;
-    bool empty = !b->local_count && !b->scope_count && !b->scope_overflow;
-    if (header + (empty ? 1 : 1 + sizeof(uint32_t)) > TREE_SITTER_SERIALIZATION_BUFFER_SIZE) return 0;
-
     buffer[size++] = (char)scanner->literal_stack.size;
     for (uint32_t i = 0; i < scanner->literal_stack.size; i++) {
         Literal *literal = array_get(&scanner->literal_stack, i);
@@ -169,24 +185,9 @@ static inline unsigned serialize(Scanner *scanner, char *buffer) {
         buffer[size++] = (char)literal->allows_interpolation;
     }
 
-    if (empty) {
-        buffer[size++] = 0;
-    } else if (header + binding_size(b) > TREE_SITTER_SERIALIZATION_BUFFER_SIZE) {
-        if (!scanner->outer_id || memcmp(b, array_get(&scanner->outer_bindings, scanner->outer_id - 1), sizeof *b)) {
-            array_push(&scanner->outer_bindings, *b);
-            scanner->outer_id = scanner->outer_bindings.size;
-        }
-        buffer[size++] = (char)UINT8_MAX;
-        memcpy(buffer + size, &scanner->outer_id, sizeof(uint32_t));
-        size += sizeof(uint32_t);
-    } else {
-        buffer[size++] = (char)(b->local_count + 1);
-        buffer[size++] = (char)b->scope_count;
-        memcpy(buffer + size, &b->scope_overflow, 2);
-        memcpy(buffer + size + 2, b->scopes, b->scope_count);
-        memcpy(buffer + size + 2 + b->scope_count, b->locals, sizeof(uint32_t) * b->local_count);
-        size += binding_size(b) - 2;
-    }
+    scanner->outer_id = save_bindings(scanner);
+    memcpy(buffer + size, &scanner->outer_id, sizeof(uint32_t));
+    size += sizeof(uint32_t);
     for (uint32_t i = 0; i < scanner->open_heredocs.size; i++) {
         uint32_t id = save_heredoc(scanner, array_get(&scanner->open_heredocs, i));
         memcpy(buffer + size, &id, sizeof id);
@@ -195,7 +196,6 @@ static inline unsigned serialize(Scanner *scanner, char *buffer) {
     return size;
 }
 
-// code-gauge-allow functionNcss -- Keep the binding tags, literal stack and queue in wire order alongside the matching codec.
 static inline void deserialize(Scanner *scanner, const char *buffer, unsigned length) {
     unsigned size = 0;
     scanner->has_leading_whitespace = false;
@@ -214,21 +214,9 @@ static inline void deserialize(Scanner *scanner, const char *buffer, unsigned le
         array_push(&scanner->literal_stack, literal);
     }
 
-    Bindings *b = &scanner->bindings;
-    scanner->outer_id = 0;
-    uint8_t tag = (uint8_t)buffer[size++];
-    if (tag == UINT8_MAX) {
-        memcpy(&scanner->outer_id, buffer + size, sizeof(uint32_t));
-        size += sizeof(uint32_t);
-        *b = *array_get(&scanner->outer_bindings, scanner->outer_id - 1);
-    } else if (tag) {
-        b->local_count = tag - 1;
-        b->scope_count = (uint8_t)buffer[size++];
-        memcpy(&b->scope_overflow, buffer + size, 2);
-        memcpy(b->scopes, buffer + size + 2, b->scope_count);
-        memcpy(b->locals, buffer + size + 2 + b->scope_count, sizeof(uint32_t) * b->local_count);
-        size += binding_size(b) - 2;
-    }
+    memcpy(&scanner->outer_id, buffer + size, sizeof(uint32_t));
+    size += sizeof(uint32_t);
+    if (scanner->outer_id) scanner->bindings = *array_get(&scanner->outer_bindings, scanner->outer_id - 1);
     while (size < length) {
         uint32_t id;
         memcpy(&id, buffer + size, sizeof id);
@@ -1577,6 +1565,7 @@ static inline bool scan(Scanner *scanner, TSLexer *lexer, const bool *valid_symb
                         literal.open_delimiter = literal.close_delimiter = lexer->lookahead;
                         literal.allows_interpolation = lexer->lookahead == '"';
                         advance(lexer);
+                        if (!can_open(scanner, lexer, false)) return true;
                         array_push(&scanner->literal_stack, literal);
                         lexer->result_symbol = SYMBOL_START;
                         return true;
@@ -1720,6 +1709,7 @@ static inline bool scan(Scanner *scanner, TSLexer *lexer, const bool *valid_symb
             }
 
             if (!scan_heredoc_word(scanner, lexer, &heredoc)) return false;
+            if (!can_open(scanner, lexer, true)) return true;
             // A heredoc opened in the interpolation of a body being read (`#{<<~INNER}`) starts its body on the next line of
             // that body, before the rest of it.
             uint32_t pending = 0;
@@ -1732,6 +1722,7 @@ static inline bool scan(Scanner *scanner, TSLexer *lexer, const bool *valid_symb
         }
 
         if (scan_open_delimiter(scanner, lexer, &literal, valid_symbols)) {
+            if (!can_open(scanner, lexer, false)) return true;
             if (literal.type == STRING_START && pattern_key) {
                 lexer->mark_end(lexer);
                 uint32_t hash = 2166136261u;

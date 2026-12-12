@@ -117,6 +117,7 @@ module.exports = grammar({
     $._command_scope_close,
     $._method_scope_open,
     $._class_scope_open,
+    $._state_limit,
   ],
 
   extras: ($) => [$.comment, $.heredoc_body, /\s/, /\\\r?\n/],
