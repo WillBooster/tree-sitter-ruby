@@ -227,10 +227,7 @@ module.exports = grammar({
       ),
 
     _negated_endless_command: ($) =>
-      prec.right(
-        PREC.NOT,
-        seq(field('operator', 'not'), field('operand', choice($._arg, alias($.command_call, $.call))))
-      ),
+      prec.right(PREC.NOT, seq(field('operator', 'not'), field('operand', choice($._arg, $._endless_command)))),
 
     _rescued_endless_command: ($) =>
       prec(PREC.RESCUE, seq(field('body', $._endless_command), 'rescue', field('handler', $._arg))),

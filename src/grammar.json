@@ -561,13 +561,8 @@
                   "name": "_arg"
                 },
                 {
-                  "type": "ALIAS",
-                  "content": {
-                    "type": "SYMBOL",
-                    "name": "command_call"
-                  },
-                  "named": true,
-                  "value": "call"
+                  "type": "SYMBOL",
+                  "name": "_endless_command"
                 }
               ]
             }
