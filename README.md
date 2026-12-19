@@ -38,10 +38,10 @@ failing to terminate. Invalid input may parse without `ERROR` or `MISSING` nodes
 and no queries (highlights, locals, injections, tags) are shipped. Node types, field names, and the trees that error
 recovery produces may change; such changes are released as new major versions.
 
-In an endless method, group a call with a `do` block when the block belongs to the method body,
-as in `def total = (items.sum do |item| item.price end)`. Without grouping, the parser leaves
-`do` for an enclosing command such as `private def total = items.sum do |item| item.price end`.
-A standalone definition with no enclosing command can produce a syntax error.
+A standalone endless method such as `def total = items.sum do |item| item.price end` keeps the block
+on the call in its body. When the definition is an argument, `private def total = items.sum do end`
+attaches the block to `private`. Group the call as `private def total = (items.sum do end)` to
+attach the block to `sum`.
 
 ## Usage
 

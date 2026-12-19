@@ -648,12 +648,13 @@ def g = not foo a in p
     pattern: (identifier)))
 
 =============================================
-A method argument leaves do for the outer command
+Only a standalone endless method owns the do block
 =============================================
 
 private def f = a.b do end
 register def g = 1 do end
 register !def f = compute do end
+def h = a.b do end
 def h = (a.b do end)
 
 ---
@@ -683,6 +684,12 @@ def h = (a.b do end)
           name: (identifier)
           body: (identifier))))
     block: (do_block))
+  (method
+    name: (identifier)
+    body: (call
+      receiver: (identifier)
+      method: (identifier)
+      block: (do_block)))
   (method
     name: (identifier)
     body: (parenthesized_statements

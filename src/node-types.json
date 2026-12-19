@@ -936,6 +936,10 @@
           "named": true
         },
         {
+          "type": "method",
+          "named": true
+        },
+        {
           "type": "rescue",
           "named": true
         }
@@ -956,6 +960,10 @@
         },
         {
           "type": "empty_statement",
+          "named": true
+        },
+        {
+          "type": "method",
           "named": true
         }
       ]
@@ -1185,6 +1193,10 @@
         {
           "type": "empty_statement",
           "named": true
+        },
+        {
+          "type": "method",
+          "named": true
         }
       ]
     }
@@ -1285,6 +1297,10 @@
         },
         {
           "type": "ensure",
+          "named": true
+        },
+        {
+          "type": "method",
           "named": true
         },
         {
@@ -1708,6 +1724,10 @@
         {
           "type": "empty_statement",
           "named": true
+        },
+        {
+          "type": "method",
+          "named": true
         }
       ]
     }
@@ -1813,6 +1833,10 @@
         {
           "type": "empty_statement",
           "named": true
+        },
+        {
+          "type": "method",
+          "named": true
         }
       ]
     }
@@ -1877,6 +1901,10 @@
         {
           "type": "empty_statement",
           "named": true
+        },
+        {
+          "type": "method",
+          "named": true
         }
       ]
     }
@@ -1895,6 +1923,10 @@
         },
         {
           "type": "empty_statement",
+          "named": true
+        },
+        {
+          "type": "method",
           "named": true
         }
       ]
@@ -2328,6 +2360,10 @@
         },
         {
           "type": "empty_statement",
+          "named": true
+        },
+        {
+          "type": "method",
           "named": true
         }
       ]
@@ -2906,6 +2942,10 @@
         {
           "type": "empty_statement",
           "named": true
+        },
+        {
+          "type": "method",
+          "named": true
         }
       ]
     }
@@ -2944,6 +2984,10 @@
         },
         {
           "type": "empty_statement",
+          "named": true
+        },
+        {
+          "type": "method",
           "named": true
         },
         {
@@ -3544,6 +3588,10 @@
         },
         {
           "type": "empty_statement",
+          "named": true
+        },
+        {
+          "type": "method",
           "named": true
         }
       ]

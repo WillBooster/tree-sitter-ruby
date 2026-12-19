@@ -128,6 +128,8 @@ module.exports = grammar({
     $._class_scope_open,
     $._state_limit,
     $._qualified_colon,
+    // Like _pattern_in, this marks a parser state. The scanner emits _method_scope_open in both contexts.
+    $._standalone_method_scope_open,
   ],
 
   extras: ($) => [$.comment, $.heredoc_body, /\s/, /\\\r?\n/],
@@ -163,8 +165,10 @@ module.exports = grammar({
 
     block_body: ($) => $._statements,
 
-    _terminated_statements: ($) => repeat1(choice(seq($._statement, $._terminator), $.empty_statement)),
-    _statements: ($) => choice(seq($._terminated_statements, optional($._statement)), $._statement),
+    _terminated_statements: ($) => repeat1(choice(seq($._list_statement, $._terminator), $.empty_statement)),
+    _statements: ($) => choice(seq($._terminated_statements, optional($._list_statement)), $._list_statement),
+    _list_statement: ($) => choice($._statement, alias($._standalone_method, $.method)),
+    _standalone_method: ($) => seq('def', $._standalone_method_scope_open, $._method_rest, $._scope_close),
 
     begin_block: ($) => seq('BEGIN', '{', optional($._statements), '}'),
     end_block: ($) => seq('END', '{', optional($._statements), '}'),
