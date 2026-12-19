@@ -39,9 +39,9 @@ and no queries (highlights, locals, injections, tags) are shipped. Node types, f
 recovery produces may change; such changes are released as new major versions.
 
 A standalone endless method such as `def total = items.sum do |item| item.price end` keeps the block
-on the call in its body. When the definition is an argument, `private def total = items.sum do end`
-attaches the block to `private`. Group the call as `private def total = (items.sum do end)` to
-attach the block to `sum`.
+on the call in its body. In the ungrouped command `private def total = items.sum do end`, the block
+belongs to `private`. To attach it to `sum`, group the call as `private def total = (items.sum do end)`
+or the whole definition as `private (def total = items.sum do end)`.
 
 ## Usage
 
