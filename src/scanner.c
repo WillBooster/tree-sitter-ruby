@@ -67,6 +67,7 @@ typedef enum {
     CLASS_SCOPE_OPEN,
     STATE_LIMIT,
     QUALIFIED_COLON,
+    STANDALONE_METHOD_SCOPE_OPEN,
 
     NONE
 } TokenType;
@@ -81,12 +82,13 @@ typedef struct {
     bool allows_interpolation;
 } Literal;
 
-enum { ISOLATED_SCOPE = 0x8000, MAX_SCOPES = 64, MAX_LOCALS = 2176, PAGE_NAMES = 128 };
+enum { ISOLATED_SCOPE = 0x8000, STANDALONE_METHOD = 0x4000, LOCAL_COUNT_MASK = 0x3fff,
+       MAX_SCOPES = 64, MAX_LOCALS = 2176, PAGE_NAMES = 128 };
 
 typedef struct {
     uint32_t snapshot;
     uint16_t local_count;
-    // For each open scope, innermost last, `local_count` at its start, with ISOLATED_SCOPE for an isolated one.
+    // Each entry packs the local count at scope entry below the scope flags.
     uint8_t scope_count;
     uint16_t scopes[MAX_SCOPES];
     // Hashes of the names bound by assignments and parameters, oldest first. The parser opens a scope at each
@@ -319,7 +321,7 @@ static uint8_t visible_scope(const Bindings *bindings, uint8_t depth) {
 
 static uint16_t first_visible_local(const Bindings *bindings) {
     uint8_t depth = visible_scope(bindings, bindings->scope_count);
-    return depth ? bindings->scopes[depth - 1] & ~ISOLATED_SCOPE : 0;
+    return depth ? bindings->scopes[depth - 1] & LOCAL_COUNT_MASK : 0;
 }
 
 static inline bool is_local(const Bindings *bindings, uint32_t hash) {
@@ -373,11 +375,12 @@ static bool scan_qualification(TSLexer *lexer, const bool *valid_symbols) {
 static void close_scope(Scanner *scanner) {
     if (scanner->bindings.scope_count > 0) {
         save_pending_bindings(scanner, scanner->bindings.scope_count, false);
-        scanner->bindings.local_count = scanner->bindings.scopes[--scanner->bindings.scope_count] & ~ISOLATED_SCOPE;
+        scanner->bindings.local_count = scanner->bindings.scopes[--scanner->bindings.scope_count] & LOCAL_COUNT_MASK;
     }
 }
 
 // code-gauge-allow functionCognitiveComplexity -- Receiver lookahead and the selected scope token must agree before changing the binding stack.
+// code-gauge-allow functionNcss -- Keep the scope flags and token selection together so they use the same parser state.
 static inline bool scan_scope_token(Scanner *scanner, TSLexer *lexer, const bool *valid_symbols) {
     if (valid_symbols[SCOPE_CLOSE] || valid_symbols[COMMAND_SCOPE_CLOSE]) {
         close_scope(scanner);
@@ -406,6 +409,7 @@ static inline bool scan_scope_token(Scanner *scanner, TSLexer *lexer, const bool
         return true;
     }
     uint16_t flags = open == BLOCK_SCOPE_OPEN ? 0 : ISOLATED_SCOPE;
+    if (open == METHOD_SCOPE_OPEN && valid_symbols[STANDALONE_METHOD_SCOPE_OPEN]) flags |= STANDALONE_METHOD;
     scanner->bindings.scopes[scanner->bindings.scope_count++] = scanner->bindings.local_count | flags;
     lexer->result_symbol = open;
     return true;
@@ -1201,7 +1205,7 @@ static void merge_heredoc_bindings(Scanner *scanner, uint32_t index, Bindings *o
     Bindings prefix = *outer;
     prefix.scope_count = body->live_depth - 1;
     if (prefix.scope_count < outer->scope_count)
-        prefix.local_count = outer->scopes[prefix.scope_count] & ~ISOLATED_SCOPE;
+        prefix.local_count = outer->scopes[prefix.scope_count] & LOCAL_COUNT_MASK;
     uint16_t base = prefix.local_count;
     uint16_t tail = outer->local_count - base;
     for (unsigned i = body->at_opener; i < scanner->bindings.local_count && prefix.local_count + tail < MAX_LOCALS; i++)
@@ -1695,7 +1699,9 @@ static inline bool scan(Scanner *scanner, TSLexer *lexer, const bool *valid_symb
             return true;
         }
         bool continues_body = endless && !after_operand_newline &&
-            (!strcmp(word, "rescue") || (valid_symbols[PATTERN_IN] && !strcmp(word, "in")));
+            (!strcmp(word, "rescue") || (valid_symbols[PATTERN_IN] && !strcmp(word, "in")) ||
+             (!strcmp(word, "do") && scanner->bindings.scope_count &&
+              (scanner->bindings.scopes[scanner->bindings.scope_count - 1] & STANDALONE_METHOD)));
         if (endless && !continues_body && lexer->lookahead != '?' && lexer->lookahead != '!' &&
             (clause_keyword(word) || !strcmp(word, "then") ||
             !strcmp(word, "do") ||

@@ -86,6 +86,8 @@ clone sequel https://github.com/jeremyevans/sequel 9e5a8c5d1afc05499a03812d3c12f
 pids+=($!)
 clone jekyll https://github.com/jekyll/jekyll 97c3bdc822df9d5bea4c269b29a28de5a5e29d70 '/lib/**/*.rb' & # MIT
 pids+=($!)
+clone net-imap https://github.com/ruby/net-imap 357f3b5aee4d2140635b6ba242fbb952491e2d28 '/lib/net/imap/command_data.rb' & # BSD-2-Clause
+pids+=($!)
 for pid in "${pids[@]}"; do
   wait "$pid"
 done
