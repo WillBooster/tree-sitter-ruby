@@ -83,6 +83,18 @@ test.each([
   }
 });
 
+test('endless method ranges keep continued calls but exclude documentation for the next method', () => {
+  const first = 'def first = items\n# filter\n# before returning\n.compact';
+  const second = 'def second = 2';
+  const source = `<%${first}\n# Documents second.%>\n<%${second}%>`;
+  const tree = parser.parse(source, { includedRanges: includedRanges(source) })!;
+  try {
+    expect(tree.rootNode.descendantsOfType('method').map((method) => method.text)).toEqual([first, second]);
+  } finally {
+    tree.delete();
+  }
+});
+
 function includedRanges(source: string): Range[] {
   return [...source.matchAll(/<%([\s\S]*?)%>/g)].map((match) => {
     const startIndex = match.index + 2;

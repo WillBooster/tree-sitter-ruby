@@ -124,6 +124,7 @@ typedef struct {
     bool has_leading_whitespace;
     // The continuation decision depends only on source bytes, so parse branches share it across deserialization.
     uint32_t break_start, break_end;
+    uint32_t continued_comments_start, continued_comments_end;
     uint32_t document_start, document_end;
     Array(Literal) literal_stack;
     // The runtime creates a scanner for each full parse. Serialized queues share immutable labels within that parse.
@@ -1410,6 +1411,8 @@ static inline bool scan_numeric_suffix(TSLexer *lexer, const bool *valid_symbols
     return true;
 }
 
+static bool comments_end_method(Scanner *scanner, TSLexer *lexer);
+
 static inline bool scan(Scanner *scanner, TSLexer *lexer, const bool *valid_symbols) {
     bool raw_data = valid_symbols[UNINTERPRETED] && !valid_symbols[STRING_START];
     if (raw_data && scanner->open_heredocs.size == 0 && scanner->literal_stack.size == 0) {
@@ -1461,6 +1464,10 @@ static inline bool scan(Scanner *scanner, TSLexer *lexer, const bool *valid_symb
     lexer->result_symbol = NONE;
     bool after_operand_newline = false;
     if (!scan_whitespace(scanner, lexer, valid_symbols, pending, &after_operand_newline)) return false;
+    if (endless && !pending && lexer->lookahead == '#' && lexer->result_symbol == NONE) {
+        if (!comments_end_method(scanner, lexer)) return false;
+        lexer->result_symbol = LINE_BREAK;
+    }
     if (endless && lexer->result_symbol == LINE_BREAK) {
         if (pending) return scan_scope_token(scanner, lexer, valid_symbols);
         lexer->mark_end_at(lexer, &before_space);
@@ -1805,6 +1812,23 @@ static inline bool scan(Scanner *scanner, TSLexer *lexer, const bool *valid_symb
         return false;
     }
 
+    return false;
+}
+
+static bool comments_end_method(Scanner *scanner, TSLexer *lexer) {
+    uint32_t start = lexer_position(lexer).bytes;
+    if (start >= scanner->continued_comments_start && start < scanner->continued_comments_end) return false;
+    do {
+        if (scan_line_comment(lexer)) return true;
+        while (is_ascii_space(lexer->lookahead)) {
+            advance(lexer);
+            if (lexer->is_at_included_range_start(lexer)) return true;
+        }
+    } while (lexer->lookahead == '#');
+    uint32_t end = lexer_position(lexer).bytes;
+    if (!continues_expression(lexer)) return true;
+    scanner->continued_comments_start = start;
+    scanner->continued_comments_end = end;
     return false;
 }
 
