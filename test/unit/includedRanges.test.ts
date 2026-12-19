@@ -83,6 +83,22 @@ test.each([
   }
 });
 
+test.each(['Ruby', 'template'])(
+  'endless methods in %s keep chained calls but exclude following documentation',
+  (format) => {
+    const first = 'def first = items\n# filter\n# before returning\n.compact';
+    const second = 'def second = 2';
+    const prefix = `${first}\n# Documents second.`;
+    const source = format === 'Ruby' ? `${prefix}\n${second}` : `<%${prefix}%>\n<%${second}%>`;
+    const tree = parser.parse(source, format === 'Ruby' ? undefined : { includedRanges: includedRanges(source) })!;
+    try {
+      expect(tree.rootNode.descendantsOfType('method').map((method) => method.text)).toEqual([first, second]);
+    } finally {
+      tree.delete();
+    }
+  }
+);
+
 function includedRanges(source: string): Range[] {
   return [...source.matchAll(/<%([\s\S]*?)%>/g)].map((match) => {
     const startIndex = match.index + 2;
