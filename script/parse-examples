@@ -88,6 +88,10 @@ clone jekyll https://github.com/jekyll/jekyll 97c3bdc822df9d5bea4c269b29a28de5a5
 pids+=($!)
 clone net-imap https://github.com/ruby/net-imap 357f3b5aee4d2140635b6ba242fbb952491e2d28 '/lib/net/imap/command_data.rb' & # BSD-2-Clause
 pids+=($!)
+clone codewars_katas https://github.com/obaqueiro/codewars_katas 70b5f27c974840ff748d12e9c0b2fbde9b4bebcb '/sudoku.rb' & # MIT
+pids+=($!)
+clone advent_of_code https://github.com/Aesthetikx/advent_of_code 46ab73d1d62f070a35dadd8d6f3986446e8cc774 '/2023/2/a.rb' & # Unlicense
+pids+=($!)
 for pid in "${pids[@]}"; do
   wait "$pid"
 done
