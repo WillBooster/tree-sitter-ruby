@@ -46,7 +46,7 @@ or the whole definition as `private (def total = items.sum do end)`.
 ## Usage
 
 The npm package ships `tree-sitter-ruby.wasm` for
-[@willbooster/web-tree-sitter](https://www.npmjs.com/package/@willbooster/web-tree-sitter) 34.1.0, which runs in Node.js,
+[@willbooster/web-tree-sitter](https://www.npmjs.com/package/@willbooster/web-tree-sitter) 36.0.3, which runs in Node.js,
 Bun, browsers, and Cloudflare Workers.
 
 In Node.js and Bun, load the grammar from its path:
@@ -90,11 +90,11 @@ parser.setLanguage(await Language.load(ruby));
 The package also ships the node types in `src/node-types.json`.
 
 In Rust, depend on the [crate](https://crates.io/crates/willbooster-tree-sitter-ruby) and on
-[willbooster-tree-sitter](https://crates.io/crates/willbooster-tree-sitter) 34.1.0, the runtime this package is tested and
+[willbooster-tree-sitter](https://crates.io/crates/willbooster-tree-sitter) 36.0.3, the runtime this package is tested and
 fuzzed with:
 
 ```sh
-cargo add willbooster-tree-sitter@34.1.0 --rename tree-sitter
+cargo add willbooster-tree-sitter@36.0.3 --rename tree-sitter
 cargo add willbooster-tree-sitter-ruby --rename tree-sitter-ruby
 ```
 
