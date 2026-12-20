@@ -9641,6 +9641,17 @@
     {
       "type": "SYMBOL",
       "name": "_standalone_method_scope_open"
+    },
+    {
+      "type": "STRING",
+      "value": ":"
+    },
+    {
+      "type": "IMMEDIATE_TOKEN",
+      "content": {
+        "type": "STRING",
+        "value": ":"
+      }
     }
   ],
   "inline": [

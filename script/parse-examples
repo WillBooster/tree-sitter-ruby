@@ -92,6 +92,8 @@ clone codewars_katas https://github.com/obaqueiro/codewars_katas 70b5f27c974840f
 pids+=($!)
 clone advent_of_code https://github.com/Aesthetikx/advent_of_code 46ab73d1d62f070a35dadd8d6f3986446e8cc774 '/2023/2/a.rb' & # Unlicense
 pids+=($!)
+clone eight-kyu https://github.com/WebTimeGit/8-kyu 614cca326172bdab39d01f15d087589e793013e3 '/Sum of Multiples.rb' & # MIT
+pids+=($!)
 for pid in "${pids[@]}"; do
   wait "$pid"
 done
