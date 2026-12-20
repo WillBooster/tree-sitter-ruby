@@ -1635,9 +1635,12 @@ static inline bool scan(Scanner *scanner, TSLexer *lexer, const bool *valid_symb
                 }
                 // A symbol argument needs a gap after a command name. A range end (:a..:b) cannot take
                 // a block argument, and a block argument (&:name) cannot start with a binary operator.
-                if (!scanner->has_leading_whitespace && valid_symbols[BINARY_STAR] && valid_symbols[BLOCK_AMPERSAND])
+                if (valid_symbols[SYMBOL_START]) {
+                    if (!scanner->has_leading_whitespace && valid_symbols[BINARY_STAR] && valid_symbols[BLOCK_AMPERSAND])
+                        return false;
+                } else if (!endless || (valid_symbols[COMMAND_SCOPE_CLOSE] && !scanner->has_leading_whitespace)) {
                     return false;
-                if (!endless && !valid_symbols[SYMBOL_START]) return false;
+                }
                 if (endless && (!valid_symbols[SYMBOL_START] || is_ascii_space(lexer->lookahead))) {
                     lexer->mark_end_at(lexer, &colon);
                     return scan_scope_token(scanner, lexer, valid_symbols);
