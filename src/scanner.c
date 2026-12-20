@@ -68,6 +68,8 @@ typedef enum {
     STATE_LIMIT,
     QUALIFIED_COLON,
     STANDALONE_METHOD_SCOPE_OPEN,
+    CONDITIONAL_COLON,
+    LABEL_COLON,
 
     NONE
 } TokenType;
@@ -563,12 +565,13 @@ static inline bool scan_local_variable(Scanner *scanner, TSLexer *lexer, uint32_
     return true;
 }
 
+// code-gauge-allow functionParameterCount -- Keep the binding and numbered flags shared with scan_local_variable without adding scanner state.
 static TokenType local_variable_token(Scanner *scanner, TSLexer *lexer, uint32_t hash, const bool *valid_symbols, bool pending, bool binding, bool numbered) {
     bool gap = scan_inline_space(lexer);
     bool local = gap && (numbered || is_local(&scanner->bindings, hash));
     BindingTrivia trivia = binding || lexer->lookahead == '=' ? binding_trivia(scanner, lexer, pending) : INLINE_TRIVIA;
     if (trivia == OTHER_OPERATOR) return NONE;
-    bool operand = trivia == INLINE_TRIVIA && local && lexer->lookahead > 0 && lexer->lookahead < 128 && strchr("<+-*&%/[", lexer->lookahead);
+    bool operand = trivia == INLINE_TRIVIA && local && lexer->lookahead > 0 && lexer->lookahead < 128 && strchr("<+-*&%/[:", lexer->lookahead);
     bool first = trivia == INLINE_TRIVIA && valid_symbols[MULTI_TARGET] && lexer->lookahead == ',';
     // An expression after => in an argument list can be a hash value instead of a pattern.
     bool target = binding && binding_end(lexer, trivia);
@@ -1632,7 +1635,8 @@ static inline bool scan(Scanner *scanner, TSLexer *lexer, const bool *valid_symb
                     if (scanner->has_leading_whitespace && valid_symbols[SYMBOL_START]) return false;
                     return scan_qualification(lexer, valid_symbols);
                 }
-                if (endless && valid_symbols[COMMAND_SCOPE_CLOSE] && !scanner->has_leading_whitespace) return false;
+                if (!scanner->has_leading_whitespace && !error_recovery &&
+                    (valid_symbols[CONDITIONAL_COLON] || valid_symbols[LABEL_COLON])) return false;
                 if (!endless && !valid_symbols[SYMBOL_START]) return false;
                 if (endless && (!valid_symbols[SYMBOL_START] || is_ascii_space(lexer->lookahead))) {
                     lexer->mark_end_at(lexer, &colon);

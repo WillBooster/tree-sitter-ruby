@@ -130,6 +130,8 @@ module.exports = grammar({
     $._qualified_colon,
     // Like _pattern_in, this marks a parser state. The scanner emits _method_scope_open in both contexts.
     $._standalone_method_scope_open,
+    ':',
+    token.immediate(':'),
   ],
 
   extras: ($) => [$.comment, $.heredoc_body, /\s/, /\\\r?\n/],
