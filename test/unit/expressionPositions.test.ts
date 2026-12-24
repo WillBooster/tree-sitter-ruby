@@ -100,6 +100,7 @@ test.each([
   ['def h = 1 and i', 'def h = 1'],
   ['begin; def j = 1 end', 'def j = 1'],
   ['k ? def l = 1 : 2', 'def l = 1'],
+  ['def m = <<X if n\ntext\nX\n', 'def m = <<X'],
 ] as const)('ends the endless method in %j before the following whitespace', (source, method) => {
   const parser = new Parser().setLanguage(language);
   const tree = parser.parse(source)!;
