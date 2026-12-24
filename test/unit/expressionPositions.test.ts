@@ -90,6 +90,29 @@ test.each([
   }
 });
 
+test.each([
+  ['tap { |sw| def sw.summarize(*) = nil }', 'def sw.summarize(*) = nil'],
+  ['x = (def a = 1 )', 'def a = 1'],
+  ['f(def b = 1 , 2)', 'def b = 1'],
+  ['def c = 1 ;', 'def c = 1'],
+  ['def d = 1 => e', 'def d = 1'],
+  ['def f = 1 if g', 'def f = 1'],
+  ['def h = 1 and i', 'def h = 1'],
+  ['begin; def j = 1 end', 'def j = 1'],
+  ['k ? def l = 1 : 2', 'def l = 1'],
+  ['def m = <<X if n\ntext\nX\n', 'def m = <<X'],
+] as const)('ends the endless method in %j before the following whitespace', (source, method) => {
+  const parser = new Parser().setLanguage(language);
+  const tree = parser.parse(source)!;
+  try {
+    expect(tree.rootNode.hasError).toBe(false);
+    expect(tree.rootNode.descendantsOfType(['method', 'singleton_method'])[0]?.text).toBe(method);
+  } finally {
+    tree.delete();
+    parser.delete();
+  }
+});
+
 test('returns a beginless range with a heredoc endpoint', () => {
   const parser = new Parser().setLanguage(language);
   const tree = parser.parse('def f\n  return ...<<TEXT\nx\nTEXT\nend')!;
