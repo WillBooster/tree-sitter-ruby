@@ -132,6 +132,8 @@ module.exports = grammar({
     token.immediate(':'),
   ],
 
+  mergeableExternals: ($) => [$._end_of_source],
+
   extras: ($) => [$.comment, $.heredoc_body, /\s/, /\\\r?\n/],
 
   word: ($) => $.identifier,
