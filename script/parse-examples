@@ -102,6 +102,9 @@ clone advent_of_code https://github.com/Aesthetikx/advent_of_code 46ab73d1d62f07
 pids+=($!)
 clone eight-kyu https://github.com/WebTimeGit/8-kyu 614cca326172bdab39d01f15d087589e793013e3 '/Sum of Multiples.rb' & # MIT
 pids+=($!)
+clone textbringer https://github.com/shugo/textbringer 769176569a268f209ecda6c390293ebd0cac4a50 \
+  '/lib/textbringer/commands/isearch.rb' & # MIT
+pids+=($!)
 for pid in "${pids[@]}"; do
   wait "$pid"
 done
