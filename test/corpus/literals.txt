@@ -1790,6 +1790,7 @@ hash with reserved word key
   class: :foo,
   def: :foo,
   defined: :foo,
+  defined?: :foo,
   do: :foo,
   else: :foo,
   elsif: :foo,
@@ -1825,6 +1826,9 @@ hash with reserved word key
 
 (program
   (hash
+    (pair
+      (hash_key_symbol)
+      (simple_symbol))
     (pair
       (hash_key_symbol)
       (simple_symbol))
