@@ -8261,7 +8261,7 @@
     },
     "character": {
       "type": "PATTERN",
-      "value": "\\?(\\\\([ \\t]|\\r?\\n|\\S(\\{[0-9A-Fa-f]*\\}|[0-9A-Fa-f]*|-\\S([MC]-\\S)?)?)|\\S)"
+      "value": "\\?(\\\\([MC]-|c))*(\\\\([ \\t]|\\r?\\n|\\S(\\{[0-9A-Fa-f]*\\}|[0-9A-Fa-f]*))|\\S)"
     },
     "interpolation": {
       "type": "CHOICE",
