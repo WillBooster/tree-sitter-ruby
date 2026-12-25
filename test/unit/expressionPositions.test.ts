@@ -182,11 +182,11 @@ test('a nested block local does not change a later command into subtraction', ()
   }
 });
 
-test('a character literal includes the escaped space', () => {
+test.each([String.raw`?\ `, '?\\\r\n'])('includes the escaped blank in %j', (literal) => {
   const parser = new Parser().setLanguage(language);
-  const tree = parser.parse(String.raw`flags.index(?\ )`)!;
+  const tree = parser.parse(`flags.index(${literal})`)!;
   try {
-    expect(tree.rootNode.descendantsOfType('character')[0]?.text).toBe(String.raw`?\ `);
+    expect(tree.rootNode.descendantsOfType('character')[0]?.text).toBe(literal);
   } finally {
     tree.delete();
     parser.delete();

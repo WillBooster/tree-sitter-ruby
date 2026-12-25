@@ -1163,7 +1163,7 @@ module.exports = grammar({
 
     chained_string: ($) => seq($.string, repeat1($.string)),
 
-    character: () => /\?(\\([ \t\n]|\S(\{[0-9A-Fa-f]*\}|[0-9A-Fa-f]*|-\S([MC]-\S)?)?)|\S)/,
+    character: () => /\?(\\([ \t]|\r?\n|\S(\{[0-9A-Fa-f]*\}|[0-9A-Fa-f]*|-\S([MC]-\S)?)?)|\S)/,
 
     interpolation: ($) =>
       choice(seq('#{', optional($._statements), '}'), seq($._short_interpolation, $._nonlocal_variable)),
