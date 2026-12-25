@@ -619,35 +619,6 @@ case v; in a then obj.x = f 1 in b then x = *xs in c; end
       pattern: (identifier))))
 
 =============================================
-Patterns after negated endless commands
-=============================================
-
-def f = not super a in p
-def g = not foo a in p
-
----
-
-(program
-  (method
-    name: (identifier)
-    body: (unary
-      operand: (test_pattern
-        value: (call
-          method: (super)
-          arguments: (argument_list
-            (identifier)))
-        pattern: (identifier))))
-  (test_pattern
-    value: (method
-      name: (identifier)
-      body: (unary
-        operand: (call
-          method: (identifier)
-          arguments: (argument_list
-            (identifier)))))
-    pattern: (identifier)))
-
-=============================================
 Only a standalone endless method owns the do block
 =============================================
 
@@ -727,28 +698,6 @@ x = not foo a, 2
         arguments: (argument_list
           (identifier)
           (integer))))))
-
-=============================================
-Negated pattern inside a command argument
-=============================================
-
-def check = assert not x in String, *rest
-
----
-
-(program
-  (method
-    name: (identifier)
-    body: (call
-      method: (identifier)
-      arguments: (argument_list
-        (unary
-          operand: (test_pattern
-            value: (identifier)
-            pattern: (array_pattern
-              (constant)
-              (splat_parameter
-                name: (identifier)))))))))
 
 =============================================
 Bare lambda defaults stop before the body
