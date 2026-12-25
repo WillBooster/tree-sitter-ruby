@@ -669,17 +669,8 @@
             }
           },
           {
-            "type": "CHOICE",
-            "members": [
-              {
-                "type": "STRING",
-                "value": "in"
-              },
-              {
-                "type": "SYMBOL",
-                "name": "_pattern_in"
-              }
-            ]
+            "type": "STRING",
+            "value": "in"
           },
           {
             "type": "FIELD",
@@ -9617,10 +9608,6 @@
     {
       "type": "SYMBOL",
       "name": "_command_scope_close"
-    },
-    {
-      "type": "SYMBOL",
-      "name": "_pattern_in"
     },
     {
       "type": "SYMBOL",

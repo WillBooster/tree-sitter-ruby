@@ -122,13 +122,11 @@ module.exports = grammar({
     $._binding_target,
     $._bare_pattern_key,
     $._command_scope_close,
-    // The scanner never emits this token. It keeps the method scope open for an inner `in` predicate.
-    $._pattern_in,
     $._method_scope_open,
     $._class_scope_open,
     $._state_limit,
     $._qualified_colon,
-    // Like _pattern_in, this marks a parser state. The scanner emits _method_scope_open in both contexts.
+    // The scanner never emits this token, which marks a parser state. It emits _method_scope_open in both contexts.
     $._standalone_method_scope_open,
     ':',
     token.immediate(':'),
@@ -247,14 +245,7 @@ module.exports = grammar({
       ),
 
     _negated_pattern: ($) =>
-      prec(
-        PREC.PATTERN,
-        seq(
-          field('value', $._non_bare_expression),
-          choice('in', $._pattern_in),
-          field('pattern', $._pattern_top_expr_body)
-        )
-      ),
+      prec(PREC.PATTERN, seq(field('value', $._non_bare_expression), 'in', field('pattern', $._pattern_top_expr_body))),
 
     _rescued_endless_command: ($) =>
       prec(PREC.RESCUE, seq(field('body', $._endless_command), 'rescue', field('handler', $._arg))),

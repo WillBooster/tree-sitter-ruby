@@ -62,7 +62,6 @@ typedef enum {
     BINDING_TARGET,
     BARE_PATTERN_KEY,
     COMMAND_SCOPE_CLOSE,
-    PATTERN_IN,
     METHOD_SCOPE_OPEN,
     CLASS_SCOPE_OPEN,
     STATE_LIMIT,
@@ -1713,7 +1712,7 @@ static inline bool scan(Scanner *scanner, TSLexer *lexer, const bool *valid_symb
             return true;
         }
         bool continues_body = endless && !after_operand_newline &&
-            (!strcmp(word, "rescue") || (valid_symbols[PATTERN_IN] && !strcmp(word, "in")) ||
+            (!strcmp(word, "rescue") ||
              (!strcmp(word, "do") && scanner->bindings.scope_count &&
               (scanner->bindings.scopes[scanner->bindings.scope_count - 1] & STANDALONE_METHOD)));
         if (endless && !continues_body && lexer->lookahead != '?' && lexer->lookahead != '!' &&
