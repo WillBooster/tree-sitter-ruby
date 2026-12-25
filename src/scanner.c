@@ -570,7 +570,7 @@ static TokenType local_variable_token(Scanner *scanner, TSLexer *lexer, uint32_t
     bool local = gap && (numbered || is_local(&scanner->bindings, hash));
     BindingTrivia trivia = binding || lexer->lookahead == '=' ? binding_trivia(scanner, lexer, pending) : INLINE_TRIVIA;
     if (trivia == OTHER_OPERATOR) return NONE;
-    bool operand = trivia == INLINE_TRIVIA && local && lexer->lookahead > 0 && lexer->lookahead < 128 && strchr("<+-*&%/[:", lexer->lookahead);
+    bool operand = trivia == INLINE_TRIVIA && local && lexer->lookahead > 0 && lexer->lookahead < 128 && strchr("<+-*&%/[:?", lexer->lookahead);
     bool first = trivia == INLINE_TRIVIA && valid_symbols[MULTI_TARGET] && lexer->lookahead == ',';
     // An expression after => in an argument list can be a hash value instead of a pattern.
     bool target = binding && binding_end(lexer, trivia);
@@ -1672,7 +1672,7 @@ static inline bool scan(Scanner *scanner, TSLexer *lexer, const bool *valid_symb
             // * the bracket is not preceded by any whitespace
             // * an arbitrary expression is not valid at the current position.
             if (valid_symbols[ELEMENT_REFERENCE_BRACKET] &&
-                (!scanner->has_leading_whitespace || !valid_symbols[STRING_START])) {
+                (!scanner->has_leading_whitespace || !valid_symbols[SYMBOL_START])) {
                 advance(lexer);
                 lexer->result_symbol = ELEMENT_REFERENCE_BRACKET;
                 return true;
