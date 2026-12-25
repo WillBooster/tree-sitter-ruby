@@ -233,19 +233,7 @@ module.exports = grammar({
       ),
 
     _negated_command: ($) =>
-      prec.right(
-        PREC.NOT,
-        seq(
-          field('operator', 'not'),
-          field(
-            'operand',
-            choice(alias($._bare_command, $.call), $._non_bare_expression, alias($._negated_pattern, $.test_pattern))
-          )
-        )
-      ),
-
-    _negated_pattern: ($) =>
-      prec(PREC.PATTERN, seq(field('value', $._non_bare_expression), 'in', field('pattern', $._pattern_top_expr_body))),
+      prec.right(PREC.NOT, seq(field('operator', 'not'), field('operand', choice($._expression, $.test_pattern)))),
 
     _rescued_endless_command: ($) =>
       prec(PREC.RESCUE, seq(field('body', $._endless_command), 'rescue', field('handler', $._arg))),
@@ -670,9 +658,9 @@ module.exports = grammar({
     // contain command calls. The `_arg` rule can appear in many more places,
     // but requires a bare command call to be grouped or completed by a block.
     // This naming convention is based on Ruby's standard grammar.
-    _expression: ($) => choice(alias($._bare_command, $.call), $._non_bare_expression),
-    _non_bare_expression: ($) =>
+    _expression: ($) =>
       choice(
+        alias($._bare_command, $.call),
         alias($.command_binary, $.binary),
         alias($.command_unary, $.unary),
         alias($.command_assignment, $.assignment),
@@ -1175,18 +1163,16 @@ module.exports = grammar({
     string_array: ($) =>
       seq(
         alias($._string_array_start, '%w('),
-        optional($._word_separator),
-        sep(alias($._literal_contents, $.bare_string), $._word_separator),
-        optional($._word_separator),
+        repeat(seq(optional(alias($._literal_contents, $.bare_string)), $._word_separator)),
+        optional(alias($._literal_contents, $.bare_string)),
         alias($._string_end, ')')
       ),
 
     symbol_array: ($) =>
       seq(
         alias($._symbol_array_start, '%i('),
-        optional($._word_separator),
-        sep(alias($._literal_contents, $.bare_symbol), $._word_separator),
-        optional($._word_separator),
+        repeat(seq(optional(alias($._literal_contents, $.bare_symbol)), $._word_separator)),
+        optional(alias($._literal_contents, $.bare_symbol)),
         alias($._string_end, ')')
       ),
 
@@ -1323,19 +1309,6 @@ function unaryExpression(sign, operand, argument = operand) {
     prec.right(PREC.UNARY_MINUS, seq(field('operator', sign), field('operand', operand))),
     prec.right(PREC.COMPLEMENT, seq(field('operator', choice('!', '~')), field('operand', operand)))
   );
-}
-
-/**
- * Creates a rule to optionally match one or more of the rules separated by `separator`
- *
- * @param {RuleOrLiteral} rule
- *
- * @param {RuleOrLiteral} separator
- *
- * @returns {ChoiceRule}
- */
-function sep(rule, separator) {
-  return optional(sep1(rule, separator));
 }
 
 /**

@@ -595,6 +595,7 @@ x, y = foo rescue 1
 x = bar, foo rescue 1
 x = foo 1 rescue 2
 x += foo 1 rescue 2
+x = foo 1 do end rescue bar 2
 
 ---
 
@@ -638,7 +639,19 @@ x += foo 1 rescue 2
         method: (identifier)
         arguments: (argument_list
           (integer)))
-      handler: (integer))))
+      handler: (integer)))
+  (assignment
+    left: (identifier)
+    right: (rescue_modifier
+      body: (call
+        method: (identifier)
+        arguments: (argument_list
+          (integer))
+        block: (do_block))
+      handler: (call
+        method: (identifier)
+        arguments: (argument_list
+          (integer))))))
 
 ============================
 begin with all the trimmings
