@@ -570,7 +570,7 @@ static TokenType local_variable_token(Scanner *scanner, TSLexer *lexer, uint32_t
     bool local = gap && (numbered || is_local(&scanner->bindings, hash));
     BindingTrivia trivia = binding || lexer->lookahead == '=' ? binding_trivia(scanner, lexer, pending) : INLINE_TRIVIA;
     if (trivia == OTHER_OPERATOR) return NONE;
-    bool operand = trivia == INLINE_TRIVIA && local && lexer->lookahead > 0 && lexer->lookahead < 128 && strchr("<+-*&%/[:", lexer->lookahead);
+    bool operand = trivia == INLINE_TRIVIA && local && lexer->lookahead > 0 && lexer->lookahead < 128 && strchr("<+-*&%/[:?", lexer->lookahead);
     bool first = trivia == INLINE_TRIVIA && valid_symbols[MULTI_TARGET] && lexer->lookahead == ',';
     // An expression after => in an argument list can be a hash value instead of a pattern.
     bool target = binding && binding_end(lexer, trivia);

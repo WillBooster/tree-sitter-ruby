@@ -519,6 +519,8 @@ conditional and character literal ambiguity
 ===========================================
 
 true ?")":"c"
+foo = nil
+foo ?1:2
 
 ---
 
@@ -528,7 +530,14 @@ true ?")":"c"
     (string
       (string_content))
     (string
-      (string_content))))
+      (string_content)))
+  (assignment
+    (identifier)
+    (nil))
+  (conditional
+    (identifier)
+    (integer)
+    (integer)))
 
 ===========================================
 conditional with reserved identifiers
