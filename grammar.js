@@ -233,19 +233,7 @@ module.exports = grammar({
       ),
 
     _negated_command: ($) =>
-      prec.right(
-        PREC.NOT,
-        seq(
-          field('operator', 'not'),
-          field(
-            'operand',
-            choice(alias($._bare_command, $.call), $._non_bare_expression, alias($._negated_pattern, $.test_pattern))
-          )
-        )
-      ),
-
-    _negated_pattern: ($) =>
-      prec(PREC.PATTERN, seq(field('value', $._non_bare_expression), 'in', field('pattern', $._pattern_top_expr_body))),
+      prec.right(PREC.NOT, seq(field('operator', 'not'), field('operand', choice($._expression, $.test_pattern)))),
 
     _rescued_endless_command: ($) =>
       prec(PREC.RESCUE, seq(field('body', $._endless_command), 'rescue', field('handler', $._arg))),
@@ -670,9 +658,9 @@ module.exports = grammar({
     // contain command calls. The `_arg` rule can appear in many more places,
     // but requires a bare command call to be grouped or completed by a block.
     // This naming convention is based on Ruby's standard grammar.
-    _expression: ($) => choice(alias($._bare_command, $.call), $._non_bare_expression),
-    _non_bare_expression: ($) =>
+    _expression: ($) =>
       choice(
+        alias($._bare_command, $.call),
         alias($.command_binary, $.binary),
         alias($.command_unary, $.unary),
         alias($.command_assignment, $.assignment),
