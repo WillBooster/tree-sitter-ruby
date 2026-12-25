@@ -132,11 +132,7 @@ module.exports = grammar({
     token.immediate(':'),
   ],
 
-  mergeableExternals: ($) => [
-    // Where this token is valid, src/scanner.c reads a word at the start of a line as a possible `__END__` before it
-    // tries the tokens in `unless`.
-    { token: $._end_of_source, unless: [$._identifier_suffix, $.hash_key_symbol] },
-  ],
+  mergeableExternals: ($) => [$._end_of_source],
 
   extras: ($) => [$.comment, $.heredoc_body, /\s/, /\\\r?\n/],
 
