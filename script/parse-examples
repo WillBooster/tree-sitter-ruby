@@ -90,6 +90,10 @@ clone jekyll https://github.com/jekyll/jekyll 97c3bdc822df9d5bea4c269b29a28de5a5
 pids+=($!)
 clone net-imap https://github.com/ruby/net-imap 357f3b5aee4d2140635b6ba242fbb952491e2d28 '/lib/net/imap/command_data.rb' & # BSD-2-Clause
 pids+=($!)
+clone rosetta https://github.com/DAddYE/rosetta ed68a355a70c740eeb6eb969f061a1faca0c023a '/lib/rosetta/lexer.rb' & # MIT
+pids+=($!)
+clone rubinius https://github.com/rubinius/rubinius 84368419a49767ef9549a5778812e5f54b6c6223 '/core/sprinter.rb' & # MPL-2.0
+pids+=($!)
 clone minitest https://github.com/minitest/minitest 2f3d88eeed8a55ed504e362c42e150eaa623ecd5 '/lib/**/*.rb' & # MIT
 pids+=($!)
 clone codewars_katas https://github.com/obaqueiro/codewars_katas 70b5f27c974840ff748d12e9c0b2fbde9b4bebcb '/sudoku.rb' & # MIT

@@ -923,6 +923,8 @@ Single character string literals
 ?\u{028f}
 ?\xff
 foo(?/)
+?\
++ 1
 
 ---
 
@@ -943,7 +945,10 @@ foo(?/)
   (call
     (identifier)
     (argument_list
-      (character))))
+      (character)))
+  (binary
+    (character)
+    (integer)))
 
 ========================================
 nested strings with different delimiters
