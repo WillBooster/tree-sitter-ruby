@@ -2396,3 +2396,24 @@ Numeric suffixes beside modifier keywords
   (rescue_modifier (integer) (integer))
   (if_modifier (rational (integer)) (true))
   (rescue_modifier (complex (rational (integer))) (integer)))
+
+==========================================
+Control characters of escaped characters
+==========================================
+
+bind ?\C-\\, :toggle
+bind ?\M-\C-\], ?\c\\
+
+---
+
+(program
+  (call
+    (identifier)
+    (argument_list
+      (character)
+      (simple_symbol)))
+  (call
+    (identifier)
+    (argument_list
+      (character)
+      (character))))
