@@ -102,6 +102,11 @@ clone advent_of_code https://github.com/Aesthetikx/advent_of_code 46ab73d1d62f07
 pids+=($!)
 clone eight-kyu https://github.com/WebTimeGit/8-kyu 614cca326172bdab39d01f15d087589e793013e3 '/Sum of Multiples.rb' & # MIT
 pids+=($!)
+# Compressed source that packs ternaries tightly.
+clone camping https://github.com/camping/camping 11a8ff8be826c402921a08bc01d5e85a3ecdfd0d '/lib/camping.rb' & # MIT
+pids+=($!)
+clone fog https://github.com/fog/fog f3e5ceacc44cd1b63daf9db9a4a5985f0802de50 '/tests/vcloud_director/models/compute/media_tests.rb' & # MIT
+pids+=($!)
 for pid in "${pids[@]}"; do
   wait "$pid"
 done

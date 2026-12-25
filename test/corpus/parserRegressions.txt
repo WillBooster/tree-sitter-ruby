@@ -451,6 +451,7 @@ a..b ? c : d
 not a in x
 x = a in b
 !a in x
+not a b in x
 
 ---
 
@@ -478,6 +479,13 @@ x = a in b
   (test_pattern
     value: (unary
       operand: (identifier))
+    pattern: (identifier))
+  (test_pattern
+    value: (unary
+      operand: (call
+        method: (identifier)
+        arguments: (argument_list
+          (identifier))))
     pattern: (identifier)))
 
 =============================================
