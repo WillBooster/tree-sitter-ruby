@@ -256,7 +256,7 @@ module.exports = grammar({
 
     // Shift rescue directly after an argument before assignment can reduce, including calls with blocks.
     rescue_modifier_expression: ($) =>
-      prec(PREC.RESCUE, seq(field('body', $._expression), 'rescue', field('handler', $._expression))),
+      prec(PREC.RESCUE, seq(field('body', choice($._arg, $._expression)), 'rescue', field('handler', $._expression))),
 
     parameters: ($) => seq('(', commaSep($._formal_parameter), ')'),
 
