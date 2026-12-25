@@ -9572,6 +9572,21 @@
     "_pattern_primitive",
     "_pattern_constant"
   ],
+  "mergeable_externals": [
+    {
+      "name": "_end_of_source",
+      "unless": [
+        {
+          "type": "SYMBOL",
+          "name": "_identifier_suffix"
+        },
+        {
+          "type": "SYMBOL",
+          "name": "hash_key_symbol"
+        }
+      ]
+    }
+  ],
   "reserved": {
     "global": [
       {
