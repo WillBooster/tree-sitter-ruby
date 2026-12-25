@@ -181,3 +181,14 @@ test('a nested block local does not change a later command into subtraction', ()
     parser.delete();
   }
 });
+
+test('a character literal includes the escaped space', () => {
+  const parser = new Parser().setLanguage(language);
+  const tree = parser.parse(String.raw`flags.index(?\ )`)!;
+  try {
+    expect(tree.rootNode.descendantsOfType('character')[0]?.text).toBe(String.raw`?\ `);
+  } finally {
+    tree.delete();
+    parser.delete();
+  }
+});

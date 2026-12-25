@@ -923,7 +923,6 @@ Single character string literals
 ?\u{028f}
 ?\xff
 foo(?/)
-?\ + 1
 ?\
 + 1
 
@@ -947,9 +946,6 @@ foo(?/)
     (identifier)
     (argument_list
       (character)))
-  (binary
-    (character)
-    (integer))
   (binary
     (character)
     (integer)))
