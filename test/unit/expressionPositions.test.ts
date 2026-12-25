@@ -181,3 +181,14 @@ test('a nested block local does not change a later command into subtraction', ()
     parser.delete();
   }
 });
+
+test.each([String.raw`?\ `, '?\\\r\n'])('includes the escaped blank in %j', (literal) => {
+  const parser = new Parser().setLanguage(language);
+  const tree = parser.parse(`flags.index(${literal})`)!;
+  try {
+    expect(tree.rootNode.descendantsOfType('character')[0]?.text).toBe(literal);
+  } finally {
+    tree.delete();
+    parser.delete();
+  }
+});
