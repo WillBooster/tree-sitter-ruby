@@ -3041,3 +3041,76 @@ end
       (heredoc_body
         (heredoc_content)
         (heredoc_end)))))
+
+=============================================================
+Ternary after a local without a space after the question mark
+=============================================================
+
+def pick(big, a, b)
+  big ?a : b
+  big ?a.size: 2
+  x = a > b ?a:b
+  puts ?a
+end
+
+---
+
+(program
+  (method
+    (identifier)
+    (method_parameters
+      (identifier)
+      (identifier)
+      (identifier))
+    (body_statement
+      (conditional
+        (identifier)
+        (identifier)
+        (identifier))
+      (conditional
+        (identifier)
+        (call
+          (identifier)
+          (identifier))
+        (integer))
+      (assignment
+        (identifier)
+        (conditional
+          (binary
+            (identifier)
+            (identifier))
+          (identifier)
+          (identifier)))
+      (call
+        (identifier)
+        (argument_list
+          (character))))))
+
+================================
+Spaced index of a string literal
+================================
+
+group 'Media | attributes' ['id'] do
+end
+names 'a', ['b']
+
+---
+
+(program
+  (call
+    (identifier)
+    (argument_list
+      (element_reference
+        (string
+          (string_content))
+        (string
+          (string_content))))
+    (do_block))
+  (call
+    (identifier)
+    (argument_list
+      (string
+        (string_content))
+      (array
+        (string
+          (string_content))))))
