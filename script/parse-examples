@@ -81,6 +81,8 @@ clone mastodon https://github.com/mastodon/mastodon 230877f62396a1fdc0b0f71fa6fd
 pids+=($!)
 clone rubocop https://github.com/rubocop/rubocop 80a4d4353a2444ea4ed9bf9021566f71d5418710 '/lib/**/*.rb' & # MIT
 pids+=($!)
+clone rubocop-ast https://github.com/rubocop/rubocop-ast e7f9ec92a9477dde59600d460afa741715f828e0 '/lib/**/*.rb' & # MIT
+pids+=($!)
 # Standalone SQL datasets and a static site's generators and Liquid extensions.
 clone sequel https://github.com/jeremyevans/sequel 9e5a8c5d1afc05499a03812d3c12f59da5c77fa1 '/lib/**/*.rb' & # MIT
 pids+=($!)

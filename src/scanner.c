@@ -1743,6 +1743,10 @@ static inline bool scan(Scanner *scanner, TSLexer *lexer, const bool *valid_symb
         if (lexer->lookahead == ':' || lexer->lookahead == '!') {
             return scan_suffixed_word_rest(lexer, valid_symbols);
         }
+        if (lexer->lookahead == '?' && valid_symbols[HASH_KEY_SYMBOL] && !strcmp(word, "defined")) {
+            advance(lexer);
+            return lexer->lookahead == ':' && scan_suffixed_word_rest(lexer, valid_symbols);
+        }
         bool numbered = word[0] == '_' && word[1] >= '1' && word[1] <= '9' && !word[2];
         return lexer->lookahead != '?' && !is_keyword(word) && scan_local_variable(scanner, lexer, hash, valid_symbols, pending != NULL, numbered);
     }
