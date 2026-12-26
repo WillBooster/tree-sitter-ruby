@@ -448,3 +448,42 @@ f { |k:
         (binary
           (identifier)
           (integer))))))
+
+===========================================================
+Endless method parameters after a bracketed or negated body
+===========================================================
+
+def f(a) = [
+  a -1,
+]
+a -1
+def g(b) = -b
+b -1
+
+---
+
+(program
+  (method
+    (identifier)
+    (method_parameters
+      (identifier))
+    (array
+      (binary
+        (identifier)
+        (integer))))
+  (call
+    (identifier)
+    (argument_list
+      (unary
+        (integer))))
+  (method
+    (identifier)
+    (method_parameters
+      (identifier))
+    (unary
+      (identifier)))
+  (call
+    (identifier)
+    (argument_list
+      (unary
+        (integer)))))

@@ -392,7 +392,7 @@ static void close_endless_scopes(Scanner *scanner) {
 // Whether the body of an endless method starts with a construct that can hold line breaks between statements.
 static bool starts_multiline_body(TSLexer *lexer) {
     while (is_ascii_space(lexer->lookahead)) advance(lexer);
-    if (lexer->lookahead == '(' || lexer->lookahead == '[' || lexer->lookahead == '{' || lexer->lookahead == '-') return true;
+    if (lexer->lookahead == '(') return true;
     char word[MAX_KEYWORD_LENGTH + 1];
     scan_local_name(lexer, word);
     static const char OPENERS[][7] = {"begin", "case", "if", "unless", "until", "while"};
