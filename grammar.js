@@ -159,7 +159,6 @@ module.exports = grammar({
     $._statement,
     $._expression,
     $._method_name,
-    $._expression,
     $._variable,
     $._primary,
     $._simple_numeric,
