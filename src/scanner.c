@@ -732,9 +732,14 @@ static inline bool continues_expression(TSLexer *lexer) {
     return lexer->lookahead == first || (first == '&' && lexer->lookahead == '.');
 }
 
-static inline bool scan_whitespace(Scanner *scanner, TSLexer *lexer, const bool *valid_symbols, Heredoc *pending) {
+typedef struct {
+    // A newline after an operator whose operand may be left out: a clause keyword on the next line leaves it out.
+    bool crossed;
+    TSLexerCheckpoint end;
+} OperandNewline;
+
+static inline bool scan_whitespace(Scanner *scanner, TSLexer *lexer, const bool *valid_symbols, Heredoc *pending, OperandNewline *operand_newline) {
     bool line_break = valid_symbols[LINE_BREAK];
-    bool after_operand_newline = false;
     bool crossed_newline = false;
 
     for (;;) {
@@ -765,7 +770,10 @@ static inline bool scan_whitespace(Scanner *scanner, TSLexer *lexer, const bool 
                     lexer->advance(lexer, true);
                     crossed_newline = true;
                 } else {
-                    if (valid_symbols[NO_LINE_BREAK]) after_operand_newline = true;
+                    if (valid_symbols[NO_LINE_BREAK] && line_break && !operand_newline->crossed) {
+                        operand_newline->crossed = true;
+                        lexer->get_checkpoint(lexer, &operand_newline->end);
+                    }
                     skip(scanner, lexer);
                 }
                 break;
@@ -782,17 +790,6 @@ static inline bool scan_whitespace(Scanner *scanner, TSLexer *lexer, const bool 
                 skip(scanner, lexer);
                 break;
             default:
-                if (after_operand_newline && valid_symbols[LINE_BREAK] && lexer->lookahead >= 'a' && lexer->lookahead <= 'z' &&
-                    strchr("eirw", lexer->lookahead) != NULL) {
-                    lexer->mark_end(lexer);
-                    char word[MAX_KEYWORD_LENGTH + 1];
-                    scan_local_name(lexer, word);
-                    if (lexer->lookahead != '?' && lexer->lookahead != '!' && clause_keyword(word)) {
-                        lexer->result_symbol = LINE_BREAK;
-                        return true;
-                    }
-                    return scan_suffixed_word_rest(lexer, valid_symbols, IDENTIFIER_SUFFIX);
-                }
                 if (crossed_newline && lexer->lookahead != '#') {
                     if (continues_expression(lexer)) return false;
                     if (line_starts_with_and_or(lexer)) return false;
@@ -1493,7 +1490,8 @@ static inline bool scan(Scanner *scanner, TSLexer *lexer, const bool *valid_symb
     }
 
     lexer->result_symbol = NONE;
-    if (!scan_whitespace(scanner, lexer, valid_symbols, pending)) return false;
+    OperandNewline operand_newline = {0};
+    if (!scan_whitespace(scanner, lexer, valid_symbols, pending, &operand_newline)) return false;
     if (lexer->result_symbol != NONE) {
         if (lexer->result_symbol == LINE_BREAK) close_endless_scopes(scanner);
         return true;
@@ -1707,7 +1705,8 @@ static inline bool scan(Scanner *scanner, TSLexer *lexer, const bool *valid_symb
     // Only a pattern, not a hash or an argument list, takes keys where no subshell can start.
     bool pattern_key = !error_recovery &&
                        (valid_symbols[BINDING_TARGET] || (valid_symbols[HASH_KEY_SYMBOL] && !valid_symbols[SUBSHELL_START]));
-    if (!error_recovery && (marker || valid_symbols[LOCAL_VARIABLE] || valid_symbols[PARAMETER_BINDING] || pattern_key) &&
+    bool names = marker || valid_symbols[LOCAL_VARIABLE] || valid_symbols[PARAMETER_BINDING] || pattern_key;
+    if (!error_recovery && (names || operand_newline.crossed) &&
         (lexer->lookahead == '_' || (lexer->lookahead >= 'a' && lexer->lookahead <= 'z') || (lexer->lookahead > 0x7f && !ruby_unicode_uppercase(lexer->lookahead)))) {
         char word[MAX_KEYWORD_LENGTH + 1] = {0};
         uint32_t hash = scan_local_name(lexer, word);
@@ -1722,6 +1721,14 @@ static inline bool scan(Scanner *scanner, TSLexer *lexer, const bool *valid_symb
             return true;
         }
         lexer->mark_end(lexer);
+        if (operand_newline.crossed && lexer->lookahead != '?' && lexer->lookahead != '!' && lexer->lookahead != ':' &&
+            clause_keyword(word)) {
+            lexer->mark_end_at(lexer, &operand_newline.end);
+            lexer->result_symbol = LINE_BREAK;
+            close_endless_scopes(scanner);
+            return true;
+        }
+        if (!names) return scan_suffixed_word_rest(lexer, valid_symbols, IDENTIFIER_SUFFIX);
         if (valid_symbols[PARAMETER_BINDING]) {
             // Keywords that can follow where a parameter may start (`-> do`, `**nil`), unless they label a keyword
             // parameter (`do: nil`).

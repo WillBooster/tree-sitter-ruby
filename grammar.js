@@ -289,14 +289,14 @@ module.exports = grammar({
     _rescued_expression: ($) =>
       prec(PREC.RESCUE, seq(field('body', $._expression), 'rescue', field('handler', $._expression))),
 
-    parameters: ($) => seq('(', optional(seq(commaSep1($._formal_parameter), optional($._line_break))), ')'),
+    parameters: ($) => seq('(', optional(seq(commaSep1($._enclosed_formal_parameter), optional($._line_break))), ')'),
 
     bare_parameters: ($) => seq($._simple_formal_parameter, repeat(seq(',', $._formal_parameter))),
 
     block_parameters: ($) =>
       seq(
         '|',
-        optional(seq(commaSep1($._formal_parameter), optional(choice(',', $._line_break)))),
+        optional(seq(commaSep1($._enclosed_formal_parameter), optional(choice(',', $._line_break)))),
         optional(seq(';', sep1(field('locals', $._parameter_name), ','))), // Block shadow args e.g. {|; a, b| ...}
         '|'
       ),
@@ -304,29 +304,45 @@ module.exports = grammar({
     _formal_parameter: ($) => choice($._simple_formal_parameter, alias($.parameters, $.destructured_parameter)),
 
     _simple_formal_parameter: ($) =>
+      choice($._plain_parameter, $.splat_parameter, $.hash_splat_parameter, $.block_parameter, $.keyword_parameter),
+    // Between delimiters, a line break after an operator or a key does not end the parameter.
+    _enclosed_formal_parameter: ($) =>
       choice(
-        $._parameter_name,
-        $.splat_parameter,
-        $.hash_splat_parameter,
-        $.hash_splat_nil,
-        $.forward_parameter,
-        $.block_parameter,
-        $.keyword_parameter,
-        $.optional_parameter
+        $._plain_parameter,
+        alias($._enclosed_splat_parameter, $.splat_parameter),
+        alias($._enclosed_hash_splat_parameter, $.hash_splat_parameter),
+        alias($._enclosed_block_parameter, $.block_parameter),
+        alias($._enclosed_keyword_parameter, $.keyword_parameter),
+        alias($.parameters, $.destructured_parameter)
       ),
+    _plain_parameter: ($) => choice($._parameter_name, $.hash_splat_nil, $.forward_parameter, $.optional_parameter),
 
     _parameter_name: ($) => alias($._parameter_binding, $.identifier),
 
     forward_parameter: () => '...',
 
     splat_parameter: ($) => prec.right(-2, seq('*', field('name', optional($._parameter_name)))),
+    _enclosed_splat_parameter: ($) =>
+      prec.right(-2, seq('*', optional(choice(field('name', $._parameter_name), $._no_line_break)))),
     hash_splat_parameter: ($) => seq('**', field('name', optional($._parameter_name))),
+    _enclosed_hash_splat_parameter: ($) =>
+      seq('**', optional(choice(field('name', $._parameter_name), $._no_line_break))),
     hash_splat_nil: () => seq('**', 'nil'),
     block_parameter: ($) => seq('&', field('name', optional($._parameter_name))),
+    _enclosed_block_parameter: ($) => seq('&', optional(choice(field('name', $._parameter_name), $._no_line_break))),
     keyword_parameter: ($) =>
       prec.right(
         PREC.BITWISE_OR + 1,
         seq(field('name', $._parameter_name), token.immediate(':'), field('value', optional($._expression)))
+      ),
+    _enclosed_keyword_parameter: ($) =>
+      prec.right(
+        PREC.BITWISE_OR + 1,
+        seq(
+          field('name', $._parameter_name),
+          token.immediate(':'),
+          optional(choice(field('value', $._expression), $._no_line_break))
+        )
       ),
     optional_parameter: ($) =>
       prec.right(PREC.BITWISE_OR + 1, seq(field('name', $._parameter_name), '=', field('value', $._expression))),
@@ -468,10 +484,15 @@ module.exports = grammar({
         )
       ),
 
-    _array_pattern_n: ($) => arrayPatternBody($, $._array_pattern_n, alias(',', $.splat_parameter)),
+    _array_pattern_n: ($) => arrayPatternBody($, $._array_pattern_n, $.splat_parameter, alias(',', $.splat_parameter)),
     // Between brackets, a line break after a trailing comma does not end the pattern.
     _enclosed_array_pattern_n: ($) =>
-      arrayPatternBody($, $._enclosed_array_pattern_n, seq(alias(',', $.splat_parameter), optional($._no_line_break))),
+      arrayPatternBody(
+        $,
+        $._enclosed_array_pattern_n,
+        alias($._enclosed_splat_parameter, $.splat_parameter),
+        seq(alias(',', $.splat_parameter), optional($._no_line_break))
+      ),
 
     _pattern_expr: ($) => choice($.as_pattern, $._pattern_expr_alt),
 
@@ -507,21 +528,22 @@ module.exports = grammar({
         )
       ),
 
-    _find_pattern_body: ($) => seq($.splat_parameter, repeat1(seq(',', $._pattern_expr)), ',', $.splat_parameter),
+    _find_pattern_body: ($) => findPatternBody($, $.splat_parameter),
+    _enclosed_find_pattern_body: ($) => findPatternBody($, alias($._enclosed_splat_parameter, $.splat_parameter)),
     find_pattern: ($) =>
       choice(
-        seq('[', $._find_pattern_body, optional($._line_break), ']'),
+        seq('[', $._enclosed_find_pattern_body, optional($._line_break), ']'),
         seq(
           field('class', $._pattern_constant),
           token.immediate('['),
-          $._find_pattern_body,
+          $._enclosed_find_pattern_body,
           optional($._line_break),
           ']'
         ),
         seq(
           field('class', $._pattern_constant),
           token.immediate('('),
-          $._find_pattern_body,
+          $._enclosed_find_pattern_body,
           optional($._line_break),
           ')'
         )
@@ -537,7 +559,10 @@ module.exports = grammar({
       seq(field('key', choice($.hash_key_symbol, alias($._label_string, $.string))), token.immediate(':')),
 
     _enclosed_hash_pattern_body: ($) => {
-      const rest = seq($._hash_pattern_any_rest, optional($._line_break));
+      const rest = seq(
+        choice(alias($._enclosed_hash_splat_parameter, $.hash_splat_parameter), $.hash_splat_nil),
+        optional($._line_break)
+      );
       return prec.right(
         choice(
           seq(
@@ -1274,7 +1299,7 @@ module.exports = grammar({
     _parenthesized_lambda_parameters: ($) =>
       seq(
         '(',
-        optional(seq(commaSep1($._formal_parameter), optional($._line_break))),
+        optional(seq(commaSep1($._enclosed_formal_parameter), optional($._line_break))),
         optional(seq(';', sep1(field('locals', $._parameter_name), ','))),
         ')'
       ),
@@ -1288,16 +1313,25 @@ module.exports = grammar({
 /**
  * @param {GrammarSymbols<string>} $
  * @param {RuleOrLiteral} rest
+ * @param {RuleOrLiteral} splat
  * @param {RuleOrLiteral} trailingComma
  */
-function arrayPatternBody($, rest, trailingComma) {
+function arrayPatternBody($, rest, splat, trailingComma) {
   return prec.right(
     choice(
       seq($._pattern_expr, trailingComma),
       seq($._pattern_expr, ',', choice($._pattern_expr, rest)),
-      seq($.splat_parameter, repeat(seq(',', $._pattern_expr)))
+      seq(splat, repeat(seq(',', $._pattern_expr)))
     )
   );
+}
+
+/**
+ * @param {GrammarSymbols<string>} $
+ * @param {RuleOrLiteral} splat
+ */
+function findPatternBody($, splat) {
+  return seq(splat, repeat1(seq(',', $._pattern_expr)), ',', splat);
 }
 
 /**

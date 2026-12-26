@@ -326,3 +326,125 @@ class << a and b; end
       (identifier)
       (identifier))))
 
+========================================================
+Names that start like clause keywords after a line break
+========================================================
+
+x => [
+  a,
+  item
+]
+x => {
+  id:
+    rest
+}
+width = 1
+f(a:
+  width -1)
+
+---
+
+(program
+  (match_pattern
+    (identifier)
+    (array_pattern
+      (identifier)
+      (identifier)))
+  (match_pattern
+    (identifier)
+    (hash_pattern
+      (keyword_pattern
+        (hash_key_symbol)
+        (identifier))))
+  (assignment
+    (identifier)
+    (integer))
+  (call
+    (identifier)
+    (argument_list
+      (pair
+        (hash_key_symbol)
+        (binary
+          (identifier)
+          (integer))))))
+
+=========================================
+Omitted operands before a closing keyword
+=========================================
+
+def a(&)
+  foo "b", &
+end
+if x
+  f a:
+else
+  y
+end
+
+---
+
+(program
+  (method
+    (identifier)
+    (method_parameters
+      (block_parameter))
+    (body_statement
+      (call
+        (identifier)
+        (argument_list
+          (string
+            (string_content))
+          (block_argument)))))
+  (if
+    (identifier)
+    (then
+      (call
+        (identifier)
+        (argument_list
+          (pair
+            (hash_key_symbol)))))
+    (else
+      (identifier))))
+
+=============================
+Line breaks inside parameters
+=============================
+
+def f(x:
+  1, *
+  item, **
+  rest, &
+  block)
+end
+f { |k:
+  1, *
+  e| e -1 }
+
+---
+
+(program
+  (method
+    (identifier)
+    (method_parameters
+      (keyword_parameter
+        (identifier)
+        (integer))
+      (splat_parameter
+        (identifier))
+      (hash_splat_parameter
+        (identifier))
+      (block_parameter
+        (identifier))))
+  (call
+    (identifier)
+    (block
+      (block_parameters
+        (keyword_parameter
+          (identifier)
+          (integer))
+        (splat_parameter
+          (identifier)))
+      (block_body
+        (binary
+          (identifier)
+          (integer))))))
