@@ -60,11 +60,14 @@ module.exports = grammar({
   name: 'ruby',
   inline: ($) => [
     $._bare_method,
-    $._command_arguments,
     $._command_head,
     $._call_prefix,
     $._call_operator,
     $._method_identifier,
+    $._multiple_values,
+    $._non_attribute_lhs,
+    $._parameter_name,
+    $._terminator,
   ],
   externals: ($) => [
     $._line_break,
