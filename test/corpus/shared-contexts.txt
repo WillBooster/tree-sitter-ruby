@@ -1,0 +1,489 @@
+====================================
+Bars inside block parameter defaults
+====================================
+
+f { |a, b = (a|16), c: [a|1]| a | b }
+g do |x, y = (x || 1)|
+end
+
+---
+
+(program
+  (call
+    (identifier)
+    (block
+      (block_parameters
+        (identifier)
+        (optional_parameter
+          (identifier)
+          (parenthesized_statements
+            (binary
+              (identifier)
+              (integer))))
+        (keyword_parameter
+          (identifier)
+          (array
+            (binary
+              (identifier)
+              (integer)))))
+      (block_body
+        (binary
+          (identifier)
+          (identifier)))))
+  (call
+    (identifier)
+    (do_block
+      (block_parameters
+        (identifier)
+        (optional_parameter
+          (identifier)
+          (parenthesized_statements
+            (binary
+              (identifier)
+              (integer))))))))
+
+==========================================
+Line breaks after a splat or a pattern key
+==========================================
+
+f(*
+a)
+f(**
+b)
+f(&
+c)
+x => {a:
+  1, b: C => d,
+  **nil
+}
+x => [1,
+  2,
+]
+
+---
+
+(program
+  (call
+    (identifier)
+    (argument_list
+      (splat_argument
+        (identifier))))
+  (call
+    (identifier)
+    (argument_list
+      (hash_splat_argument
+        (identifier))))
+  (call
+    (identifier)
+    (argument_list
+      (block_argument
+        (identifier))))
+  (match_pattern
+    (identifier)
+    (hash_pattern
+      (keyword_pattern
+        (hash_key_symbol)
+        (integer))
+      (keyword_pattern
+        (hash_key_symbol)
+        (as_pattern
+          (constant)
+          (identifier)))
+      (hash_splat_nil)))
+  (match_pattern
+    (identifier)
+    (array_pattern
+      (integer)
+      (integer)
+      (splat_parameter))))
+
+==================================
+Shorthand pattern keys bind locals
+==================================
+
+a => {b:}
+b -1
+c -1
+
+---
+
+(program
+  (match_pattern
+    (identifier)
+    (hash_pattern
+      (keyword_pattern
+        (hash_key_symbol))))
+  (binary
+    (identifier)
+    (integer))
+  (call
+    (identifier)
+    (argument_list
+      (unary
+        (integer)))))
+
+==========================
+Ranges after jump keywords
+==========================
+
+return ..5
+return ...<<X, 1
+a
+X
+return if x
+
+---
+
+(program
+  (return
+    (argument_list
+      (range
+        (integer))))
+  (return
+    (argument_list
+      (range
+        (heredoc_beginning))
+      (integer)))
+  (heredoc_body
+    (heredoc_content)
+    (heredoc_end))
+  (if_modifier
+    (return)
+    (identifier)))
+
+============================================
+Endless method parameters stay in the method
+============================================
+
+def f(a) = a -1
+a -1
+def g(b) = h { |c|
+  b -1
+}
+b -1
+
+---
+
+(program
+  (method
+    (identifier)
+    (method_parameters
+      (identifier))
+    (binary
+      (identifier)
+      (integer)))
+  (call
+    (identifier)
+    (argument_list
+      (unary
+        (integer))))
+  (method
+    (identifier)
+    (method_parameters
+      (identifier))
+    (call
+      (identifier)
+      (block
+        (block_parameters
+          (identifier))
+        (block_body
+          (binary
+            (identifier)
+            (integer))))))
+  (call
+    (identifier)
+    (argument_list
+      (unary
+        (integer)))))
+
+============================================
+Conditional colons beside symbols and labels
+============================================
+
+x = 1
+x ? x:y
+x ? "a": :b
+attr_accessor:env
+f x ? :a : :b
+
+---
+
+(program
+  (assignment
+    (identifier)
+    (integer))
+  (conditional
+    (identifier)
+    (identifier)
+    (identifier))
+  (conditional
+    (identifier)
+    (string
+      (string_content))
+    (simple_symbol))
+  (call
+    (identifier)
+    (argument_list
+      (simple_symbol)))
+  (call
+    (identifier)
+    (argument_list
+      (conditional
+        (identifier)
+        (simple_symbol)
+        (simple_symbol)))))
+
+=============================
+Values after omitted operands
+=============================
+
+f a: %w(b), c: /d/, e: -1
+all? &:g
+f "/x" => "y", h: 1
+f a:
+
+---
+
+(program
+  (call
+    (identifier)
+    (argument_list
+      (pair
+        (hash_key_symbol)
+        (string_array
+          (bare_string
+            (string_content))))
+      (pair
+        (hash_key_symbol)
+        (regex
+          (string_content)))
+      (pair
+        (hash_key_symbol)
+        (unary
+          (integer)))))
+  (call
+    (identifier)
+    (argument_list
+      (block_argument
+        (simple_symbol))))
+  (call
+    (identifier)
+    (argument_list
+      (pair
+        (string
+          (string_content))
+        (string
+          (string_content)))
+      (pair
+        (hash_key_symbol)
+        (integer))))
+  (call
+    (identifier)
+    (argument_list
+      (pair
+        (hash_key_symbol)))))
+
+=================================
+Exception lists before a variable
+=================================
+
+begin
+rescue A, B => e
+  c
+end
+
+---
+
+(program
+  (begin
+    (rescue
+      (exceptions
+        (constant)
+        (constant))
+      (exception_variable
+        (identifier))
+      (then
+        (identifier)))))
+
+=========================================
+Low-precedence operators in class headers
+=========================================
+
+class X < a || b; end
+class << a and b; end
+
+---
+
+(program
+  (class
+    (constant)
+    (superclass
+      (binary
+        (identifier)
+        (identifier))))
+  (singleton_class
+    (binary
+      (identifier)
+      (identifier))))
+
+========================================================
+Names that start like clause keywords after a line break
+========================================================
+
+x => [
+  a,
+  item
+]
+x => {
+  id:
+    rest
+}
+width = 1
+f(a:
+  width -1)
+
+---
+
+(program
+  (match_pattern
+    (identifier)
+    (array_pattern
+      (identifier)
+      (identifier)))
+  (match_pattern
+    (identifier)
+    (hash_pattern
+      (keyword_pattern
+        (hash_key_symbol)
+        (identifier))))
+  (assignment
+    (identifier)
+    (integer))
+  (call
+    (identifier)
+    (argument_list
+      (pair
+        (hash_key_symbol)
+        (binary
+          (identifier)
+          (integer))))))
+
+=========================================
+Omitted operands before a closing keyword
+=========================================
+
+def a(&)
+  foo "b", &
+end
+if x
+  f a:
+else
+  y
+end
+
+---
+
+(program
+  (method
+    (identifier)
+    (method_parameters
+      (block_parameter))
+    (body_statement
+      (call
+        (identifier)
+        (argument_list
+          (string
+            (string_content))
+          (block_argument)))))
+  (if
+    (identifier)
+    (then
+      (call
+        (identifier)
+        (argument_list
+          (pair
+            (hash_key_symbol)))))
+    (else
+      (identifier))))
+
+=============================
+Line breaks inside parameters
+=============================
+
+def f(x:
+  1, *
+  item, **
+  rest, &
+  block)
+end
+f { |k:
+  1, *
+  e| e -1 }
+
+---
+
+(program
+  (method
+    (identifier)
+    (method_parameters
+      (keyword_parameter
+        (identifier)
+        (integer))
+      (splat_parameter
+        (identifier))
+      (hash_splat_parameter
+        (identifier))
+      (block_parameter
+        (identifier))))
+  (call
+    (identifier)
+    (block
+      (block_parameters
+        (keyword_parameter
+          (identifier)
+          (integer))
+        (splat_parameter
+          (identifier)))
+      (block_body
+        (binary
+          (identifier)
+          (integer))))))
+
+===========================================================
+Endless method parameters after a bracketed or negated body
+===========================================================
+
+def f(a) = [
+  a -1,
+]
+a -1
+def g(b) = -b
+b -1
+
+---
+
+(program
+  (method
+    (identifier)
+    (method_parameters
+      (identifier))
+    (array
+      (binary
+        (identifier)
+        (integer))))
+  (call
+    (identifier)
+    (argument_list
+      (unary
+        (integer))))
+  (method
+    (identifier)
+    (method_parameters
+      (identifier))
+    (unary
+      (identifier)))
+  (call
+    (identifier)
+    (argument_list
+      (unary
+        (integer)))))

@@ -47,7 +47,7 @@ test.each([
 
 test.each([
   ['def result = fetch(2) \\\n=begin\nnote\n=end\n::Entry', ['identifier', 'scope_resolution']],
-  ['def result = fetch 2 \\\n=begin\nnote\n=end\nin Integer', ['method', 'constant']],
+  ['def result = fetch 2 \\\n=begin\nnote\n=end\nin Integer', ['method', 'comment', 'constant']],
   ['def bucket = _2 %q + 1', ['identifier', 'binary']],
   ['def target = @factory ::Item', ['identifier', 'scope_resolution']],
   ['def target = A::B ::C', ['identifier', 'call']],
@@ -55,8 +55,8 @@ test.each([
   ['def target = factory ::Item', ['identifier', 'call']],
   ['def target = create(arg)::Item', ['identifier', 'scope_resolution']],
   ['def target = create(arg)::item', ['identifier', 'call']],
-  ['begin\n  def options = set flag:\n=begin\ntext\n=end\nrescue\n  retry\nend', ['method', 'rescue']],
-  ['begin\n  def options = set flag: \\\n=begin\ntext\n=end\nrescue\n  retry\nend', ['method', 'rescue']],
+  ['begin\n  def options = set flag:\n=begin\ntext\n=end\nrescue\n  retry\nend', ['method', 'comment', 'rescue']],
+  ['begin\n  def options = set flag: \\\n=begin\ntext\n=end\nrescue\n  retry\nend', ['method', 'comment', 'rescue']],
   ['begin\n  def upper = 2..\nrescue RangeError\n  recover\nend', ['method', 'rescue']],
 ] as const)('preserves the scope of %j', (source, children) => {
   const parser = new Parser().setLanguage(language);

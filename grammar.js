@@ -13,6 +13,8 @@ const PREC = {
   OR: -2,
   NOT: 5,
   PATTERN: 7,
+  ARGUMENT: 8,
+  PAIR: 9,
   DEFINED: 10,
   ALIAS: 11,
   ASSIGN: 15,
@@ -63,7 +65,6 @@ module.exports = grammar({
     $._call_prefix,
     $._call_operator,
     $._method_identifier,
-    $._operator_operand,
   ],
   externals: ($) => [
     $._line_break,
@@ -85,7 +86,7 @@ module.exports = grammar({
     $.heredoc_beginning,
 
     // Tokens that require lookahead
-    '/',
+    $._binary_slash,
     $._block_ampersand,
     $._splat_star,
     $._unary_minus,
@@ -117,36 +118,47 @@ module.exports = grammar({
     $._imaginary_suffix,
     $._rational_suffix,
     $._rational_imaginary_suffix,
-    $._operand_heredoc,
     $._multi_target,
     $._binding_target,
-    $._bare_pattern_key,
-    $._command_scope_close,
     $._method_scope_open,
     $._class_scope_open,
     $._state_limit,
     $._qualified_colon,
-    // The scanner never emits this token, which marks a parser state. It emits _method_scope_open in both contexts.
-    $._standalone_method_scope_open,
-    ':',
-    token.immediate(':'),
+    $._endless_body_start,
+    $._conditional_colon,
+    $._label_string_end,
+    $._lambda_scope_open,
+    // The scanner never emits this token, which marks the states between a method name and its first argument.
+    $._command_start,
   ],
 
-  mergeableExternals: ($) => [$._end_of_source],
+  // The scanner picks each of these from its own state and the source, whatever else the parser state accepts.
+  mergeableExternals: ($) => [
+    $._line_break,
+    $._binary_slash,
+    $._binary_minus,
+    $._binary_star,
+    $._binary_star_star,
+    $._binary_plus,
+    $._element_reference_bracket,
+    $._end_of_source,
+    $._lambda_brace,
+    $._qualified_colon,
+    $._conditional_colon,
+  ],
 
   extras: ($) => [$.comment, $.heredoc_body, /\s/, /\\\r?\n/],
 
   word: ($) => $.identifier,
   reserved: {
-    global: () => ['do', 'else', 'elsif', 'end', 'ensure', 'in', 'rescue', 'then', 'when'],
+    global: () => ['and', 'do', 'else', 'elsif', 'end', 'ensure', 'in', 'or', 'rescue', 'then', 'when'],
     name: () => [],
   },
 
   supertypes: ($) => [
     $._statement,
-    $._arg,
-    $._method_name,
     $._expression,
+    $._method_name,
     $._variable,
     $._primary,
     $._simple_numeric,
@@ -167,8 +179,27 @@ module.exports = grammar({
 
     block_body: ($) => $._statements,
 
-    _terminated_statements: ($) => repeat1(choice(seq($._list_statement, $._terminator), $.empty_statement)),
-    _statements: ($) => choice(seq($._terminated_statements, optional($._list_statement)), $._list_statement),
+    _terminated_statements: ($) => repeat1(choice(seq($._statement, $._terminator), $.empty_statement)),
+    _statements: ($) => choice(seq($._terminated_statements, optional($._statement)), $._statement),
+
+    // As in Ruby, `in` after a command starts a clause (`case foo 1 in 2`) instead of matching the command's value.
+    _clause_statements: ($) =>
+      choice(seq($._terminated_statements, optional($._statement_before_clause)), $._statement_before_clause),
+    _statement_before_clause: ($) =>
+      choice(
+        $._statement,
+        prec(PREC.PATTERN, alias($._command_call, $.call)),
+        alias($._command_assignment, $.assignment)
+      ),
+    _command_assignment: ($) =>
+      prec.right(
+        PREC.ASSIGN,
+        seq(
+          field('left', $._lhs),
+          '=',
+          field('right', choice(alias($._command_call, $.call), alias($._command_assignment, $.assignment)))
+        )
+      ),
 
     begin_block: ($) => seq('BEGIN', '{', optional($._statements), '}'),
     end_block: ($) => seq('END', '{', optional($._statements), '}'),
@@ -183,91 +214,89 @@ module.exports = grammar({
         $.while_modifier,
         $.until_modifier,
         $.rescue_modifier,
-        alias($._statement_test, $.test_pattern),
         $.begin_block,
         $.end_block,
-        $._statement_expression
+        $._expression_statement
       ),
 
-    _statement_expression: ($) =>
-      prec.left(1, choice(alias($._bare_command, $.call), $.match_pattern, $._pattern_expression)),
-    _pattern_expression: ($) => prec(-1, choice($.test_pattern, $._expression)),
+    _expression_statement: ($) =>
+      choice(
+        $.match_pattern,
+        $.test_pattern,
+        alias($._logical_binary, $.binary),
+        alias($._list_assignment, $.assignment),
+        alias($._pattern_negation, $.unary),
+        $._expression
+      ),
+
+    _logical_binary: ($) =>
+      prec.left(
+        PREC.AND,
+        seq(
+          field('left', $._expression_statement),
+          field('operator', choice('or', 'and')),
+          field('right', $._expression_statement)
+        )
+      ),
+    _negation: ($) => prec.right(PREC.NOT, seq(field('operator', 'not'), field('operand', $._expression))),
+    _pattern_negation: ($) => prec.right(PREC.NOT, seq(field('operator', 'not'), field('operand', $.test_pattern))),
+
+    match_pattern: ($) =>
+      prec(PREC.PATTERN, seq(field('value', $._expression), '=>', field('pattern', $._pattern_top_expr_body))),
+    test_pattern: ($) =>
+      prec(PREC.PATTERN, seq(field('value', $._expression), 'in', field('pattern', $._pattern_top_expr_body))),
 
     method: ($) => seq('def', $._method_scope_open, $._method_rest, $._scope_close),
-
-    _list_statement: ($) => choice($._statement, alias($._standalone_method, $.method)),
-    _standalone_method: ($) => seq('def', $._standalone_method_scope_open, $._method_rest, $._scope_close),
+    _endless_method: ($) => seq('def', $._method_scope_open, $._endless_rest),
 
     singleton_method: ($) => seq('def', $._singleton_method_object, $._method_rest, $._scope_close),
+    _endless_singleton_method: ($) => seq('def', $._singleton_method_object, $._endless_rest),
 
     _singleton_method_object: ($) =>
       seq(
         choice(
           seq($._method_scope_open, field('object', choice($._variable, $.nil, $.true, $.false))),
-          seq('(', field('object', $._arg), ')', $._scope_open)
+          seq('(', field('object', $._expression), ')', $._scope_open)
         ),
         choice('.', '::')
       ),
 
-    // An endless definition whose body is a command call (`def name = raise Error, "message"`) ends its statement, so
-    // it is no primary expression.
-    _command_method: ($) => seq('def', $._method_scope_open, $._command_method_rest),
-
-    _command_singleton_method: ($) => seq('def', $._singleton_method_object, $._command_method_rest),
-
-    _endless_header: ($) =>
-      seq(field('name', $._method_name), optional(field('parameters', alias($.parameters, $.method_parameters))), '='),
-    _command_method_rest: ($) =>
-      seq(
-        $._endless_header,
-        choice(
-          seq(field('body', $._endless_command), $._command_scope_close),
-          seq(field('body', alias($._rescued_endless_command, $.rescue_modifier)), $._scope_close)
-        )
-      ),
-
-    _endless_command: ($) =>
-      choice(
-        alias($.command_call, $.call),
-        alias($.return_command, $.return),
-        alias($.yield_command, $.yield),
-        alias($._negated_command, $.unary)
-      ),
-
-    _negated_command: ($) =>
-      prec.right(PREC.NOT, seq(field('operator', 'not'), field('operand', choice($._expression, $.test_pattern)))),
-
-    _rescued_endless_command: ($) =>
-      prec(PREC.RESCUE, seq(field('body', $._endless_command), 'rescue', field('handler', $._arg))),
-
-    _method_rest: ($) =>
-      choice(
-        seq($._endless_header, field('body', $._arg_rhs)),
+    _endless_rest: ($) =>
+      prec.right(
+        PREC.ASSIGN,
         seq(
           field('name', $._method_name),
-          choice(
-            seq(field('parameters', alias($.parameters, $.method_parameters)), optional($._terminator)),
-            seq(optional(field('parameters', alias($.bare_parameters, $.method_parameters))), $._terminator)
-          ),
-          optional(field('body', $.body_statement)),
-          'end'
+          optional(field('parameters', alias($.parameters, $.method_parameters))),
+          '=',
+          $._endless_body_start,
+          field('body', $._right_hand_side)
         )
       ),
 
-    rescue_modifier_arg: ($) => prec(PREC.RESCUE, seq(field('body', $._arg), 'rescue', field('handler', $._arg))),
+    _method_rest: ($) =>
+      seq(
+        field('name', $._method_name),
+        choice(
+          seq(field('parameters', alias($.parameters, $.method_parameters)), optional($._terminator)),
+          seq(optional(field('parameters', alias($.bare_parameters, $.method_parameters))), $._terminator)
+        ),
+        optional(field('body', $.body_statement)),
+        'end'
+      ),
 
-    // Shift rescue directly after an argument before assignment can reduce, including calls with blocks.
-    rescue_modifier_expression: ($) =>
-      prec(PREC.RESCUE, seq(field('body', choice($._arg, $._expression)), 'rescue', field('handler', $._expression))),
+    _right_hand_side: ($) =>
+      prec.right(PREC.ASSIGN, choice($._expression, alias($._rescued_expression, $.rescue_modifier))),
+    _rescued_expression: ($) =>
+      prec(PREC.RESCUE, seq(field('body', $._expression), 'rescue', field('handler', $._expression))),
 
-    parameters: ($) => seq('(', commaSep($._formal_parameter), ')'),
+    parameters: ($) => seq('(', optional(seq(commaSep1($._enclosed_formal_parameter), optional($._line_break))), ')'),
 
     bare_parameters: ($) => seq($._simple_formal_parameter, repeat(seq(',', $._formal_parameter))),
 
     block_parameters: ($) =>
       seq(
         '|',
-        seq(commaSep($._formal_parameter), optional(',')),
+        optional(seq(commaSep1($._enclosed_formal_parameter), optional(choice(',', $._line_break)))),
         optional(seq(';', sep1(field('locals', $._parameter_name), ','))), // Block shadow args e.g. {|; a, b| ...}
         '|'
       ),
@@ -275,32 +304,48 @@ module.exports = grammar({
     _formal_parameter: ($) => choice($._simple_formal_parameter, alias($.parameters, $.destructured_parameter)),
 
     _simple_formal_parameter: ($) =>
+      choice($._plain_parameter, $.splat_parameter, $.hash_splat_parameter, $.block_parameter, $.keyword_parameter),
+    // Between delimiters, a line break after an operator or a key does not end the parameter.
+    _enclosed_formal_parameter: ($) =>
       choice(
-        $._parameter_name,
-        $.splat_parameter,
-        $.hash_splat_parameter,
-        $.hash_splat_nil,
-        $.forward_parameter,
-        $.block_parameter,
-        $.keyword_parameter,
-        $.optional_parameter
+        $._plain_parameter,
+        alias($._enclosed_splat_parameter, $.splat_parameter),
+        alias($._enclosed_hash_splat_parameter, $.hash_splat_parameter),
+        alias($._enclosed_block_parameter, $.block_parameter),
+        alias($._enclosed_keyword_parameter, $.keyword_parameter),
+        alias($.parameters, $.destructured_parameter)
       ),
+    _plain_parameter: ($) => choice($._parameter_name, $.hash_splat_nil, $.forward_parameter, $.optional_parameter),
 
     _parameter_name: ($) => alias($._parameter_binding, $.identifier),
 
     forward_parameter: () => '...',
 
     splat_parameter: ($) => prec.right(-2, seq('*', field('name', optional($._parameter_name)))),
+    _enclosed_splat_parameter: ($) =>
+      prec.right(-2, seq('*', optional(choice(field('name', $._parameter_name), $._no_line_break)))),
     hash_splat_parameter: ($) => seq('**', field('name', optional($._parameter_name))),
+    _enclosed_hash_splat_parameter: ($) =>
+      seq('**', optional(choice(field('name', $._parameter_name), $._no_line_break))),
     hash_splat_nil: () => seq('**', 'nil'),
     block_parameter: ($) => seq('&', field('name', optional($._parameter_name))),
+    _enclosed_block_parameter: ($) => seq('&', optional(choice(field('name', $._parameter_name), $._no_line_break))),
     keyword_parameter: ($) =>
       prec.right(
         PREC.BITWISE_OR + 1,
-        seq(field('name', $._parameter_name), token.immediate(':'), field('value', optional($._value_arg)))
+        seq(field('name', $._parameter_name), token.immediate(':'), field('value', optional($._expression)))
+      ),
+    _enclosed_keyword_parameter: ($) =>
+      prec.right(
+        PREC.BITWISE_OR + 1,
+        seq(
+          field('name', $._parameter_name),
+          token.immediate(':'),
+          optional(choice(field('value', $._expression), $._no_line_break))
+        )
       ),
     optional_parameter: ($) =>
-      prec(PREC.BITWISE_OR + 1, seq(field('name', $._parameter_name), '=', field('value', $._value_arg))),
+      prec.right(PREC.BITWISE_OR + 1, seq(field('name', $._parameter_name), '=', field('value', $._expression))),
 
     class: ($) =>
       seq(
@@ -315,13 +360,13 @@ module.exports = grammar({
         $._scope_close
       ),
 
-    superclass: ($) => seq('<', $._expression),
+    superclass: ($) => seq('<', $._expression_statement),
 
     singleton_class: ($) =>
       seq(
         'class',
         alias($._singleton_class_left_angle_left_langle, '<<'),
-        field('value', $._expression),
+        field('value', $._expression_statement),
         $._terminator,
         $._scope_open,
         optional(field('body', $.body_statement)),
@@ -340,32 +385,38 @@ module.exports = grammar({
         $._scope_close
       ),
 
-    _jump_command_arguments: ($) => choice($._operand_heredoc, alias($.command_argument_list, $.argument_list)),
-    return_command: ($) => prec.left(seq('return', $._jump_command_arguments)),
-    yield_command: ($) => prec.left(seq('yield', alias($.command_argument_list, $.argument_list))),
-    break_command: ($) => prec.left(seq('break', $._jump_command_arguments)),
-    next_command: ($) => prec.left(seq('next', $._jump_command_arguments)),
+    return_command: ($) => jumpCommand($, 'return'),
+    yield_command: ($) =>
+      prec.left(seq('yield', optional($._command_start), alias($.command_argument_list, $.argument_list))),
+    break_command: ($) => jumpCommand($, 'break'),
+    next_command: ($) => jumpCommand($, 'next'),
+    // As in Ruby, `..` after a jump keyword starts its argument (`return ..5`) instead of continuing the bare jump.
+    _range_first_argument_list: ($) =>
+      prec.right(seq(alias($._beginless_range, $.range), repeat(seq(',', $._argument)))),
+    _beginless_range: ($) =>
+      prec.right(PREC.RANGE + 1, seq(field('operator', choice('..', '...')), field('end', $._expression))),
+
     return: () => prec.left('return'),
     yield: ($) => prec.left(seq('yield', optional($.argument_list))),
     break: () => prec.left('break'),
     next: () => prec.left('next'),
-    redo: ($) => prec.left(seq('redo', optional($.argument_list))),
-    retry: ($) => prec.left(seq('retry', optional($.argument_list))),
+    redo: () => 'redo',
+    retry: () => 'retry',
 
     if_modifier: ($) =>
-      prec(PREC.RESCUE, seq(field('body', $._statement), 'if', field('condition', $._statement_expression))),
+      prec(PREC.RESCUE, seq(field('body', $._statement), 'if', field('condition', $._expression_statement))),
 
     unless_modifier: ($) =>
-      prec(PREC.RESCUE, seq(field('body', $._statement), 'unless', field('condition', $._statement_expression))),
+      prec(PREC.RESCUE, seq(field('body', $._statement), 'unless', field('condition', $._expression_statement))),
 
     while_modifier: ($) =>
-      prec(PREC.RESCUE, seq(field('body', $._statement), 'while', field('condition', $._statement_expression))),
+      prec(PREC.RESCUE, seq(field('body', $._statement), 'while', field('condition', $._expression_statement))),
 
     until_modifier: ($) =>
-      prec(PREC.RESCUE, seq(field('body', $._statement), 'until', field('condition', $._statement_expression))),
+      prec(PREC.RESCUE, seq(field('body', $._statement), 'until', field('condition', $._expression_statement))),
 
     rescue_modifier: ($) =>
-      prec(PREC.RESCUE, seq(field('body', $._statement), 'rescue', field('handler', $._statement_expression))),
+      prec(PREC.RESCUE, seq(field('body', $._statement), 'rescue', field('handler', $._expression_statement))),
 
     while: ($) => seq('while', field('condition', $._statement), field('body', $.do)),
 
@@ -382,7 +433,7 @@ module.exports = grammar({
     in: ($) => seq('in', $._statement),
     do: ($) => seq(choice(seq('do', optional($._terminator)), $._terminator), optional($._statements), 'end'),
 
-    _case_value: ($) => prec.left($._statement),
+    _case_value: ($) => prec.left($._statement_before_clause),
     case: ($) =>
       seq(
         'case',
@@ -396,7 +447,8 @@ module.exports = grammar({
     case_match: ($) =>
       seq(
         'case',
-        seq(optional($._line_break), field('value', $._case_value)),
+        optional($._line_break),
+        field('value', $._case_value),
         optional($._terminator),
         repeat1(field('clauses', $.in_clause)),
         optional(field('else', $.else)),
@@ -410,34 +462,16 @@ module.exports = grammar({
         'in',
         field('pattern', $._pattern_top_expr_body),
         field('guard', optional($._guard)),
-        choice($._terminator, field('body', alias($._in_body, $.then)))
+        choice($._terminator, field('body', alias($._clause_then, $.then)))
       ),
 
-    _in_statements: ($) =>
-      choice(
-        $._statements,
-        prec(
-          2,
-          seq(
-            optional($._terminated_statements),
-            choice(
-              alias($._bare_command, $.call),
-              alias($._receiver_command, $.call),
-              alias($._clause_assignment, $.assignment),
-              alias($._attribute_assignment, $.assignment)
-            )
-          )
-        )
-      ),
-    _in_body: ($) => thenBody($, $._in_statements),
-
-    pattern: ($) => choice($._arg, $.splat_argument),
+    pattern: ($) => choice($._expression, $.splat_argument),
 
     _guard: ($) => choice($.if_guard, $.unless_guard),
 
-    if_guard: ($) => seq('if', field('condition', $._statement_expression)),
+    if_guard: ($) => seq('if', field('condition', $._expression_statement)),
 
-    unless_guard: ($) => seq('unless', field('condition', $._statement_expression)),
+    unless_guard: ($) => seq('unless', field('condition', $._expression_statement)),
 
     _pattern_top_expr_body: ($) =>
       prec(
@@ -446,17 +480,18 @@ module.exports = grammar({
           $._pattern_expr,
           alias($._array_pattern_n, $.array_pattern),
           alias($._find_pattern_body, $.find_pattern),
-          alias($._bare_hash_pattern_body, $.hash_pattern)
+          alias($._hash_pattern_body, $.hash_pattern)
         )
       ),
 
-    _array_pattern_n: ($) =>
-      prec.right(
-        choice(
-          seq($._pattern_expr, alias(',', $.splat_parameter)),
-          seq($._pattern_expr, ',', choice($._pattern_expr, $._array_pattern_n)),
-          seq($.splat_parameter, repeat(seq(',', $._pattern_expr)))
-        )
+    _array_pattern_n: ($) => arrayPatternBody($, $._array_pattern_n, $.splat_parameter, alias(',', $.splat_parameter)),
+    // Between brackets, a line break after a trailing comma does not end the pattern.
+    _enclosed_array_pattern_n: ($) =>
+      arrayPatternBody(
+        $,
+        $._enclosed_array_pattern_n,
+        alias($._enclosed_splat_parameter, $.splat_parameter),
+        seq(alias(',', $.splat_parameter), optional($._no_line_break))
       ),
 
     _pattern_expr: ($) => choice($.as_pattern, $._pattern_expr_alt),
@@ -471,43 +506,73 @@ module.exports = grammar({
         repeat1(seq('|', field('alternatives', $._pattern_expr_basic)))
       ),
 
-    _array_pattern_body: ($) => choice($._pattern_expr, $._array_pattern_n),
+    _array_pattern_body: ($) => choice($._pattern_expr, $._enclosed_array_pattern_n),
 
     array_pattern: ($) =>
       prec.right(
         -1,
         choice(
-          seq('[', optional($._array_pattern_body), ']'),
-          seq(field('class', $._pattern_constant), token.immediate('['), optional($._array_pattern_body), ']'),
-          seq(field('class', $._pattern_constant), token.immediate('('), optional($._array_pattern_body), ')')
+          seq('[', optional(seq($._array_pattern_body, optional($._line_break))), ']'),
+          seq(
+            field('class', $._pattern_constant),
+            token.immediate('['),
+            optional(seq($._array_pattern_body, optional($._line_break))),
+            ']'
+          ),
+          seq(
+            field('class', $._pattern_constant),
+            token.immediate('('),
+            optional(seq($._array_pattern_body, optional($._line_break))),
+            ')'
+          )
         )
       ),
 
-    _find_pattern_body: ($) => seq($.splat_parameter, repeat1(seq(',', $._pattern_expr)), ',', $.splat_parameter),
+    _find_pattern_body: ($) => findPatternBody($, $.splat_parameter),
+    _enclosed_find_pattern_body: ($) => findPatternBody($, alias($._enclosed_splat_parameter, $.splat_parameter)),
     find_pattern: ($) =>
       choice(
-        seq('[', $._find_pattern_body, ']'),
-        seq(field('class', $._pattern_constant), token.immediate('['), $._find_pattern_body, ']'),
-        seq(field('class', $._pattern_constant), token.immediate('('), $._find_pattern_body, ')')
+        seq('[', $._enclosed_find_pattern_body, optional($._line_break), ']'),
+        seq(
+          field('class', $._pattern_constant),
+          token.immediate('['),
+          $._enclosed_find_pattern_body,
+          optional($._line_break),
+          ']'
+        ),
+        seq(
+          field('class', $._pattern_constant),
+          token.immediate('('),
+          $._enclosed_find_pattern_body,
+          optional($._line_break),
+          ')'
+        )
       ),
 
-    _bare_hash_pattern_body: ($) =>
-      hashPatternBody(alias($._bare_keyword_pattern, $.keyword_pattern), $._hash_pattern_any_rest),
     _hash_pattern_body: ($) => hashPatternBody($.keyword_pattern, $._hash_pattern_any_rest),
 
-    _bare_keyword_pattern: ($) =>
-      keywordPattern(alias($._bare_pattern_key, $.hash_key_symbol), $._pattern_key, $._pattern_expr),
-    keyword_pattern: ($) =>
-      keywordPattern(alias($._binding_target, $.hash_key_symbol), $._pattern_key, $._pattern_expr),
-
+    keyword_pattern: ($) => prec.right(-1, seq($._pattern_key, optional(field('value', $._pattern_expr)))),
+    // Between brackets, a line break after the key does not end the pattern.
+    _enclosed_keyword_pattern: ($) =>
+      prec.right(-1, seq($._pattern_key, optional(choice(field('value', $._pattern_expr), $._no_line_break)))),
     _pattern_key: ($) =>
-      choice(
-        alias(reserved('name', $.identifier), $.hash_key_symbol),
-        alias($.constant, $.hash_key_symbol),
-        alias($.identifier_suffix, $.hash_key_symbol),
-        alias($.constant_suffix, $.hash_key_symbol),
-        $.string
-      ),
+      seq(field('key', choice($.hash_key_symbol, alias($._label_string, $.string))), token.immediate(':')),
+
+    _enclosed_hash_pattern_body: ($) => {
+      const rest = seq(
+        choice(alias($._enclosed_hash_splat_parameter, $.hash_splat_parameter), $.hash_splat_nil),
+        optional($._line_break)
+      );
+      return prec.right(
+        choice(
+          seq(
+            commaSep1(alias($._enclosed_keyword_pattern, $.keyword_pattern)),
+            optional(choice($._line_break, seq(',', optional(rest))))
+          ),
+          rest
+        )
+      );
+    },
 
     _hash_pattern_any_rest: ($) => choice($.hash_splat_parameter, $.hash_splat_nil),
 
@@ -515,9 +580,9 @@ module.exports = grammar({
       prec.right(
         -1,
         choice(
-          seq('{', optional($._hash_pattern_body), '}'),
-          seq(field('class', $._pattern_constant), token.immediate('['), $._hash_pattern_body, ']'),
-          seq(field('class', $._pattern_constant), token.immediate('('), $._hash_pattern_body, ')')
+          seq('{', optional($._enclosed_hash_pattern_body), '}'),
+          seq(field('class', $._pattern_constant), token.immediate('['), $._enclosed_hash_pattern_body, ']'),
+          seq(field('class', $._pattern_constant), token.immediate('('), $._enclosed_hash_pattern_body, ')')
         )
       ),
 
@@ -534,7 +599,7 @@ module.exports = grammar({
         )
       ),
 
-    parenthesized_pattern: ($) => seq('(', $._pattern_expr, ')'),
+    parenthesized_pattern: ($) => seq('(', $._pattern_expr, optional($._line_break), ')'),
 
     _pattern_value: ($) =>
       prec.right(
@@ -555,7 +620,9 @@ module.exports = grammar({
       return choice(seq(begin, operator, end), seq(operator, end), seq(begin, operator));
     },
 
-    _pattern_primitive: ($) => choice($._pattern_literal, $._pattern_lambda),
+    _pattern_primitive: ($) =>
+      choice($._pattern_literal, $._pattern_lambda, alias($._invalid_pattern, $.invalid_expression)),
+    _invalid_pattern: ($) => prec(-10, seq($._pattern_primitive, choice('||', '||=', '|=', '!=', '=~', '=='))),
 
     _pattern_lambda: ($) => prec.right(-1, $.lambda),
 
@@ -582,7 +649,7 @@ module.exports = grammar({
 
     variable_reference_pattern: ($) => seq('^', field('name', choice($.identifier, $._nonlocal_variable))),
 
-    expression_reference_pattern: ($) => seq('^', '(', field('value', $._expression), ')'),
+    expression_reference_pattern: ($) => seq('^', '(', field('value', $._expression), optional($._line_break), ')'),
 
     _pattern_constant: ($) =>
       prec.right(-1, choice($.constant, alias($._pattern_constant_resolution, $.scope_resolution))),
@@ -621,6 +688,8 @@ module.exports = grammar({
     // oxlint-disable-next-line unicorn/no-thenable -- `then` is a grammar rule, whose name is the node type that trees and queries expose.
     then: ($) => thenBody($, $._statements),
 
+    _clause_then: ($) => thenBody($, $._clause_statements),
+
     begin: ($) => seq('begin', optional($._terminator), optional($._body_statement), 'end'),
 
     ensure: ($) => seq('ensure', optional($._statements)),
@@ -633,7 +702,9 @@ module.exports = grammar({
         choice($._terminator, field('body', $.then))
       ),
 
-    exceptions: ($) => commaSep1(choice($._arg, $.splat_argument)),
+    exceptions: ($) => commaSep1($._exception),
+    // An exception ends before `=>`, unlike the key of a pair.
+    _exception: ($) => prec(PREC.DEFINED, choice($._expression, $.splat_argument)),
 
     exception_variable: ($) => seq('=>', $._binding_lhs),
 
@@ -645,64 +716,34 @@ module.exports = grammar({
         seq(optional($._statements), repeat1(choice($.rescue, $.else, $.ensure)))
       ),
 
-    // Method calls without parentheses (aka "command calls") are only allowed
-    // in certain positions, like the top-level of a statement, the condition
-    // of a postfix control-flow operator like `if`, or as the value of a
-    // control-flow statement like `return`. In many other places, they're not
-    // allowed.
-    //
-    // Because of this distinction, a lot of rules have two variants: the
-    // normal variant, which can appear anywhere that an expression is valid,
-    // and the "command" varaint, which is only valid in a more limited set of
-    // positions, because it can contain "command calls".
-    //
-    // The `_expression` rule can appear in relatively few places, but can
-    // contain command calls. The `_arg` rule can appear in many more places,
-    // but requires a bare command call to be grouped or completed by a block.
-    // This naming convention is based on Ruby's standard grammar.
     _expression: ($) =>
       choice(
-        alias($._bare_command, $.call),
-        alias($.command_binary, $.binary),
-        alias($.command_unary, $.unary),
-        alias($.command_assignment, $.assignment),
-        alias($.command_operator_assignment, $.operator_assignment),
-        alias($._non_bare_command, $.call),
-        $._command_definition,
+        $._primary,
+        alias($._command_call, $.call),
+        alias($._endless_method, $.method),
+        alias($._endless_singleton_method, $.singleton_method),
         alias($.return_command, $.return),
         alias($.yield_command, $.yield),
         alias($.break_command, $.break),
         alias($.next_command, $.next),
-        $._arg
-      ),
-
-    _command_definition: ($) =>
-      choice(alias($._command_method, $.method), alias($._command_singleton_method, $.singleton_method)),
-
-    match_pattern: ($) =>
-      prec(
-        PREC.PATTERN,
-        seq(field('value', choice($._arg, $._command_definition)), '=>', field('pattern', $._pattern_top_expr_body))
-      ),
-
-    _statement_test: ($) =>
-      prec(-1, seq(field('value', $._statement), 'in', field('pattern', $._pattern_top_expr_body))),
-
-    test_pattern: ($) =>
-      prec(PREC.PATTERN, seq(field('value', $._expression), 'in', field('pattern', $._pattern_top_expr_body))),
-
-    _arg: ($) => $._operator_operand,
-    _operator_operand: ($) => choice($.return, $.break, $.next, $._value_arg),
-    _value_arg: ($) =>
-      choice(
+        $.return,
+        $.break,
+        $.next,
         alias($._unary_minus_pow, $.unary),
-        $._primary,
         $.assignment,
         $.operator_assignment,
         $.conditional,
         $.range,
         $.binary,
-        $.unary
+        $.unary,
+        alias($._negation, $.unary),
+        $.invalid_expression
+      ),
+
+    invalid_expression: ($) =>
+      choice(
+        prec(-10, seq($._expression, choice('if', 'unless', 'while', 'until'))),
+        prec(PREC.PAIR, seq($._expression, '=>', 'then'))
       ),
 
     _unary_minus_pow: ($) =>
@@ -713,7 +754,7 @@ module.exports = grammar({
         seq(
           field('left', $._simple_numeric),
           field('operator', alias($._binary_star_star, '**')),
-          field('right', $._value_arg)
+          field('right', $._expression)
         )
       ),
 
@@ -786,49 +827,49 @@ module.exports = grammar({
       ),
 
     _bare_method: ($) => field('method', choice($._callable, $._function_identifier)),
-    _command_arguments: ($) => field('arguments', alias($.command_argument_list, $.argument_list)),
+    _command_arguments: ($) =>
+      seq(optional($._command_start), field('arguments', alias($.command_argument_list, $.argument_list))),
     _command_head: ($) => choice($._call, $._bare_method, field('method', $.super)),
 
-    command_call: ($) => choice($._bare_command, $._non_bare_command),
-    _non_bare_command: ($) => choice($._receiver_command, seq(field('method', $.super), $._command_arguments)),
-    _receiver_command: ($) => seq($._call, $._command_arguments),
-    _bare_command: ($) => seq($._bare_method, $._command_arguments),
-
+    _command_call: ($) => seq($._command_head, $._command_arguments),
     _call_with_args: ($) => seq(choice($._command_head, $._call_prefix), field('arguments', $.argument_list)),
     call: ($) => {
-      const receiver = $._command_head;
-
-      const receiverArguments = $._call_with_args;
-
       const block = field('block', $.block);
       const doBlock = field('block', $.do_block);
       return choice(
-        receiverArguments,
-        seq(receiver, prec(PREC.CURLY_BLOCK, seq($._command_arguments, block))),
-        seq(receiver, prec(PREC.DO_BLOCK, seq($._command_arguments, doBlock))),
-        prec(PREC.CURLY_BLOCK, seq(receiverArguments, block)),
-        prec(PREC.DO_BLOCK, seq(receiverArguments, doBlock)),
-        prec(PREC.CURLY_BLOCK, seq(receiver, block)),
-        prec(PREC.DO_BLOCK, seq(receiver, doBlock))
+        $._call_with_args,
+        seq($._command_head, field('arguments', alias($._parenthesized_argument, $.argument_list)), block),
+        seq($._command_head, prec(PREC.DO_BLOCK, seq($._command_arguments, doBlock))),
+        prec(PREC.CURLY_BLOCK, seq($._call_with_args, block)),
+        prec(PREC.DO_BLOCK, seq($._call_with_args, doBlock)),
+        prec(PREC.CURLY_BLOCK, seq($._command_head, block)),
+        prec(PREC.DO_BLOCK, seq($._command_head, doBlock))
       );
     },
+
+    // `foo (1) { }` gives the block to `foo`.
+    _parenthesized_argument: ($) => $.parenthesized_statements,
 
     command_argument_list: ($) => prec.right(commaSep1($._argument)),
 
     argument_list: ($) => prec.right(seq(token.immediate('('), optional($._argument_list_with_trailing_comma), ')')),
 
-    _argument_list_with_trailing_comma: ($) => prec.right(seq(commaSep1($._argument), optional(','))),
+    _argument_list_with_trailing_comma: ($) =>
+      seq(commaSep1($._argument), optional(choice(',', $._line_break, 'if', 'unless', 'while', 'until'))),
 
     _argument: ($) =>
       prec.left(
-        PREC.PATTERN + 1,
+        PREC.ARGUMENT,
         choice($._expression, $.splat_argument, $.hash_splat_argument, $.forward_argument, $.block_argument, $.pair)
       ),
 
     forward_argument: () => '...',
-    splat_argument: ($) => prec.right(seq(alias($._splat_star, '*'), optional($._arg))),
-    hash_splat_argument: ($) => prec.right(seq(alias($._hash_splat_star_star, '**'), optional($._arg))),
-    block_argument: ($) => prec.right(seq(alias($._block_ampersand, '&'), optional($._arg))),
+    splat_argument: ($) =>
+      prec.right(PREC.DEFINED, seq(alias($._splat_star, '*'), optional(choice($._expression, $._no_line_break)))),
+    hash_splat_argument: ($) =>
+      prec.right(seq(alias($._hash_splat_star_star, '**'), optional(choice($._expression, $._no_line_break)))),
+    block_argument: ($) =>
+      prec.right(seq(alias($._block_ampersand, '&'), optional(choice($._expression, $._no_line_break)))),
 
     do_block: ($) =>
       seq(
@@ -847,7 +888,7 @@ module.exports = grammar({
         seq(
           $._block_open,
           $._block_scope_open,
-          field('parameters', optional($.block_parameters)),
+          optional(seq(field('parameters', $.block_parameters), optional($._terminator))),
           optional(field('body', $.block_body)),
           '}',
           $._scope_close
@@ -859,45 +900,42 @@ module.exports = grammar({
     // in Ruby.
     _block_open: () => prec(PREC.CURLY_BLOCK, '{'),
 
-    _command_rhs: ($) =>
-      prec.right(PREC.ASSIGN, choice($._expression, alias($.rescue_modifier_expression, $.rescue_modifier))),
-    _arg_rhs: ($) => prec.right(PREC.ASSIGN, choice($._arg, alias($.rescue_modifier_arg, $.rescue_modifier))),
-    _assignment_value: ($) => choice($._command_rhs, $._multiple_values),
+    assignment: ($) => prec.right(PREC.ASSIGN, seq(field('left', $._lhs), '=', field('right', $._right_hand_side))),
+    _list_assignment: ($) =>
+      prec.right(PREC.ASSIGN, seq(field('left', $._lhs), '=', field('right', $._multiple_values))),
     _multiple_values: ($) => choice(alias($._splat_value, $.splat_argument), $.right_assignment_list),
-    _attribute_assignment_left: ($) => prec.right(PREC.ASSIGN, seq(field('left', alias($._call, $.call)), '=')),
-    _ordinary_assignment_left: ($) => prec.right(PREC.ASSIGN, seq(field('left', $._non_attribute_lhs), '=')),
-    assignment: ($) => choice(assign($._ordinary_assignment_left, $._arg_rhs), $._attribute_assignment),
-    _attribute_assignment: ($) => assign($._attribute_assignment_left, $._arg_rhs),
-    _multiple_assignment: ($) => assign(seq(field('left', $.left_assignment_list), '='), $._assignment_value),
-
-    _clause_assignment: ($) =>
-      choice(
-        assign($._attribute_assignment_left, $._assignment_value),
-        assign($._ordinary_assignment_left, $._multiple_values)
+    _multiple_assignment: ($) =>
+      prec.right(
+        PREC.ASSIGN,
+        seq(field('left', $.left_assignment_list), '=', field('right', choice($._right_hand_side, $._multiple_values)))
       ),
 
-    command_assignment: ($) => choice($._clause_assignment, assign($._ordinary_assignment_left, $._command_rhs)),
-
-    _operator_assignment_left: ($) =>
-      seq(
-        field('left', $._lhs),
-        field('operator', choice('+=', '-=', '*=', '**=', '/=', '||=', '|=', '&&=', '&=', '%=', '>>=', '<<=', '^='))
+    operator_assignment: ($) =>
+      prec.right(
+        PREC.ASSIGN,
+        seq(
+          field('left', $._lhs),
+          field('operator', choice('+=', '-=', '*=', '**=', '/=', '||=', '|=', '&&=', '&=', '%=', '>>=', '<<=', '^=')),
+          field('right', $._right_hand_side)
+        )
       ),
-
-    operator_assignment: ($) => prec.right(PREC.ASSIGN, seq($._operator_assignment_left, field('right', $._arg_rhs))),
-
-    command_operator_assignment: ($) =>
-      prec.right(PREC.ASSIGN, seq($._operator_assignment_left, field('right', $._command_rhs))),
 
     conditional: ($) =>
       prec.right(
         PREC.CONDITIONAL,
-        seq(field('condition', $._value_arg), '?', field('consequence', $._arg), ':', field('alternative', $._arg))
+        seq(
+          field('condition', $._expression),
+          '?',
+          field('consequence', $._expression),
+          optional($._line_break),
+          alias($._conditional_colon, ':'),
+          field('alternative', $._expression)
+        )
       ),
 
     range: ($) => {
-      const begin = field('begin', $._value_arg);
-      const end = choice($._operand_heredoc, field('end', $._value_arg));
+      const begin = field('begin', $._expression);
+      const end = field('end', $._expression);
       const operator = field('operator', choice('..', '...'));
       // `_no_line_break` never matches; it tells the scanner that the end may follow on the next line.
       return prec.right(
@@ -910,8 +948,6 @@ module.exports = grammar({
       // oxlint-disable typescript/unbound-method -- The DSL's `prec` functions do not use `this`.
       /** @type {[(precedence: number, rule: RuleOrLiteral) => Rule, number, RuleOrLiteral][]} */
       const operators = [
-        [prec.left, PREC.AND, 'and'],
-        [prec.left, PREC.OR, 'or'],
         [prec.left, PREC.BOOLEAN_OR, '||'],
         [prec.left, PREC.BOOLEAN_AND, '&&'],
         [prec.left, PREC.SHIFT, choice('<<', '>>')],
@@ -919,7 +955,7 @@ module.exports = grammar({
         [prec.left, PREC.BITWISE_AND, '&'],
         [prec.left, PREC.BITWISE_OR, choice('^', '|')],
         [prec.left, PREC.ADDITIVE, choice(alias($._binary_plus, '+'), alias($._binary_minus, '-'))],
-        [prec.left, PREC.MULTIPLICATIVE, choice('/', '%', alias($._binary_star, '*'))],
+        [prec.left, PREC.MULTIPLICATIVE, choice(alias($._binary_slash, '/'), '%', alias($._binary_star, '*'))],
         [prec.right, PREC.RELATIONAL, choice('==', '!=', '===', '<=>', '=~', '!~')],
         [prec.right, PREC.EXPONENTIAL, alias($._binary_star_star, '**')],
       ];
@@ -927,22 +963,10 @@ module.exports = grammar({
 
       return choice(
         ...operators.map(([fn, precedence, operator]) =>
-          fn(
-            precedence,
-            seq(field('left', $._value_arg), field('operator', operator), field('right', $._operator_operand))
-          )
+          fn(precedence, seq(field('left', $._expression), field('operator', operator), field('right', $._expression)))
         )
       );
     },
-
-    command_binary: ($) =>
-      prec.left(
-        seq(
-          field('left', $._pattern_expression),
-          field('operator', choice('or', 'and')),
-          field('right', $._statement_expression)
-        )
-      ),
 
     unary: ($) =>
       unaryExpression(
@@ -952,14 +976,7 @@ module.exports = grammar({
           alias($._unary_plus, '+'),
           alias($._binary_plus, '+')
         ),
-        $._operator_operand,
-        $._arg
-      ),
-
-    command_unary: ($) =>
-      choice(
-        $._negated_command,
-        unaryExpression(choice(alias($._unary_minus, '-'), alias($._unary_plus, '+')), $._expression)
+        $._expression
       ),
 
     // `not` binds tightly only to adjacent parentheses: `not (a).b` negates `(a).b`.
@@ -996,7 +1013,7 @@ module.exports = grammar({
     _assignment_element: ($) => prec(PREC.PATTERN + 1, choice($._expression, alias($._splat_value, $.splat_argument))),
 
     // Unlike an argument, an assigned splat always has an operand, so no binary operator can follow its `*`.
-    _splat_value: ($) => seq(alias($._splat_star, '*'), $._arg),
+    _splat_value: ($) => seq(alias($._splat_star, '*'), $._expression),
 
     left_assignment_list: ($) => $._mlhs,
     _mlhs: ($) =>
@@ -1135,9 +1152,9 @@ module.exports = grammar({
     nil: () => 'nil',
 
     constant: () => token(seq(UPPER_ALPHA_CHAR, IDENTIFIER_CHARS)),
-    constant_suffix: ($) => choice(token(seq(UPPER_ALPHA_CHAR, IDENTIFIER_CHARS, /[?]/)), $._constant_suffix),
+    constant_suffix: ($) => $._constant_suffix,
     identifier: () => token(seq(LOWER_ALPHA_CHAR, IDENTIFIER_CHARS)),
-    identifier_suffix: ($) => choice(token(seq(LOWER_ALPHA_CHAR, IDENTIFIER_CHARS, /[?]/)), $._identifier_suffix),
+    identifier_suffix: ($) => $._identifier_suffix,
     instance_variable: () => token(seq('@', ALPHA_CHAR, IDENTIFIER_CHARS)),
     class_variable: () => token(seq('@@', ALPHA_CHAR, IDENTIFIER_CHARS)),
 
@@ -1159,6 +1176,9 @@ module.exports = grammar({
       choice(seq('#{', optional($._statements), '}'), seq($._short_interpolation, $._nonlocal_variable)),
 
     string: ($) => seq(alias($._string_start, '"'), optional($._literal_contents), alias($._string_end, '"')),
+
+    _label_string: ($) =>
+      seq(alias($._string_start, '"'), optional($._literal_contents), alias($._label_string_end, '"')),
 
     subshell: ($) => seq(alias($._subshell_start, '`'), optional($._literal_contents), alias($._string_end, '`')),
 
@@ -1212,27 +1232,29 @@ module.exports = grammar({
 
     array: ($) => seq('[', optional($._argument_list_with_trailing_comma), ']'),
 
-    hash: ($) => seq('{', optional(seq(commaSep1(choice($.pair, $.hash_splat_argument)), optional(','))), '}'),
-
-    _keyword_key: ($) =>
-      choice(
-        $.hash_key_symbol,
-        alias(reserved('name', $.identifier), $.hash_key_symbol),
-        alias($.constant, $.hash_key_symbol),
-        alias($.identifier_suffix, $.hash_key_symbol),
-        alias($.constant_suffix, $.hash_key_symbol)
+    hash: ($) =>
+      seq(
+        '{',
+        optional(
+          seq(
+            commaSep1(choice($.pair, $.hash_splat_argument)),
+            optional(choice(',', $._line_break, 'if', 'unless', 'while', 'until'))
+          )
+        ),
+        '}'
       ),
 
     pair: ($) =>
       prec.right(
         choice(
-          seq(field('key', $._arg), '=>', field('value', $._arg)),
-          seq(field('key', $.string), token.immediate(':'), field('value', $._arg)),
+          // `=>` after the first argument continues that argument instead of matching the whole command against a pattern.
+          prec.right(PREC.PAIR, seq(field('key', $._expression), '=>', field('value', $._expression))),
+          seq(field('key', alias($._label_string, $.string)), token.immediate(':'), field('value', $._expression)),
           seq(
-            field('key', $._keyword_key),
+            field('key', $.hash_key_symbol),
             token.immediate(':'),
             choice(
-              field('value', optional($._arg)),
+              field('value', optional($._expression)),
               // This alternative never matches, because '_no_line_break' tokens do not exist.
               // The purpose is give a hint to the scanner that it should not produce any line-break
               // terminators at this point.
@@ -1245,7 +1267,7 @@ module.exports = grammar({
     lambda: ($) =>
       seq(
         '->',
-        $._block_scope_open,
+        $._lambda_scope_open,
         field(
           'parameters',
           optional(
@@ -1266,7 +1288,7 @@ module.exports = grammar({
       seq(
         alias($._lambda_brace, '{'),
         $._block_scope_open,
-        field('parameters', optional($.block_parameters)),
+        optional(seq(field('parameters', $.block_parameters), optional($._terminator))),
         optional(field('body', $.block_body)),
         '}',
         $._scope_close
@@ -1275,7 +1297,12 @@ module.exports = grammar({
     _bare_lambda_parameters: ($) => sep1($._simple_formal_parameter, ','),
 
     _parenthesized_lambda_parameters: ($) =>
-      seq('(', commaSep($._formal_parameter), optional(seq(';', sep1(field('locals', $._parameter_name), ','))), ')'),
+      seq(
+        '(',
+        optional(seq(commaSep1($._enclosed_formal_parameter), optional($._line_break))),
+        optional(seq(';', sep1(field('locals', $._parameter_name), ','))),
+        ')'
+      ),
 
     empty_statement: () => prec(-1, ';'),
 
@@ -1284,20 +1311,35 @@ module.exports = grammar({
 });
 
 /**
+ * @param {GrammarSymbols<string>} $
+ * @param {RuleOrLiteral} rest
+ * @param {RuleOrLiteral} splat
+ * @param {RuleOrLiteral} trailingComma
+ */
+function arrayPatternBody($, rest, splat, trailingComma) {
+  return prec.right(
+    choice(
+      seq($._pattern_expr, trailingComma),
+      seq($._pattern_expr, ',', choice($._pattern_expr, rest)),
+      seq(splat, repeat(seq(',', $._pattern_expr)))
+    )
+  );
+}
+
+/**
+ * @param {GrammarSymbols<string>} $
+ * @param {RuleOrLiteral} splat
+ */
+function findPatternBody($, splat) {
+  return seq(splat, repeat1(seq(',', $._pattern_expr)), ',', splat);
+}
+
+/**
  * @param {Rule} keyword
  * @param {Rule} rest
  */
 function hashPatternBody(keyword, rest) {
   return prec.right(choice(seq(commaSep1(keyword), optional(seq(',', optional(rest)))), rest));
-}
-
-/**
- * @param {Rule} binding
- * @param {Rule} key
- * @param {Rule} value
- */
-function keywordPattern(binding, key, value) {
-  return prec.right(-1, seq(field('key', choice(binding, key)), token.immediate(':'), optional(field('value', value))));
 }
 
 /**
@@ -1338,14 +1380,14 @@ function commaSep1(rule) {
 }
 
 /**
- * Creates a rule to optionally match one or more of the rules separated by a comma
- *
- * @param {RuleOrLiteral} rule
- *
- * @returns {ChoiceRule}
+ * @param {GrammarSymbols<string>} $
+ * @param {string} keyword
  */
-function commaSep(rule) {
-  return optional(commaSep1(rule));
+function jumpCommand($, keyword) {
+  return choice(
+    prec.left(seq(keyword, alias($.command_argument_list, $.argument_list))),
+    prec(1, seq(keyword, alias($._range_first_argument_list, $.argument_list)))
+  );
 }
 
 /** @param {GrammarSymbols<string>} $
@@ -1358,10 +1400,4 @@ function thenBody($, statements) {
  * @param {Rule} content */
 function literalPart($, content) {
   return choice(content, $.interpolation, $.escape_sequence, alias($._literal_continuation, $.escape_sequence));
-}
-
-/** @param {Rule} left
- * @param {Rule} right */
-function assign(left, right) {
-  return prec.right(PREC.ASSIGN, seq(left, field('right', right)));
 }
