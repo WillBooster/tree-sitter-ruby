@@ -401,6 +401,16 @@ static bool starts_multiline_body(TSLexer *lexer) {
     return false;
 }
 
+static bool start_endless_body(Scanner *scanner, TSLexer *lexer) {
+    lexer->mark_end(lexer);
+    lexer->result_symbol = ENDLESS_BODY_START;
+    if (!scanner->bindings.scope_count) return true;
+    // The parser cannot tell where the body ends. A body with line breaks leaves its names to the enclosing scope.
+    if (starts_multiline_body(lexer)) scanner->bindings.scope_count--;
+    else scanner->bindings.scopes[scanner->bindings.scope_count - 1] |= ENDLESS;
+    return true;
+}
+
 // code-gauge-allow functionCognitiveComplexity -- Receiver lookahead and the selected scope token must agree before changing the binding stack.
 // code-gauge-allow functionNcss -- Keep the scope flags and token selection together so they use the same parser state.
 static inline bool scan_scope_token(Scanner *scanner, TSLexer *lexer, const bool *valid_symbols) {
@@ -410,15 +420,7 @@ static inline bool scan_scope_token(Scanner *scanner, TSLexer *lexer, const bool
         lexer->result_symbol = SCOPE_CLOSE;
         return true;
     }
-    if (valid_symbols[ENDLESS_BODY_START]) {
-        lexer->mark_end(lexer);
-        lexer->result_symbol = ENDLESS_BODY_START;
-        if (!scanner->bindings.scope_count) return true;
-        // The parser cannot tell where the body ends. A body with line breaks leaves its names to the enclosing scope.
-        if (starts_multiline_body(lexer)) scanner->bindings.scope_count--;
-        else scanner->bindings.scopes[scanner->bindings.scope_count - 1] |= ENDLESS;
-        return true;
-    }
+    if (valid_symbols[ENDLESS_BODY_START]) return start_endless_body(scanner, lexer);
     TokenType open = valid_symbols[METHOD_SCOPE_OPEN] ? METHOD_SCOPE_OPEN :
                      valid_symbols[CLASS_SCOPE_OPEN] ? CLASS_SCOPE_OPEN :
                      valid_symbols[SCOPE_OPEN] ? SCOPE_OPEN :
