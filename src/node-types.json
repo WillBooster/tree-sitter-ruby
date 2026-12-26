@@ -1,6 +1,6 @@
 [
   {
-    "type": "_arg",
+    "type": "_expression",
     "named": true,
     "subtypes": [
       {
@@ -20,53 +20,15 @@
         "named": true
       },
       {
+        "type": "call",
+        "named": true
+      },
+      {
         "type": "conditional",
         "named": true
       },
       {
-        "type": "next",
-        "named": true
-      },
-      {
-        "type": "operator_assignment",
-        "named": true
-      },
-      {
-        "type": "range",
-        "named": true
-      },
-      {
-        "type": "return",
-        "named": true
-      },
-      {
-        "type": "unary",
-        "named": true
-      }
-    ]
-  },
-  {
-    "type": "_expression",
-    "named": true,
-    "subtypes": [
-      {
-        "type": "_arg",
-        "named": true
-      },
-      {
-        "type": "assignment",
-        "named": true
-      },
-      {
-        "type": "binary",
-        "named": true
-      },
-      {
-        "type": "break",
-        "named": true
-      },
-      {
-        "type": "call",
+        "type": "invalid_expression",
         "named": true
       },
       {
@@ -79,6 +41,10 @@
       },
       {
         "type": "operator_assignment",
+        "named": true
+      },
+      {
+        "type": "range",
         "named": true
       },
       {
@@ -293,6 +259,10 @@
       },
       {
         "type": "heredoc_beginning",
+        "named": true
+      },
+      {
+        "type": "invalid_expression",
         "named": true
       },
       {
@@ -564,7 +534,7 @@
         "named": true
       },
       {
-        "type": "call",
+        "type": "binary",
         "named": true
       },
       {
@@ -585,6 +555,10 @@
       },
       {
         "type": "test_pattern",
+        "named": true
+      },
+      {
+        "type": "unary",
         "named": true
       },
       {
@@ -702,6 +676,10 @@
           "named": true
         },
         {
+          "type": "parenthesized_statements",
+          "named": true
+        },
+        {
           "type": "splat_argument",
           "named": true
         }
@@ -808,35 +786,11 @@
         "required": true,
         "types": [
           {
-            "type": "_variable",
-            "named": true
-          },
-          {
-            "type": "call",
-            "named": true
-          },
-          {
-            "type": "element_reference",
-            "named": true
-          },
-          {
-            "type": "false",
+            "type": "_lhs",
             "named": true
           },
           {
             "type": "left_assignment_list",
-            "named": true
-          },
-          {
-            "type": "nil",
-            "named": true
-          },
-          {
-            "type": "scope_resolution",
-            "named": true
-          },
-          {
-            "type": "true",
             "named": true
           }
         ]
@@ -936,10 +890,6 @@
           "named": true
         },
         {
-          "type": "method",
-          "named": true
-        },
-        {
           "type": "rescue",
           "named": true
         }
@@ -961,10 +911,6 @@
         {
           "type": "empty_statement",
           "named": true
-        },
-        {
-          "type": "method",
-          "named": true
         }
       ]
     }
@@ -982,15 +928,11 @@
             "named": true
           },
           {
-            "type": "_primary",
+            "type": "_simple_numeric",
             "named": true
           },
           {
-            "type": "conditional",
-            "named": true
-          },
-          {
-            "type": "range",
+            "type": "match_pattern",
             "named": true
           },
           {
@@ -1114,19 +1056,7 @@
             "named": true
           },
           {
-            "type": "_primary",
-            "named": true
-          },
-          {
-            "type": "conditional",
-            "named": true
-          },
-          {
             "type": "match_pattern",
-            "named": true
-          },
-          {
-            "type": "range",
             "named": true
           },
           {
@@ -1172,7 +1102,7 @@
       "required": false,
       "types": [
         {
-          "type": "_arg",
+          "type": "_expression",
           "named": true
         }
       ]
@@ -1192,10 +1122,6 @@
         },
         {
           "type": "empty_statement",
-          "named": true
-        },
-        {
-          "type": "method",
           "named": true
         }
       ]
@@ -1297,10 +1223,6 @@
         },
         {
           "type": "ensure",
-          "named": true
-        },
-        {
-          "type": "method",
           "named": true
         },
         {
@@ -1416,6 +1338,10 @@
           {
             "type": "_statement",
             "named": true
+          },
+          {
+            "type": "call",
+            "named": true
           }
         ]
       }
@@ -1465,6 +1391,10 @@
         "types": [
           {
             "type": "_statement",
+            "named": true
+          },
+          {
+            "type": "call",
             "named": true
           }
         ]
@@ -1564,7 +1494,7 @@
         "required": true,
         "types": [
           {
-            "type": "_arg",
+            "type": "_expression",
             "named": true
           }
         ]
@@ -1574,27 +1504,7 @@
         "required": true,
         "types": [
           {
-            "type": "_primary",
-            "named": true
-          },
-          {
-            "type": "assignment",
-            "named": true
-          },
-          {
-            "type": "binary",
-            "named": true
-          },
-          {
-            "type": "conditional",
-            "named": true
-          },
-          {
-            "type": "operator_assignment",
-            "named": true
-          },
-          {
-            "type": "range",
+            "type": "_expression",
             "named": true
           }
         ]
@@ -1604,7 +1514,7 @@
         "required": true,
         "types": [
           {
-            "type": "_arg",
+            "type": "_expression",
             "named": true
           }
         ]
@@ -1724,10 +1634,6 @@
         {
           "type": "empty_statement",
           "named": true
-        },
-        {
-          "type": "method",
-          "named": true
         }
       ]
     }
@@ -1833,10 +1739,6 @@
         {
           "type": "empty_statement",
           "named": true
-        },
-        {
-          "type": "method",
-          "named": true
         }
       ]
     }
@@ -1901,10 +1803,6 @@
         {
           "type": "empty_statement",
           "named": true
-        },
-        {
-          "type": "method",
-          "named": true
         }
       ]
     }
@@ -1923,10 +1821,6 @@
         },
         {
           "type": "empty_statement",
-          "named": true
-        },
-        {
-          "type": "method",
           "named": true
         }
       ]
@@ -1956,7 +1850,7 @@
       "required": true,
       "types": [
         {
-          "type": "_arg",
+          "type": "_expression",
           "named": true
         },
         {
@@ -2082,11 +1976,6 @@
     }
   },
   {
-    "type": "hash_key_symbol",
-    "named": true,
-    "fields": {}
-  },
-  {
     "type": "hash_pattern",
     "named": true,
     "fields": {
@@ -2129,7 +2018,7 @@
       "required": false,
       "types": [
         {
-          "type": "_arg",
+          "type": "_expression",
           "named": true
         }
       ]
@@ -2361,9 +2250,24 @@
         {
           "type": "empty_statement",
           "named": true
+        }
+      ]
+    }
+  },
+  {
+    "type": "invalid_expression",
+    "named": true,
+    "fields": {},
+    "children": {
+      "multiple": false,
+      "required": true,
+      "types": [
+        {
+          "type": "_expression",
+          "named": true
         },
         {
-          "type": "method",
+          "type": "_pattern_primitive",
           "named": true
         }
       ]
@@ -2388,27 +2292,7 @@
         "required": false,
         "types": [
           {
-            "type": "_primary",
-            "named": true
-          },
-          {
-            "type": "assignment",
-            "named": true
-          },
-          {
-            "type": "binary",
-            "named": true
-          },
-          {
-            "type": "conditional",
-            "named": true
-          },
-          {
-            "type": "operator_assignment",
-            "named": true
-          },
-          {
-            "type": "range",
+            "type": "_expression",
             "named": true
           }
         ]
@@ -2575,15 +2459,7 @@
         "required": true,
         "types": [
           {
-            "type": "_arg",
-            "named": true
-          },
-          {
-            "type": "method",
-            "named": true
-          },
-          {
-            "type": "singleton_method",
+            "type": "_expression",
             "named": true
           }
         ]
@@ -2599,7 +2475,7 @@
         "required": false,
         "types": [
           {
-            "type": "_arg",
+            "type": "_expression",
             "named": true
           },
           {
@@ -2607,15 +2483,7 @@
             "named": true
           },
           {
-            "type": "call",
-            "named": true
-          },
-          {
             "type": "rescue_modifier",
-            "named": true
-          },
-          {
-            "type": "yield",
             "named": true
           }
         ]
@@ -2851,27 +2719,7 @@
         "required": true,
         "types": [
           {
-            "type": "_primary",
-            "named": true
-          },
-          {
-            "type": "assignment",
-            "named": true
-          },
-          {
-            "type": "binary",
-            "named": true
-          },
-          {
-            "type": "conditional",
-            "named": true
-          },
-          {
-            "type": "operator_assignment",
-            "named": true
-          },
-          {
-            "type": "range",
+            "type": "_expression",
             "named": true
           }
         ]
@@ -2887,7 +2735,7 @@
         "required": true,
         "types": [
           {
-            "type": "_arg",
+            "type": "_expression",
             "named": true
           },
           {
@@ -2905,7 +2753,7 @@
         "required": false,
         "types": [
           {
-            "type": "_arg",
+            "type": "_expression",
             "named": true
           }
         ]
@@ -2942,10 +2790,6 @@
         {
           "type": "empty_statement",
           "named": true
-        },
-        {
-          "type": "method",
-          "named": true
         }
       ]
     }
@@ -2959,7 +2803,7 @@
       "required": true,
       "types": [
         {
-          "type": "_arg",
+          "type": "_expression",
           "named": true
         },
         {
@@ -2987,10 +2831,6 @@
           "named": true
         },
         {
-          "type": "method",
-          "named": true
-        },
-        {
           "type": "uninterpreted",
           "named": true
         }
@@ -3006,31 +2846,11 @@
         "required": false,
         "types": [
           {
+            "type": "_expression",
+            "named": true
+          },
+          {
             "type": "_pattern_primitive",
-            "named": true
-          },
-          {
-            "type": "_primary",
-            "named": true
-          },
-          {
-            "type": "assignment",
-            "named": true
-          },
-          {
-            "type": "binary",
-            "named": true
-          },
-          {
-            "type": "conditional",
-            "named": true
-          },
-          {
-            "type": "operator_assignment",
-            "named": true
-          },
-          {
-            "type": "range",
             "named": true
           }
         ]
@@ -3040,31 +2860,11 @@
         "required": false,
         "types": [
           {
+            "type": "_expression",
+            "named": true
+          },
+          {
             "type": "_pattern_primitive",
-            "named": true
-          },
-          {
-            "type": "_primary",
-            "named": true
-          },
-          {
-            "type": "assignment",
-            "named": true
-          },
-          {
-            "type": "binary",
-            "named": true
-          },
-          {
-            "type": "conditional",
-            "named": true
-          },
-          {
-            "type": "operator_assignment",
-            "named": true
-          },
-          {
-            "type": "range",
             "named": true
           }
         ]
@@ -3099,21 +2899,6 @@
         },
         {
           "type": "integer",
-          "named": true
-        }
-      ]
-    }
-  },
-  {
-    "type": "redo",
-    "named": true,
-    "fields": {},
-    "children": {
-      "multiple": false,
-      "required": false,
-      "types": [
-        {
-          "type": "argument_list",
           "named": true
         }
       ]
@@ -3228,21 +3013,6 @@
     }
   },
   {
-    "type": "retry",
-    "named": true,
-    "fields": {},
-    "children": {
-      "multiple": false,
-      "required": false,
-      "types": [
-        {
-          "type": "argument_list",
-          "named": true
-        }
-      ]
-    }
-  },
-  {
     "type": "return",
     "named": true,
     "fields": {},
@@ -3343,6 +3113,14 @@
           {
             "type": "_expression",
             "named": true
+          },
+          {
+            "type": "match_pattern",
+            "named": true
+          },
+          {
+            "type": "test_pattern",
+            "named": true
           }
         ]
       }
@@ -3357,7 +3135,7 @@
         "required": false,
         "types": [
           {
-            "type": "_arg",
+            "type": "_expression",
             "named": true
           },
           {
@@ -3365,15 +3143,7 @@
             "named": true
           },
           {
-            "type": "call",
-            "named": true
-          },
-          {
             "type": "rescue_modifier",
-            "named": true
-          },
-          {
-            "type": "yield",
             "named": true
           }
         ]
@@ -3393,7 +3163,7 @@
         "required": true,
         "types": [
           {
-            "type": "_arg",
+            "type": "_expression",
             "named": true
           },
           {
@@ -3435,7 +3205,7 @@
       "required": false,
       "types": [
         {
-          "type": "_arg",
+          "type": "_expression",
           "named": true
         }
       ]
@@ -3529,6 +3299,14 @@
         {
           "type": "_expression",
           "named": true
+        },
+        {
+          "type": "match_pattern",
+          "named": true
+        },
+        {
+          "type": "test_pattern",
+          "named": true
         }
       ]
     }
@@ -3567,7 +3345,7 @@
         "required": true,
         "types": [
           {
-            "type": "_statement",
+            "type": "_expression",
             "named": true
           }
         ]
@@ -3587,11 +3365,11 @@
           "named": true
         },
         {
-          "type": "empty_statement",
+          "type": "call",
           "named": true
         },
         {
-          "type": "method",
+          "type": "empty_statement",
           "named": true
         }
       ]
@@ -3607,6 +3385,14 @@
         "types": [
           {
             "type": "_expression",
+            "named": true
+          },
+          {
+            "type": "_simple_numeric",
+            "named": true
+          },
+          {
+            "type": "parenthesized_statements",
             "named": true
           },
           {
@@ -4283,6 +4069,10 @@
     "named": true
   },
   {
+    "type": "hash_key_symbol",
+    "named": true
+  },
+  {
     "type": "heredoc_beginning",
     "named": true
   },
@@ -4344,7 +4134,7 @@
   },
   {
     "type": "redo",
-    "named": false
+    "named": true
   },
   {
     "type": "rescue",
@@ -4352,7 +4142,7 @@
   },
   {
     "type": "retry",
-    "named": false
+    "named": true
   },
   {
     "type": "return",
