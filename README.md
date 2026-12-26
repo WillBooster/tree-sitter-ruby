@@ -46,7 +46,7 @@ or the whole definition as `private (def total = items.sum do end)`.
 ## Usage
 
 The npm package ships `tree-sitter-ruby.wasm` for
-[@willbooster/web-tree-sitter](https://www.npmjs.com/package/@willbooster/web-tree-sitter) 56.0.0, which runs in Node.js,
+[@willbooster/web-tree-sitter](https://www.npmjs.com/package/@willbooster/web-tree-sitter) 56.0.0 and later (tested with 56.0.0), which runs in Node.js,
 Bun, browsers, and Cloudflare Workers.
 
 In Node.js and Bun, load the grammar from its path:
