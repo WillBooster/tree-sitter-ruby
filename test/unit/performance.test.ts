@@ -62,13 +62,15 @@ test('recovers from an ampersand at the start of a line after percent literals',
 });
 
 function checkGrowth(small: string, large: string, expectedError = false): void {
-  parseSample(small, expectedError);
-  parseSample(large, expectedError);
+  const warmup = parseCpuTime(small, expectedError);
+  // Some ARM runners report thread CPU in 10 ms ticks. Keep a five-tick window on coarse clocks.
+  const sampleMicros = warmup > 0 && warmup < 1000 ? 10_000 : 50_000;
+  parseSample(large, expectedError, sampleMicros);
   const ratios: number[] = [];
   const largeSamples: number[] = [];
   for (let run = 0; run < 5; run++) {
-    const smallTime = parseSample(small, expectedError);
-    const largeTime = parseSample(large, expectedError);
+    const smallTime = parseSample(small, expectedError, sampleMicros);
+    const largeTime = parseSample(large, expectedError, sampleMicros);
     ratios.push(largeTime / smallTime);
     largeSamples.push(largeTime);
   }
@@ -87,7 +89,7 @@ function parseCpuTime(source: string, expectedError = true): number {
   return system + user;
 }
 
-function parseSample(source: string, expectedError: boolean): number {
+function parseSample(source: string, expectedError: boolean, sampleMicros: number): number {
   const start = process.threadCpuUsage();
   let parses = 0;
   let microseconds = 0;
@@ -100,7 +102,7 @@ function parseSample(source: string, expectedError: boolean): number {
     parses++;
     const { system, user } = process.threadCpuUsage(start);
     microseconds = system + user;
-  } while (microseconds < 50_000 && parses < 4096);
+  } while (microseconds < sampleMicros && parses < 4096);
   expect(unexpectedTrees).toBe(0);
   expect(microseconds).toBeGreaterThan(0);
   return microseconds / parses;
