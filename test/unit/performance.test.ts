@@ -62,20 +62,26 @@ test('recovers from an ampersand at the start of a line after percent literals',
 });
 
 function checkGrowth(small: string, large: string, expectedError = false): void {
-  const warmup = parseCpuTime(small, expectedError);
-  // Some ARM runners report thread CPU in 10 ms ticks. Keep a five-tick window on coarse clocks.
-  const sampleMicros = warmup > 0 && warmup < 1000 ? 10_000 : 50_000;
-  parseSample(large, expectedError, sampleMicros);
+  parseSample(small, expectedError);
+  parseSample(large, expectedError);
+  const growthLimit = 18;
+  const timeLimit = 5_000_000;
   const ratios: number[] = [];
   const largeSamples: number[] = [];
   for (let run = 0; run < 5; run++) {
-    const smallTime = parseSample(small, expectedError, sampleMicros);
-    const largeTime = parseSample(large, expectedError, sampleMicros);
+    const smallTime = parseSample(small, expectedError);
+    const largeTime = parseSample(large, expectedError);
     ratios.push(largeTime / smallTime);
     largeSamples.push(largeTime);
+    // Once three samples pass each limit, neither median of five can fail.
+    if (
+      ratios.filter((ratio) => ratio < growthLimit).length >= 3 &&
+      largeSamples.filter((time) => time < timeLimit).length >= 3
+    )
+      break;
   }
-  expect(ratios.toSorted((a, b) => a - b)[2]).toBeLessThan(18);
-  expect(largeSamples.toSorted((a, b) => a - b)[2]).toBeLessThan(5_000_000);
+  expect(ratios.toSorted((a, b) => a - b)[2]).toBeLessThan(growthLimit);
+  expect(largeSamples.toSorted((a, b) => a - b)[2]).toBeLessThan(timeLimit);
 }
 
 function parseCpuTime(source: string, expectedError = true): number {
@@ -89,7 +95,7 @@ function parseCpuTime(source: string, expectedError = true): number {
   return system + user;
 }
 
-function parseSample(source: string, expectedError: boolean, sampleMicros: number): number {
+function parseSample(source: string, expectedError: boolean): number {
   const start = process.threadCpuUsage();
   let parses = 0;
   let microseconds = 0;
@@ -102,7 +108,7 @@ function parseSample(source: string, expectedError: boolean, sampleMicros: numbe
     parses++;
     const { system, user } = process.threadCpuUsage(start);
     microseconds = system + user;
-  } while (microseconds < sampleMicros && parses < 4096);
+  } while (microseconds < 50_000 && parses < 4096);
   expect(unexpectedTrees).toBe(0);
   expect(microseconds).toBeGreaterThan(0);
   return microseconds / parses;
