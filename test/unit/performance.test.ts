@@ -64,6 +64,8 @@ test('recovers from an ampersand at the start of a line after percent literals',
 function checkGrowth(small: string, large: string, expectedError = false): void {
   parseSample(small, expectedError);
   parseSample(large, expectedError);
+  const growthLimit = 18;
+  const timeLimit = 5_000_000;
   const ratios: number[] = [];
   const largeSamples: number[] = [];
   for (let run = 0; run < 5; run++) {
@@ -71,9 +73,15 @@ function checkGrowth(small: string, large: string, expectedError = false): void 
     const largeTime = parseSample(large, expectedError);
     ratios.push(largeTime / smallTime);
     largeSamples.push(largeTime);
+    // Once three samples pass each limit, neither median of five can fail.
+    if (
+      ratios.filter((ratio) => ratio < growthLimit).length >= 3 &&
+      largeSamples.filter((time) => time < timeLimit).length >= 3
+    )
+      break;
   }
-  expect(ratios.toSorted((a, b) => a - b)[2]).toBeLessThan(18);
-  expect(largeSamples.toSorted((a, b) => a - b)[2]).toBeLessThan(5_000_000);
+  expect(ratios.toSorted((a, b) => a - b)[2]).toBeLessThan(growthLimit);
+  expect(largeSamples.toSorted((a, b) => a - b)[2]).toBeLessThan(timeLimit);
 }
 
 function parseCpuTime(source: string, expectedError = true): number {

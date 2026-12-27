@@ -28,7 +28,13 @@ for (const line of unicode!.split('\n')) {
 const excluded = new Set(Array.from({ length: 33 }, (_, point) => point));
 for (const character of ':;`"\'@$#.,|^&<=>+-*/\\%?!~()[]{}') excluded.add(character.codePointAt(0)!);
 const uppercase = toRanges(points);
+const { pageIndex, pageBits } = renderUppercase(points);
 const excludedIdentifier = toRanges(excluded);
+const delimiterTest = excludedIdentifier
+  .map(([first, last]) =>
+    first === last ? `codepoint == ${first}` : `(codepoint >= ${first} && codepoint <= ${last})`
+  )
+  .join(' ||\n             ');
 fs.writeFileSync(
   path.join(root, 'src/unicodeCharacterClasses.json'),
   JSON.stringify({ version, uppercase, excludedIdentifier }) + '\n'
@@ -43,23 +49,45 @@ fs.writeFileSync(
 #include <stdbool.h>
 #include <stdint.h>
 
-static inline bool ruby_in_character_ranges(int32_t codepoint, const int32_t ranges[][2], unsigned count) {
-    unsigned left = 0;
-    unsigned right = count;
-    while (left < right) {
-        unsigned middle = left + (right - left) / 2;
-        if (codepoint < ranges[middle][0]) right = middle;
-        else if (codepoint > ranges[middle][1]) left = middle + 1;
-        else return true;
-    }
-    return false;
+static inline bool ruby_unicode_uppercase(int32_t codepoint) {
+    static const uint8_t page_index[] = {
+${pageIndex}
+    };
+    static const uint32_t bits[][8] = {
+        {0},
+${pageBits}
+    };
+    uint32_t page = (uint32_t)codepoint >> 8;
+    if (page >= sizeof(page_index)) return false;
+    return (bits[page_index[page]][(codepoint >> 5) & 7] >> (codepoint & 31)) & 1;
 }
 
-${renderClass('ruby_unicode_uppercase', uppercase)}
-${renderClass('ruby_identifier_character', excludedIdentifier, true)}
+static inline bool ruby_identifier_character(int32_t codepoint) {
+    return !(${delimiterTest});
+}
+
 #endif
 `
 );
+
+function renderUppercase(uppercasePoints: Set<number>): { pageIndex: string; pageBits: string } {
+  const pages = new Map<number, Uint32Array>();
+  for (const point of uppercasePoints) {
+    const page = point >> 8;
+    const words = pages.get(page) ?? new Uint32Array(8);
+    const index = (point >> 5) & 7;
+    words[index] = words[index]! | (1 << (point & 31));
+    pages.set(page, words);
+  }
+  // C initializes omitted page indices to zero, the empty bitmap row.
+  assert.ok(pages.size <= 255);
+  const entries = [...pages.entries()].toSorted(([left], [right]) => left - right);
+  const pageIndex = entries.map(([page], index) => `        [${page}] = ${index + 1}`).join(',\n');
+  const pageBits = entries
+    .map(([, words]) => `        {${Array.from(words, (word) => `0x${word.toString(16)}`).join(', ')}}`)
+    .join(',\n');
+  return { pageIndex, pageBits };
+}
 
 function toRanges(points: Set<number>): [number, number][] {
   const ranges: [number, number][] = [];
@@ -69,14 +97,4 @@ function toRanges(points: Set<number>): [number, number][] {
     else ranges.push([point, point]);
   }
   return ranges;
-}
-
-function renderClass(name: string, ranges: [number, number][], negate = false): string {
-  return `static inline bool ${name}(int32_t codepoint) {
-    static const int32_t ranges[][2] = {
-${ranges.map(([first, last]) => `        {0x${first.toString(16)}, 0x${last.toString(16)}}`).join(',\n')}
-    };
-    return ${negate ? '!' : ''}ruby_in_character_ranges(codepoint, ranges, sizeof(ranges) / sizeof(ranges[0]));
-}
-`;
 }

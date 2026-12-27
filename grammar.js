@@ -874,29 +874,15 @@ module.exports = grammar({
     block_argument: ($) =>
       prec.right(seq(alias($._block_ampersand, '&'), optional(choice($._expression, $._no_line_break)))),
 
-    do_block: ($) =>
-      seq(
-        'do',
-        $._block_scope_open,
-        optional($._terminator),
-        optional(seq(field('parameters', $.block_parameters), optional($._terminator))),
-        optional(field('body', $.body_statement)),
-        'end',
-        $._scope_close
-      ),
+    _block_signature: ($) => prec.right(seq(field('parameters', $.block_parameters), optional($._terminator))),
+
+    do_block: ($) => seq('do', $._block_scope_open, optional($._terminator), $._do_block_body),
+
+    _do_block_body: ($) =>
+      seq(optional($._block_signature), optional(field('body', $.body_statement)), 'end', $._scope_close),
 
     block: ($) =>
-      prec(
-        PREC.CURLY_BLOCK,
-        seq(
-          $._block_open,
-          $._block_scope_open,
-          optional(seq(field('parameters', $.block_parameters), optional($._terminator))),
-          optional(field('body', $.block_body)),
-          '}',
-          $._scope_close
-        )
-      ),
+      prec(PREC.CURLY_BLOCK, seq($._block_open, $._block_scope_open, optional($._block_signature), $._brace_body)),
 
     // Where both a block and a hash argument can start (`foo {`), the `{` would otherwise be shared until the contents
     // pick one. Reducing the brace on its own forces the choice right after it, and the precedence makes it a block, as
@@ -1288,14 +1274,9 @@ module.exports = grammar({
     // after bare parameters even where a parameter default could take a block or start a hash (`-> a=b() { }`,
     // `-> x: { }`).
     _lambda_block: ($) =>
-      seq(
-        alias($._lambda_brace, '{'),
-        $._block_scope_open,
-        optional(seq(field('parameters', $.block_parameters), optional($._terminator))),
-        optional(field('body', $.block_body)),
-        '}',
-        $._scope_close
-      ),
+      seq(alias($._lambda_brace, '{'), $._block_scope_open, optional($._block_signature), $._brace_body),
+
+    _brace_body: ($) => seq(optional(field('body', $.block_body)), '}', $._scope_close),
 
     _bare_lambda_parameters: ($) => sep1($._simple_formal_parameter, ','),
 
