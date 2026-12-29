@@ -524,12 +524,11 @@ static bool scan_inline_space(TSLexer *lexer) {
     return gap;
 }
 
-static bool document_line(TSLexer *lexer) {
-    if (lexer->is_at_included_range_start(lexer) || lexer->eof(lexer)) return false;
-    if (lexer->lookahead != '\n') scan_line_comment(lexer);
-    if (lexer->lookahead != '\n' || lexer->is_at_included_range_start(lexer)) return false;
+static bool next_document_line(TSLexer *lexer) {
+    while (!lexer->eof(lexer) && lexer->lookahead != '\n') scan_line_comment(lexer);
+    if (lexer->eof(lexer)) return false;
     advance(lexer);
-    return !lexer->is_at_included_range_start(lexer);
+    return true;
 }
 
 static bool document_marker(TSLexer *lexer, const char *marker) {
@@ -541,15 +540,17 @@ static bool document_marker(TSLexer *lexer, const char *marker) {
     return is_ascii_space(lexer->lookahead) || lexer->eof(lexer);
 }
 
-static BindingTrivia scan_equals(Scanner *scanner, TSLexer *lexer, bool allow_document) {
+static BindingTrivia scan_equals(Scanner *scanner, TSLexer *lexer, bool preserve_newline) {
     TSLexerPosition start = lexer_position(lexer);
     advance(lexer);
     if (lexer->lookahead == '>' || lexer->lookahead == '=' || lexer->lookahead == '~') return OTHER_OPERATOR;
-    if (!allow_document || start.column || lexer->is_at_included_range_start(lexer) || !document_marker(lexer, "begin")) return ASSIGNMENT_SIGN;
+    if (start.column || lexer->is_at_included_range_start(lexer) || !document_marker(lexer, "begin")) return ASSIGNMENT_SIGN;
     if (start.bytes >= scanner->document_start && start.bytes < scanner->document_end) return ASSIGNMENT_SIGN;
-    while (document_line(lexer)) {
+    while (next_document_line(lexer)) {
         if (!document_marker(lexer, "=end")) continue;
-        document_line(lexer);
+        if (!lexer->is_at_included_range_start(lexer) && !lexer->eof(lexer) && lexer->lookahead != '\n')
+            scan_line_comment(lexer);
+        if (!preserve_newline && lexer->lookahead == '\n' && !lexer->is_at_included_range_start(lexer)) advance(lexer);
         return INLINE_TRIVIA;
     }
     scanner->document_start = start.bytes;
@@ -565,7 +566,7 @@ static BindingTrivia binding_trivia(Scanner *scanner, TSLexer *lexer, bool pendi
         if (lexer->lookahead == '#') scan_line_comment(lexer);
         else if (lexer->lookahead == '\n') advance(lexer);
         else if (lexer->lookahead == '=') {
-            BindingTrivia token = scan_equals(scanner, lexer, true);
+            BindingTrivia token = scan_equals(scanner, lexer, false);
             if (token != INLINE_TRIVIA) return token;
         } else break;
         scan_inline_space(lexer);
@@ -1503,8 +1504,8 @@ static inline bool scan(Scanner *scanner, TSLexer *lexer, const bool *valid_symb
         case '#':
             if (raw_data || !valid_symbols[LINE_COMMENT]) return false;
             if (lexer->lookahead == '=') {
-                lexer->mark_end(lexer);
-                BindingTrivia token = scan_equals(scanner, lexer, !valid_symbols[NO_LINE_BREAK]);
+                // After an optional operand (set flag:), the newline before rescue still ends the call.
+                BindingTrivia token = scan_equals(scanner, lexer, valid_symbols[NO_LINE_BREAK]);
                 if (token != INLINE_TRIVIA) return false;
             } else if (!scan_line_comment(lexer) && !error_recovery) return false;
             lexer->mark_end(lexer);
@@ -1829,15 +1830,46 @@ static inline bool scan(Scanner *scanner, TSLexer *lexer, const bool *valid_symb
     return false;
 }
 
+static uint32_t ascii_line_prefix(TSLexer *lexer);
+
 static inline bool scan_line_comment(TSLexer *lexer) {
     advance(lexer);
+    unsigned scalar_remaining = 0;
     while (!lexer->eof(lexer) && lexer->lookahead != '\n') {
         if (lexer->is_at_included_range_start(lexer)) {
             return true;
         }
+        if (!scalar_remaining && lexer->lookahead < 128) {
+            uint32_t length = ascii_line_prefix(lexer);
+            if (length) {
+                lexer->advance_units(lexer, length, 0, length);
+                continue;
+            }
+            // Wasmtime always returns an empty view, but a native reader may just be between chunks.
+            scalar_remaining = 32;
+        }
+        if (scalar_remaining) scalar_remaining--;
         advance(lexer);
     }
     return false;
+}
+
+static uint32_t ascii_line_prefix(TSLexer *lexer) {
+    uint32_t count, size;
+    const unsigned char *units = lexer->peek_units(lexer, &count, &size);
+    if (!count) return 0;
+    uint32_t length = 0;
+    if (size == 1) {
+        while (length < count && units[length] < 128 && units[length] != '\n') length++;
+    } else {
+        while (length < count) {
+            uint16_t unit;
+            memcpy(&unit, units + length * 2, sizeof unit);
+            if (unit >= 128 || unit == '\n') break;
+            length++;
+        }
+    }
+    return length;
 }
 
 void *tree_sitter_ruby_external_scanner_create() {

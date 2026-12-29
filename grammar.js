@@ -1102,24 +1102,7 @@ module.exports = grammar({
 
     // The scanner ends a line comment at an included range boundary (`<% # note %>` in a template), which the internal
     // lexer would cross.
-    comment: ($) =>
-      choice(
-        $._line_comment,
-        token(
-          prec(
-            PREC.COMMENT,
-            choice(
-              seq('#', /.*/),
-              // An embedded document ends only at a line starting with `=end` and a blank or the line end.
-              seq(
-                /=begin.*\r?\n/,
-                repeat(/([^=\r\n].*|=|=[^e\r\n].*|=e|=e[^n\r\n].*|=en|=en[^d\r\n].*|=end[^ \t\f\v\r\n].*)?\r?\n/),
-                /=end([ \t\f\v\r].*)?/
-              )
-            )
-          )
-        )
-      ),
+    comment: ($) => choice($._line_comment, token(prec(PREC.COMMENT, seq('#', /.*/)))),
 
     integer: () => /0[bB][01](_?[01])*|0[oO]?[0-7](_?[0-7])*|(0[dD])?\d(_?\d)*|0[xX][0-9a-fA-F](_?[0-9a-fA-F])*/,
     _int_or_float: ($) => choice($.integer, $.float),
