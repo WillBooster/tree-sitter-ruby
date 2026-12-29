@@ -62,8 +62,8 @@ test('recovers from an ampersand at the start of a line after percent literals',
 });
 
 function checkGrowth(small: string, large: string, expectedError = false): void {
-  parseSample(small, expectedError);
-  parseSample(large, expectedError);
+  parseCpuTime(small, expectedError);
+  parseCpuTime(large, expectedError);
   const growthLimit = 18;
   const timeLimit = 5_000_000;
   const ratios: number[] = [];
