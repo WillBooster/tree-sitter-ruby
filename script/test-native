@@ -9,6 +9,16 @@ trap 'rm -r "$snapshot"' EXIT
 cp -Rp src tree-sitter.json "$snapshot"
 ln -s "$root/test" "$root/examples" "$snapshot"
 cd "$snapshot"
-key=$(shasum -a 256 src/*.c src/*.h src/tree_sitter/*.h | shasum -a 256)
-export TREE_SITTER_LIBDIR=$TREE_SITTER_LIBDIR/${key%% *}
+key=$(bun - src/*.c src/*.h src/tree_sitter/*.h <<'EOF'
+import { readFileSync } from 'node:fs';
+
+const hash = new Bun.CryptoHasher('sha256');
+for (const file of process.argv.slice(2).sort()) {
+  const contents = readFileSync(file);
+  hash.update(JSON.stringify([file, contents.length])).update(contents);
+}
+console.log(hash.digest('hex'));
+EOF
+)
+export TREE_SITTER_LIBDIR=$TREE_SITTER_LIBDIR/$key
 "$root/script/tree-sitter" "$@"
