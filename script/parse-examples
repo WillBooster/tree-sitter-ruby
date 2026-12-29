@@ -60,9 +60,12 @@ clone() {
 }
 
 cd "$(dirname "$0")/.."
-# The CLI caches compiled parsers by language name in a directory shared by every checkout and reuses one that is newer
-# than the sources, so this checkout's parser is compiled into a cache of its own.
-export TREE_SITTER_LIBDIR=$PWD/.tmp/tree-sitter-lib
+if [[ $check == true && ${2-} == --lib-path ]]; then
+  parser=(--lib-path "$3" --lang-name ruby)
+else
+  export TREE_SITTER_LIBDIR=$PWD/.tmp/tree-sitter-lib
+  parser=(--grammar-path .)
+fi
 
 # Each line ends with the SPDX identifier of the repository's license. The repositories download in parallel because
 # each download waits mostly on the network.
@@ -123,7 +126,7 @@ find examples -type f -name '*.rb' -print | LC_ALL=C sort > "$files"
 
 # The CLI exits non-zero whenever a file fails, so the output decides success. `--time` makes it print
 # a line for each file, including files that exceed `--timeout` (2 s), which bounds a runaway parse.
-script/tree-sitter parse --grammar-path . -q -s --time --timeout 2000000 \
+script/tree-sitter parse "${parser[@]}" -q -s --time --timeout 2000000 \
   --paths "$files" > "$output" || true
 if ! grep -q '^Total parses' "$output"; then
   cat "$output" >&2
