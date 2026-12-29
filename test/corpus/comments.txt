@@ -131,3 +131,19 @@ puts :ok
     (identifier)
     (argument_list
       (simple_symbol))))
+
+================================================================================
+A longer word does not start an embedded document
+================================================================================
+
+=beginning
+puts :ok
+=end
+
+--------------------------------------------------------------------------------
+
+(program
+  (ERROR)
+  (identifier)
+  (call (identifier) (argument_list (simple_symbol)))
+  (ERROR))

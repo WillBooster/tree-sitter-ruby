@@ -7942,40 +7942,15 @@
             "type": "PREC",
             "value": -2,
             "content": {
-              "type": "CHOICE",
+              "type": "SEQ",
               "members": [
                 {
-                  "type": "SEQ",
-                  "members": [
-                    {
-                      "type": "STRING",
-                      "value": "#"
-                    },
-                    {
-                      "type": "PATTERN",
-                      "value": ".*"
-                    }
-                  ]
+                  "type": "STRING",
+                  "value": "#"
                 },
                 {
-                  "type": "SEQ",
-                  "members": [
-                    {
-                      "type": "PATTERN",
-                      "value": "=begin.*\\r?\\n"
-                    },
-                    {
-                      "type": "REPEAT",
-                      "content": {
-                        "type": "PATTERN",
-                        "value": "([^=\\r\\n].*|=|=[^e\\r\\n].*|=e|=e[^n\\r\\n].*|=en|=en[^d\\r\\n].*|=end[^ \\t\\f\\v\\r\\n].*)?\\r?\\n"
-                      }
-                    },
-                    {
-                      "type": "PATTERN",
-                      "value": "=end([ \\t\\f\\v\\r].*)?"
-                    }
-                  ]
+                  "type": "PATTERN",
+                  "value": ".*"
                 }
               ]
             }
