@@ -1,27 +1,27 @@
 import { spawn } from 'node:child_process';
 import path from 'node:path';
 
-import { expect, inject, test } from 'vitest';
+import { expect, test } from 'vitest';
 
 const repositoryRoot = path.resolve(import.meta.dirname, '../..');
 
 // Leaves time to kill the command and report its output before the runner's own test timeout.
 const KillMargin = 10_000;
 
-// A stuck scanner can run in a grandchild of script/parse-examples, so kill the entire group on timeout.
+// Tests that a command run from the repository root exits zero within the timeout. The command runs in its own
+// process group, which the timeout kills as a whole: a scanner stuck in a loop keeps busy the native binary that a
+// script such as script/parse-examples starts, not the direct child.
 export function testCommand(name: string, command: [string, ...string[]], timeout: number): void {
   test(
     name,
     async () => {
-      const directory = inject('rubyParserDirectory');
-      // Keep the WASI SDK cached across runs. Native lock files belong to the temporary cache.
-      const cache = command.includes('--wasm')
-        ? { TREE_SITTER_LIBDIR: path.join(repositoryRoot, '.tmp/tree-sitter-lib') }
-        : { TREE_SITTER_LIBDIR: directory, XDG_CACHE_HOME: directory };
       const child = spawn(command[0], command.slice(1), {
         cwd: repositoryRoot,
         detached: true,
-        env: { ...process.env, ...cache },
+        // The CLI caches compiled parsers by language name in a directory shared by every checkout and reuses one that is
+        // newer than the sources, so another checkout's parser could be tested instead of this one, also through a
+        // TREE_SITTER_LIBDIR set in the environment.
+        env: { ...process.env, TREE_SITTER_LIBDIR: `${repositoryRoot}/.tmp/tree-sitter-lib` },
         stdio: ['ignore', 'pipe', 'pipe'],
       });
       let output = '';
