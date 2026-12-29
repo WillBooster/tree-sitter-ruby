@@ -1,3 +1,4 @@
+import { execFileSync } from 'node:child_process';
 import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { createRequire } from 'node:module';
 import path from 'node:path';
@@ -48,6 +49,12 @@ test('npm release preparation versions and packs a package', async () => {
     expect(JSON.parse(await readFile(path.join(cwd, 'package.json'), 'utf8')).version).toBe('1.1.0');
     const tarball = await readFile(path.join(cwd, 'dist', 'release-fixture-1.1.0.tgz'));
     expect(tarball.length).toBeGreaterThan(0);
+    const output = execFileSync('npm', ['publish', '--dry-run', '--registry', 'http://127.0.0.1:1'], {
+      cwd,
+      encoding: 'utf8',
+      env: { ...process.env, npm_config_userconfig: path.join(cwd, 'npmrc'), npm_config_offline: 'true' },
+    });
+    expect(output).toContain('release-fixture@1.1.0');
   } finally {
     await rm(cwd, { recursive: true, force: true });
   }
