@@ -63,6 +63,8 @@ cd "$(dirname "$0")/.."
 # --grammar-path forces a rebuild. Vitest supplies a fresh cache shared with its native corpus test
 # and a configuration that excludes other installed Ruby parsers.
 if [[ ${2-} == --test-cache ]]; then
+  # test-native changes directories before opening the paths list.
+  export TMPDIR=$TREE_SITTER_LIBDIR
   parse=(script/test-native parse --config-path "$TREE_SITTER_LIBDIR/config.json")
 else
   export TREE_SITTER_LIBDIR=$PWD/.tmp/tree-sitter-lib
