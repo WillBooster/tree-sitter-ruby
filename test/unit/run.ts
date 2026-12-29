@@ -1,7 +1,7 @@
 import { spawn } from 'node:child_process';
 import path from 'node:path';
 
-import { expect, test } from 'vitest';
+import { expect, inject, test } from 'vitest';
 
 const repositoryRoot = path.resolve(import.meta.dirname, '../..');
 
@@ -13,11 +13,15 @@ export function testCommand(name: string, command: [string, ...string[]], timeou
   test(
     name,
     async () => {
+      const directory = inject('rubyParserDirectory');
+      // Keep the WASI SDK cached across runs. Native lock files belong to the temporary cache.
+      const cache = command.includes('--wasm')
+        ? { TREE_SITTER_LIBDIR: path.join(repositoryRoot, '.tmp/tree-sitter-lib') }
+        : { TREE_SITTER_LIBDIR: directory, XDG_CACHE_HOME: directory };
       const child = spawn(command[0], command.slice(1), {
         cwd: repositoryRoot,
         detached: true,
-        // Share the cache with script/parse-examples. The default cache may hold another Ruby grammar.
-        env: { ...process.env, TREE_SITTER_LIBDIR: `${repositoryRoot}/.tmp/tree-sitter-test-lib` },
+        env: { ...process.env, ...cache },
         stdio: ['ignore', 'pipe', 'pipe'],
       });
       let output = '';
