@@ -1,0 +1,3 @@
+{
+  "parser-directories": [".tmp/tree-sitter-test-lib"]
+}

@@ -8,9 +8,7 @@ const repositoryRoot = path.resolve(import.meta.dirname, '../..');
 // Leaves time to kill the command and report its output before the runner's own test timeout.
 const KillMargin = 10_000;
 
-// Tests that a command run from the repository root exits zero within the timeout. The command runs in its own
-// process group, which the timeout kills as a whole: a scanner stuck in a loop keeps busy the native binary that a
-// script such as script/parse-examples starts, not the direct child.
+// A stuck scanner can run in a grandchild of script/parse-examples, so kill the entire group on timeout.
 export function testCommand(name: string, command: [string, ...string[]], timeout: number): void {
   test(
     name,
@@ -18,10 +16,8 @@ export function testCommand(name: string, command: [string, ...string[]], timeou
       const child = spawn(command[0], command.slice(1), {
         cwd: repositoryRoot,
         detached: true,
-        // The CLI caches compiled parsers by language name in a directory shared by every checkout and reuses one that is
-        // newer than the sources, so another checkout's parser could be tested instead of this one, also through a
-        // TREE_SITTER_LIBDIR set in the environment.
-        env: { ...process.env, TREE_SITTER_LIBDIR: `${repositoryRoot}/.tmp/tree-sitter-lib` },
+        // Share the cache with script/parse-examples. The default cache may hold another Ruby grammar.
+        env: { ...process.env, TREE_SITTER_LIBDIR: `${repositoryRoot}/.tmp/tree-sitter-test-lib` },
         stdio: ['ignore', 'pipe', 'pipe'],
       });
       let output = '';
