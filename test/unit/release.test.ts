@@ -1,7 +1,9 @@
-import { execFileSync } from 'node:child_process';
+import { execFile, execFileSync } from 'node:child_process';
 import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
+import { createServer } from 'node:http';
 import { createRequire } from 'node:module';
 import path from 'node:path';
+import { promisify } from 'node:util';
 
 // @ts-expect-error The package does not provide TypeScript declarations.
 import { analyzeCommits } from '@semantic-release/commit-analyzer';
@@ -56,6 +58,39 @@ test('npm release preparation versions and packs a package', async () => {
     });
     expect(output).toContain('release-fixture@1.1.0');
   } finally {
+    await rm(cwd, { recursive: true, force: true });
+  }
+});
+
+test('npm publishes a fixture to a local registry', async () => {
+  const root = path.resolve('.tmp');
+  await mkdir(root, { recursive: true });
+  const cwd = await mkdtemp(path.join(root, 'publish-'));
+  let uploaded = '';
+  const server = createServer((request, response) => {
+    request.setEncoding('utf8');
+    request.on('data', (chunk: string) => {
+      uploaded += chunk;
+    });
+    request.on('end', () => {
+      response.writeHead(201, { 'content-type': 'application/json' });
+      response.end('{}');
+    });
+  });
+  try {
+    await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve));
+    const address = server.address();
+    if (!address || typeof address === 'string') throw new Error('Registry did not start');
+    const registry = `http://127.0.0.1:${address.port}`;
+    await writeFile(path.join(cwd, 'package.json'), JSON.stringify({ name: 'release-fixture', version: '1.0.0' }));
+    await writeFile(path.join(cwd, 'npmrc'), `//127.0.0.1:${address.port}/:_authToken=fixture\n`);
+    await promisify(execFile)('npm', ['publish', '--registry', registry], {
+      cwd,
+      env: { ...process.env, npm_config_userconfig: path.join(cwd, 'npmrc') },
+    });
+    expect(JSON.parse(uploaded).versions['1.0.0'].name).toBe('release-fixture');
+  } finally {
+    server.close();
     await rm(cwd, { recursive: true, force: true });
   }
 });
