@@ -1,3 +1,7 @@
+import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
+import { createRequire } from 'node:module';
+import path from 'node:path';
+
 // @ts-expect-error The package does not provide TypeScript declarations.
 import { analyzeCommits } from '@semantic-release/commit-analyzer';
 // @ts-expect-error The package does not provide TypeScript declarations.
@@ -20,4 +24,31 @@ test('release plugins analyze commits and generate notes', async () => {
   };
   expect(await analyzeCommits(analyzer[1], context)).toBe('minor');
   expect(await generateNotes(generator[1], context)).toContain('add a release verification example');
+});
+
+test('npm release preparation versions and packs a package', async () => {
+  const root = path.resolve('.tmp');
+  await mkdir(root, { recursive: true });
+  const cwd = await mkdtemp(path.join(root, 'release-'));
+  try {
+    await writeFile(path.join(cwd, 'package.json'), JSON.stringify({ name: 'release-fixture', version: '1.0.0' }));
+    const require = createRequire(import.meta.resolve('@willbooster/wb/release-plugin'));
+    const { prepare } = await import(require.resolve('@semantic-release/npm'));
+    await prepare(
+      { npmPublish: false, tarballDir: 'dist' },
+      {
+        cwd,
+        env: process.env,
+        stdout: process.stdout,
+        stderr: process.stderr,
+        nextRelease: { version: '1.1.0' },
+        logger: { log: () => {} },
+      }
+    );
+    expect(JSON.parse(await readFile(path.join(cwd, 'package.json'), 'utf8')).version).toBe('1.1.0');
+    const tarball = await readFile(path.join(cwd, 'dist', 'release-fixture-1.1.0.tgz'));
+    expect(tarball.length).toBeGreaterThan(0);
+  } finally {
+    await rm(cwd, { recursive: true, force: true });
+  }
 });
