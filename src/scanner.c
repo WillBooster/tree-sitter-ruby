@@ -1833,13 +1833,22 @@ static uint32_t ascii_line_prefix(TSLexer *lexer);
 
 static inline bool scan_line_comment(TSLexer *lexer) {
     advance(lexer);
+    unsigned scalar_remaining = 0;
     while (!lexer->eof(lexer) && lexer->lookahead != '\n') {
         if (lexer->is_at_included_range_start(lexer)) {
             return true;
         }
-        uint32_t length = ascii_line_prefix(lexer);
-        if (length) lexer->advance_units(lexer, length, 0, length);
-        else advance(lexer);
+        if (!scalar_remaining && lexer->lookahead < 128) {
+            uint32_t length = ascii_line_prefix(lexer);
+            if (length) {
+                lexer->advance_units(lexer, length, 0, length);
+                continue;
+            }
+            // Wasmtime always returns an empty view, but a native reader may just be between chunks.
+            scalar_remaining = 32;
+        }
+        if (scalar_remaining) scalar_remaining--;
+        advance(lexer);
     }
     return false;
 }
@@ -1847,6 +1856,7 @@ static inline bool scan_line_comment(TSLexer *lexer) {
 static uint32_t ascii_line_prefix(TSLexer *lexer) {
     uint32_t count, size;
     const unsigned char *units = lexer->peek_units(lexer, &count, &size);
+    if (!count) return 0;
     uint32_t length = 0;
     if (size == 1) {
         while (length < count && units[length] < 128 && units[length] != '\n') length++;
