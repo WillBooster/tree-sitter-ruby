@@ -1,0 +1,7 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+# The CLI tracks C timestamps but a header can change while the examples download.
+key=$(shasum -a 256 src/*.c src/*.h src/tree_sitter/*.h | shasum -a 256)
+export TREE_SITTER_LIBDIR=$TREE_SITTER_LIBDIR/${key%% *}
+exec script/tree-sitter "$@"

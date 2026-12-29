@@ -16,17 +16,7 @@ export default function installCli(project: TestProject): () => void {
   execFileSync('script/tree-sitter', ['--version'], { cwd: root, stdio: 'inherit' });
 
   const directory = fs.mkdtempSync(path.join(root, '.tmp/ruby-parser-'));
-  configure(directory);
-  project.provide('rubyParserDirectory', directory);
-  project.onTestsRerun(() => {
-    // The CLI only checks timestamps of the C files. Header edits also require a fresh parser.
-    fs.rmSync(directory, { recursive: true, force: true });
-    fs.mkdirSync(directory);
-    configure(directory);
-  });
-  return () => fs.rmSync(directory, { recursive: true, force: true });
-}
-
-function configure(directory: string): void {
   fs.writeFileSync(path.join(directory, 'config.json'), JSON.stringify({ 'parser-directories': [directory] }));
+  project.provide('rubyParserDirectory', directory);
+  return () => fs.rmSync(directory, { recursive: true, force: true });
 }

@@ -63,10 +63,10 @@ cd "$(dirname "$0")/.."
 # --grammar-path forces a rebuild. Vitest supplies a fresh cache shared with its native corpus test
 # and a configuration that excludes other installed Ruby parsers.
 if [[ ${2-} == --test-cache ]]; then
-  grammar=(--config-path "$TREE_SITTER_LIBDIR/config.json")
+  parse=(script/test-native parse --config-path "$TREE_SITTER_LIBDIR/config.json")
 else
   export TREE_SITTER_LIBDIR=$PWD/.tmp/tree-sitter-lib
-  grammar=(--grammar-path .)
+  parse=(script/tree-sitter parse --grammar-path .)
 fi
 
 # Each line ends with the SPDX identifier of the repository's license. The repositories download in parallel because
@@ -128,7 +128,7 @@ find examples -type f -name '*.rb' -print | LC_ALL=C sort > "$files"
 
 # The CLI exits non-zero whenever a file fails, so the output decides success. `--time` makes it print
 # a line for each file, including files that exceed `--timeout` (2 s), which bounds a runaway parse.
-script/tree-sitter parse "${grammar[@]}" -q -s --time --timeout 2000000 \
+"${parse[@]}" -q -s --time --timeout 2000000 \
   --paths "$files" > "$output" || true
 if ! grep -q '^Total parses' "$output"; then
   cat "$output" >&2
