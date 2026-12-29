@@ -19,6 +19,19 @@ beforeEach(() => {
 afterEach(() => parser.delete());
 
 test.each([
+  '<%\n=begin\n%>\n<p>old</p>\n<%\n=end\n%>\n<% value %>',
+  '<%\n=begin %>\n<p/>\n<% x = 1\ny %>\n<%\n=end %><% value %>',
+])('keeps an embedded document across template tags: %s', (source) => {
+  const tree = parser.parse(source, { includedRanges: includedRanges(source) })!;
+  try {
+    expect(tree.rootNode.toString()).toBe('(program (comment) (identifier))');
+    expect(tree.rootNode.lastNamedChild?.text).toBe('value');
+  } finally {
+    tree.delete();
+  }
+});
+
+test.each([
   ['<% # first %>\n<p>HTML</p>\n<% value %>', '(program (comment) (identifier))', ['# first ']],
   ['<% if ready # why %>\n<p>HTML</p>\n<% end %>', '(program (if condition: (identifier) (comment)))', ['# why ']],
   ['<%# one %><%# two %><% value %>', '(program (comment) (comment) (identifier))', ['# one ', '# two ']],

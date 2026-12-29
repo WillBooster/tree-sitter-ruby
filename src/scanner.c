@@ -524,12 +524,11 @@ static bool scan_inline_space(TSLexer *lexer) {
     return gap;
 }
 
-static bool document_line(TSLexer *lexer, bool preserve_newline) {
-    if (lexer->is_at_included_range_start(lexer) || lexer->eof(lexer)) return false;
-    if (lexer->lookahead != '\n') scan_line_comment(lexer);
-    if (preserve_newline || lexer->lookahead != '\n' || lexer->is_at_included_range_start(lexer)) return false;
+static bool next_document_line(TSLexer *lexer) {
+    while (!lexer->eof(lexer) && lexer->lookahead != '\n') scan_line_comment(lexer);
+    if (lexer->eof(lexer)) return false;
     advance(lexer);
-    return !lexer->is_at_included_range_start(lexer);
+    return true;
 }
 
 static bool document_marker(TSLexer *lexer, const char *marker) {
@@ -547,9 +546,11 @@ static BindingTrivia scan_equals(Scanner *scanner, TSLexer *lexer, bool preserve
     if (lexer->lookahead == '>' || lexer->lookahead == '=' || lexer->lookahead == '~') return OTHER_OPERATOR;
     if (start.column || lexer->is_at_included_range_start(lexer) || !document_marker(lexer, "begin")) return ASSIGNMENT_SIGN;
     if (start.bytes >= scanner->document_start && start.bytes < scanner->document_end) return ASSIGNMENT_SIGN;
-    while (document_line(lexer, false)) {
+    while (next_document_line(lexer)) {
         if (!document_marker(lexer, "=end")) continue;
-        document_line(lexer, preserve_newline);
+        if (!lexer->is_at_included_range_start(lexer) && !lexer->eof(lexer) && lexer->lookahead != '\n')
+            scan_line_comment(lexer);
+        if (!preserve_newline && lexer->lookahead == '\n' && !lexer->is_at_included_range_start(lexer)) advance(lexer);
         return INLINE_TRIVIA;
     }
     scanner->document_start = start.bytes;
