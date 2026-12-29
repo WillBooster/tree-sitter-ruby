@@ -464,13 +464,11 @@ module.exports = grammar({
       seq(
         'in',
         field('pattern', $._pattern_top_expr_body),
-        field('guard', optional($._guard)),
+        field('guard', optional(choice($.if_guard, $.unless_guard))),
         choice($._terminator, field('body', alias($._clause_then, $.then)))
       ),
 
     pattern: ($) => choice($._expression, $.splat_argument),
-
-    _guard: ($) => choice($.if_guard, $.unless_guard),
 
     if_guard: ($) => seq('if', field('condition', $._expression_statement)),
 
@@ -593,7 +591,11 @@ module.exports = grammar({
       prec.right(
         -1,
         choice(
-          $._pattern_value,
+          $._pattern_primitive,
+          alias($._pattern_range, $.range),
+          $.variable_reference_pattern,
+          $.expression_reference_pattern,
+          $._pattern_constant,
           alias($._binding_target, $.identifier),
           $.array_pattern,
           $.find_pattern,
@@ -603,18 +605,6 @@ module.exports = grammar({
       ),
 
     parenthesized_pattern: ($) => seq('(', $._pattern_expr, optional($._line_break), ')'),
-
-    _pattern_value: ($) =>
-      prec.right(
-        -1,
-        choice(
-          $._pattern_primitive,
-          alias($._pattern_range, $.range),
-          $.variable_reference_pattern,
-          $.expression_reference_pattern,
-          $._pattern_constant
-        )
-      ),
 
     _pattern_range: ($) => {
       const begin = field('begin', $._pattern_primitive);
@@ -640,11 +630,12 @@ module.exports = grammar({
           $.regex,
           $.string_array,
           $.symbol_array,
-          $._keyword_variable
+          $.nil,
+          $.self,
+          $.true,
+          $.false
         )
       ),
-
-    _keyword_variable: ($) => prec.right(-1, choice($.nil, $.self, $.true, $.false)),
 
     line: () => '__LINE__',
     file: () => '__FILE__',
@@ -992,9 +983,16 @@ module.exports = grammar({
         )
       ),
 
-    _literal: ($) => choice($.simple_symbol, $.delimited_symbol, $._numeric, $.line, $.file, $.encoding),
-
-    _numeric: ($) => choice($._simple_numeric, alias($.unary_literal, $.unary)),
+    _literal: ($) =>
+      choice(
+        $.simple_symbol,
+        $.delimited_symbol,
+        $._simple_numeric,
+        alias($.unary_literal, $.unary),
+        $.line,
+        $.file,
+        $.encoding
+      ),
 
     _simple_numeric: ($) => choice($.integer, $.float, $.complex, $.rational),
 
@@ -1010,12 +1008,11 @@ module.exports = grammar({
         -1,
         seq(
           choice(alias($._multi_target, $.identifier), $._lhs, $.rest_assignment, $.destructured_left_assignment),
-          repeat(seq(',', $._assignment_target)),
+          repeat(seq(',', choice($._binding_lhs, $.rest_assignment, $.destructured_left_assignment))),
           optional(',')
         )
       ),
     _binding_lhs: ($) => choice(alias($._binding_target, $.identifier), $._lhs),
-    _assignment_target: ($) => choice($._binding_lhs, $.rest_assignment, $.destructured_left_assignment),
     destructured_left_assignment: ($) => prec(-1, seq('(', $._mlhs, ')')),
     rest_assignment: ($) => prec(-1, seq('*', optional($._binding_lhs))),
 
