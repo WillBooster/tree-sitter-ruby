@@ -3,13 +3,6 @@
   "extends": ["github>WillBooster/willbooster-configs:renovate.jsonc"],
   "packageRules": [
     {
-      // The Wasm tests run on @willbooster/web-tree-sitter, and the Rust tests, the fuzz job, and script/tree-sitter,
-      // which generates, builds, and tests the parser, on the version of willbooster-tree-sitter that Cargo.lock locks.
-      // Both are the same runtime, so they are updated together.
-      "matchPackageNames": ["@willbooster/web-tree-sitter", "willbooster-tree-sitter"],
-      "groupName": "tree-sitter",
-    },
-    {
       // Cargo's publish-age gate admits willbooster-tree-sitter only seven days after its release, so the npm runtime
       // released from the same commit, which the preset otherwise exempts, waits as long to keep the grouped update in
       // step. For an approved early release, set the exact `=<version>` in Cargo.toml, run
@@ -17,15 +10,6 @@
       "matchDatasources": ["npm"],
       "matchPackageNames": ["@willbooster/web-tree-sitter"],
       "minimumReleaseAge": "7 days",
-    },
-    // 8.0.0: Version 8 removes the default export (https://github.com/moxystudio/node-cross-spawn/releases/tag/v8.0.0); both execa versions used by semantic-release import it, causing a Node.js SyntaxError. Resolving this requires patching or replacing dependencies.
-    {
-      "enabled": false,
-      "matchDepNames": ["cross-spawn"],
-      "matchJsonata": [
-        "$matchRegexOrGlob(newVersion, '/^v?(8[.]0[.]0)$/')",
-        "newValue != currentValue and $matchRegexOrGlob(newValue, '/^[~^=<>]*v?(8[.]0[.]0)$/')",
-      ],
     },
   ],
 }
