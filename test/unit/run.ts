@@ -18,7 +18,6 @@ export function testCommand(name: string, command: [string, ...string[]], timeou
       const child = spawn(command[0], command.slice(1), {
         cwd: repositoryRoot,
         detached: true,
-        env: { ...process.env, TREE_SITTER_LIBDIR: `${repositoryRoot}/.tmp/tree-sitter-lib` },
         stdio: ['ignore', 'pipe', 'pipe'],
       });
       let output = '';
