@@ -63,7 +63,6 @@ cd "$(dirname "$0")/.."
 if [[ $check == true && ${2-} == --lib-path ]]; then
   parser=(--lib-path "$3" --lang-name ruby)
 else
-  export TREE_SITTER_LIBDIR=$PWD/.tmp/tree-sitter-lib
   parser=(--grammar-path .)
 fi
 
